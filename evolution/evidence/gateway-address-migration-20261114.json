@@ -1,0 +1,42 @@
+{
+  "schema_version": "1.0",
+  "recorded_at": "2026-11-14T15:27:00Z",
+  "purpose": "验证跨环境业务网关入口不再复用旧主机地址",
+  "platform_commit": "afe779581147cca90c798a8c87ba434a0438ec52",
+  "business_commit": "1c852f2972bf4dd9068dd2d53fce211c6e2b7227",
+  "data_before": {
+    "management_url": "http://172.16.138.228:18121/hep/",
+    "public_origin": "http://172.16.138.228:53106",
+    "management_url_mode": "explicit",
+    "public_origin_mode": "auto"
+  },
+  "startup": {
+    "host": "10.0.160.32",
+    "port": 18120,
+    "management_url": "http://10.0.160.32:18120/hep/",
+    "gateway_origin": "http://10.0.160.32:53106",
+    "management_url_mode": "auto",
+    "public_origin_mode": "auto",
+    "state_phase": "running"
+  },
+  "checks": {
+    "dry_run_public_url": "http://10.0.160.32:18120/hep/",
+    "platform_home_http_status": 303,
+    "gateway_instance_http_status": 200,
+    "instances_url": "http://10.0.160.32:53106/agents/ai-proposal-document-generator/instances/ai-proposal-document-generator-url-fix/",
+    "instances_list_url_matches_origin": true,
+    "assistant_url_matches_origin": true,
+    "runtime_loaded": true,
+    "runtime_source": "business:ai-proposal-document-generator@1c852f2972bf4dd9068dd2d53fce211c6e2b7227",
+    "runtime_container_removed_after_check": true,
+    "registration_removed_after_check": true,
+    "old_origin_in_current_registration": false
+  },
+  "unit_tests": {
+    "platform_lifecycle": "11/11",
+    "platform_entry_migration": "4/4",
+    "platform_plugin_check": "passed",
+    "platform_plugin_build": "passed"
+  },
+  "boundary": "验证了正式生命周期启动、业务实例真实创建/加载/统一网关 URL/list/url/HTML 访问和删除清理；未把该结果扩展为全部业务语义验收。"
+}
