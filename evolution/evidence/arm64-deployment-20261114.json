@@ -8,9 +8,9 @@
   "standalone": {
     "export": {
       "entry": "平台智能体管理页面",
-      "job_id": "fdc478ae-5fe7-4ff3-bef9-c6c0f83c1f3c",
-      "archive": "/home/hep-deliveries/strict-runtime-20261114/security-operations-expert-f115bd1a0824-arm64-online-0f7408c9.tar.gz",
-      "sha256": "db8e46bfc2287ffe22160e5f0deb2ceaad0f702880fb45091c98278a235ecc8f",
+      "job_id": "9ffbab33-f598-43c3-8cf4-1d95a359c470",
+      "archive": "/opt/hep-lab-20261114/manager-workspace/harness-engineering-platform-data/.local/artifacts/agent-deployments/9ffbab33-f598-43c3-8cf4-1d95a359c470/security-operations-expert-f115bd1a0824-arm64-online-3c37505a.tar.gz",
+      "sha256": "8268b26598385379fac768cf596ad15323aa0dbb0a3d56524f680796f6d0d875",
       "top_level": [
         "standalone_agent_launcher",
         "config",
@@ -19,14 +19,15 @@
         "manifest.json"
       ],
       "embedded_lfx": false,
-      "configuration_json": "UTF-8 中文、两空格缩进"
+      "configuration_json": "UTF-8 中文、两空格缩进",
+      "bytes": 1172073589
     },
-    "installation": "/home/hep-deliveries/strict-runtime-20261114/security-operations-expert",
-    "url": "http://172.16.138.170:18510/assistant/",
+    "installation": "/home/hep-deliveries/strict-runtime-20261114/security-operations-expert-v7",
+    "url": "http://172.16.138.170:18511/assistant/",
     "launcher": "./standalone_agent_launcher",
-    "runtime_image": "ai-agent-harness/dsh:ddac96760-arm64-501c99f44738",
-    "runtime_image_id": "sha256:d2183570ad60096838da56308d58034646927e80eb4fe0ba42e7aacc2d51a2bc",
-    "runtime_fingerprint": "sha256:501c99f447385a302e831a221082989db7ca0954ffbc86a29d2d5e9e4130fdc4",
+    "runtime_image": "ai-agent-harness/dsh:ddac96760-arm64-9eb29ba0cf5a",
+    "runtime_image_id": "sha256:09c16eab839429b71c83717a08c197544fabb0a20e7ff6bd4a96a8190cb9990b",
+    "runtime_fingerprint": "sha256:9eb29ba0cf5a5494324be2282cf29c259215c91f2645fd60a591f3a48879f0b9",
     "home": "/var/lib/dsh",
     "harness_edit_restart": "passed; 修改挂载的 AGENTS.md 后通过正式启动器重启，容器可见修改，镜像 ID 不变；恢复原文件后再次重启通过",
     "runtime_rejection": {
@@ -41,72 +42,184 @@
       "running_containers_unchanged": true,
       "diagnostics": "包含字段或服务、期望值、实际值和处理方法；Docker 连接失败保留原始错误"
     },
-    "stop_start": "passed; 原会话及子任务结果保留",
+    "stop_start": {
+      "sessionId": "session-6fbafc43-87f4-4741-9de2-7f44d9d63dda",
+      "beforeRecords": 45,
+      "afterRecords": 45,
+      "beforeHash": "afc3c2a26a27632a76dfc59b32622c8ea81b460f68e346f31562a2b43e503ea9",
+      "afterHash": "afc3c2a26a27632a76dfc59b32622c8ea81b460f68e346f31562a2b43e503ea9",
+      "recordsUnchanged": true
+    },
     "model": {
       "provider": "local-qwen",
       "model": "Qwen3.8-27B",
       "endpoint": "http://172.16.138.233:8000/v1"
     },
     "native_child_task": {
-      "parent_session": "session-3e1604aa-7976-44f4-bb74-24c1e6f59b5e",
-      "child_session": "c1616229-45b5-4d0f-956d-52a1d22ebc38",
+      "parent_session": "session-21264f49-c02c-42d6-8c9a-7eabe59f08fb",
       "result": "研判子任务模型连接正常",
       "scope": "仅模型连通性；未认领事件、未调用 SOC 业务工具、未重复研判 INC-20261114-000046"
     },
     "notification_card": {
-      "incident": "INC-20261114-000056",
+      "incident": "INC-20261115-000003",
       "tone": "pending",
       "preserved_draft": true,
       "filled_prompt": true,
       "auto_submitted": false,
-      "browser_errors": []
+      "browser_errors": [],
+      "appearance": "pending 状态标识；中性灰色样式",
+      "nats_config": "config 配置生效，连接 nats://172.16.138.223:14222"
     },
     "native_mcp_inspection": {
-      "session": "session-30b1c063-05c3-4b55-8625-ee19e3e1f1be",
+      "session": "session-6fbafc43-87f4-4741-9de2-7f44d9d63dda",
       "service": "inspection-compositions",
-      "platform": "http://172.16.138.228:18121/hep/",
+      "platform": "http://172.16.138.170:18121/hep/",
       "composition": "inspection-baseline",
       "asset_ids": [
         994005
       ],
-      "run_id": "run-5c52855d-b366-4a89-9454-f49f55a2cd32",
+      "run_id": "run-222b8271-3a7d-428f-b593-5414ae8abd5d",
       "status": "completed",
       "completed_nodes": 9,
       "failed_nodes": 0,
       "tool_path": [
         "inspection_baseline",
         "get_composition_run",
-        "get_composition_artifact",
         "get_composition_details"
       ],
       "business_result": "NO_DATA: SOC 无该资产的有效基线端口数据，结论为 unknown；不代表资产正常",
-      "lfx_422": false,
-      "tool_discovery": "首次提前调用返回 UNKNOWN_TOOL，原生目录加载后模型重试成功"
+      "lfx_422": false
+    },
+    "image_boundary": {
+      "lfxInstalled": false,
+      "langflowInstalled": false,
+      "proxyConfigured": false
     }
   },
   "platform_bundle": {
-    "status": "installed_instance_acceptance_failed",
-    "archive": "/home/hep-deliveries/strict-runtime-20261114/workspace-release-v4/platform-bundle/harness-engineering-platform-0.7.0-dedd8a7ecb64-arm64.tar.gz",
-    "sha256": "af136487e8c46547016e431fb094c4f326242dbfc55730de9d136017b702c861",
+    "status": "installed_and_acceptance_passed_for_listed_scope",
+    "archive": "/home/hep-deliveries/strict-runtime-20261114/workspace-release-v7/platform-bundle/harness-engineering-platform-0.7.0-f38f11a01b93-arm64.tar.gz",
+    "sha256": "86a81a9cd88490293f6851f5990b256739e6818d4916d8d3b58dd496006c0297",
+    "bytes": 3294315741,
     "repositories": {
-      "workspace": "a604bcca723ae1f97f3e78013919e9607a5ed4e0",
-      "platform": "dedd8a7ecb64a091eafcb592b4eb3c21560aa5db",
-      "data": "f760374137b101ef77031ca34372a79a5d0f3d2c",
+      "workspace": "ded6f1dd314e50e2681476912895d84a37878d32",
+      "platform": "f38f11a01b930f89d0908406308cd5e0574a281b",
+      "data": "d510fb7b756f05391f928abbd381b53c1c2f12a6",
       "platform_manager_dsh_home": "d3dcf01b79e6406359df8f36f6ab6a2a1e71a1db",
-      "business_agents": "062505216e6302c4f869985cd52edc92adcd40ed"
+      "business_agents": "1c852f2972bf4dd9068dd2d53fce211c6e2b7227"
     },
-    "verification": "安装入口 9/9 通过；实际实例创建失败，尚未验收",
-    "instance_failure": "安装后 Web 编译输入缺少镜像指纹采用的四个文件，严格镜像校验拒绝不同标签",
-    "manager_failure": "现场 repositories.json 保留旧业务提交，管理会话拒绝不一致的 HEAD/ref/commit"
+    "config_snapshot_sha256": "27ef8bc2bfb30c50c78f0834843b920267ef6758e2ef7348fdb40c1776aa03f6",
+    "url": "http://172.16.138.170:18121/hep/",
+    "verification": "正式安装与增量更新后 verify 全部检查通过，含工作区、管理 HOME Skill、Runtime、登录和 inventory RPC、业务网关及两个运行实例网页入口",
+    "incremental_update": {
+      "program_commit": "fd851f3e5a3fdf5f74682a1a9056ea66ba94454b",
+      "entry": "platform/dsh-deploy update --ssh root@172.16.138.170 --start",
+      "purpose": "恢复嵌套 HOME 私有存储属主；不传镜像，保留配置及业务容器",
+      "log": "strict-home-update.log"
+    },
+    "runtime_image": "ai-agent-harness/dsh:ddac96760-arm64-9eb29ba0cf5a",
+    "runtime_image_id": "sha256:09c16eab839429b71c83717a08c197544fabb0a20e7ff6bd4a96a8190cb9990b",
+    "ui_pages": {
+      "passed": [
+        "首页",
+        "管理对话",
+        "智能体管理",
+        "评测中心",
+        "实例管理",
+        "统一网关",
+        "MCP 管理"
+      ],
+      "browser_errors": [],
+      "scope": "页面导航和装载，不等于全部功能验收"
+    },
+    "manager": {
+      "session": "session-84545e6b-3f88-48a3-88c7-028d0427e3d2",
+      "native_tools": [
+        "platform_agents",
+        "platform_mcp"
+      ],
+      "result": "读取业务仓智能体来源、详情与发布的 MCP 服务成功"
+    },
+    "instance": {
+      "name": "security-operations-expert-v7",
+      "creation": "平台 UI 创建成功",
+      "url": "http://172.16.138.170:53106/agents/security-operations-expert/instances/security-operations-expert-v7/",
+      "web_status": 200,
+      "image_same_as_standalone": true,
+      "native_child_task": {
+        "parent_session": "session-1364aad9-0192-4205-a3f9-4f894ec8d1d3",
+        "result": "研判子任务模型连接正常",
+        "scope": "模型委派连通性，未调用 SOC 写入"
+      },
+      "native_mcp_inspection": {
+        "session": "session-9ef84d84-9715-44be-902a-872631cc9057",
+        "run_id": "run-74f17df8-b023-4efa-a8f7-bef618367ca6",
+        "composition": "inspection-baseline",
+        "platform": "http://172.16.138.170:18121/hep/",
+        "asset_ids": [
+          994005
+        ],
+        "status": "completed",
+        "completed_nodes": 9,
+        "failed_nodes": 0,
+        "business_result": "NO_DATA: 缺少有效基线端口数据，unknown，不代表资产正常",
+        "lfx_422": false
+      },
+      "notification_card": "新实例无通知记录，未完成卡片复验",
+      "stop_start": {
+        "sessionId": "session-9ef84d84-9715-44be-902a-872631cc9057",
+        "beforeRecords": 46,
+        "afterRecords": 46,
+        "beforeHash": "035b29e8a454ba621c4a42dff6491e7ceb892e2fcdb969d42e498375b847b51a",
+        "afterHash": "035b29e8a454ba621c4a42dff6491e7ceb892e2fcdb969d42e498375b847b51a",
+        "recordsUnchanged": true,
+        "errors": []
+      }
+    },
+    "existing_instance_recovery": {
+      "name": "security-operations-expert-arm64",
+      "ui_start": "passed",
+      "storages_owner": "1000:1000",
+      "directory_mode": "0700",
+      "private_file_mode": "0600"
+    }
   },
   "storage": {
-    "cleanup": "清理未使用的 Docker BuildKit 缓存和未使用的 v3 解压目录；保留运行镜像、容器、配置、会话及交付压缩包",
-    "cache_bytes_reclaimed": 27337935585,
-    "root_available_after_cleanup_gib": 32,
-    "unused_extraction_bytes_removed": 5699671507,
-    "unused_extraction_removed": "/home/hep-deliveries/strict-runtime-20261114/platform-package-v3",
-    "root_available_after_cleanup_bytes": 33366986752,
-    "home_available_after_cleanup_bytes": 14224011264
+    "cleanup": "仅移除未使用的构建缓存与无运行引用的解压介质；保留交付压缩包、运行镜像、容器、配置、会话和备份",
+    "latest_cleanup": {
+      "build_cache_reclaimed_bytes": 9764036608,
+      "unused_v7_extraction_reclaimed_bytes": 6900486144,
+      "total_reclaimed_bytes": 16664522752,
+      "unused_extraction_removed": "/home/hep-deliveries/strict-runtime-20261114/platform-package-v7",
+      "receipts": [
+        "storage-cleanup-v7-build-cache.json",
+        "storage-cleanup-v7-stage.json"
+      ]
+    },
+    "earlier_cleanup": {
+      "cache_bytes_reclaimed": 27337935585,
+      "unused_extraction_bytes_removed": 5699671507,
+      "unused_extraction_removed": "/home/hep-deliveries/strict-runtime-20261114/platform-package-v3"
+    },
+    "latest_observation": {
+      "root_available_bytes": 6597435392,
+      "home_available_bytes": 10435317760,
+      "note": "后续安装和运行会消耗空间；剩余空间不是累计释放量"
+    }
   },
-  "raw_evidence": "harness-engineering-platform/.local/acceptance/runtime-dependencies-20261114/strict-arm64-*"
+  "raw_evidence": "harness-engineering-platform/.local/acceptance/runtime-dependencies-20261114/；完整五仓包及 SHA 回执、清理回执另保存在 170 /home/hep-deliveries/strict-runtime-20261114/",
+  "business_repository": {
+    "commit": "1c852f2972bf4dd9068dd2d53fce211c6e2b7227",
+    "asset_commit": "cfe0e3b151c2e2843db0df79ffe2932c0af599ca",
+    "dirty": false,
+    "source_path": "business-agents/agents/security-operations-expert",
+    "candidate_sha256": "f115bd1a08249faa6734028629cb4a4df6dd710b2ca3488831d64bdb7895efcd"
+  },
+  "limitations": [
+    "本轮业务实测为只读基线巡检和模型委派连通性；未执行应急动作、策略变更或完整威胁研判",
+    "SOC 对样例资产缺少基线数据，不能据此判断资产正常",
+    "平台新建实例暂无通知记录，卡片交互仅在独立包实测",
+    "AMD64 当前标准 Runtime 构建尚在执行，不计入 ARM64 验收",
+    "旧实验版本夹具的全量测试失败未计为通过；本次记录仅覆盖明确列出的专项与实机路径"
+  ]
 }
