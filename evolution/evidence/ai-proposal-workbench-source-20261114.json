@@ -1,0 +1,47 @@
+{
+  "schema_version": "1.0",
+  "recorded_at": "2026-11-14T15:12:30Z",
+  "scope": "AI方案文档生成智能体当前业务源码的原生工作台、Host 状态/事件/导出实现与验收包校验",
+  "source": "business:ai-proposal-document-generator@1c852f2972bf4dd9068dd2d53fce211c6e2b7227",
+  "source_digest": "sha256:c8ab4665394b0309c0ac98951c5f49e6abb6037c1df37428faf021fa053b494a",
+  "checks": {
+    "business_agent_check": "passed",
+    "workbench_unit_tests": {
+      "status": "passed",
+      "tests": 5,
+      "coverage": ["demo-pack parsing", "project JSONL/CSV/Markdown merge", "event persistence", "publish/export gate", "Markdown/DOCX/PDF bytes and hashes"]
+    },
+    "client_contract": "passed",
+    "html_baseline": "passed",
+    "acceptance_pack": "passed",
+    "live_export_button_routing": "implemented_and_contract_checked"
+  },
+  "previous_real_e2e": {
+    "evidence_file": "evolution/evidence/ai-proposal-workbench-e2e-20261114.json",
+    "source": "business:ai-proposal-document-generator@062505216e6302c4f869985cd52edc92adcd40ed",
+    "status": "passed_for_recorded_scope",
+    "state_mode": "live",
+    "event_persisted": true,
+    "markdown_docx_pdf": "real_bytes_and_hashes",
+    "release_eligible": false
+  },
+  "current_browser_retest": {
+    "status": "blocked",
+    "reason": "platform business gateway timed out during current dev2/dev3 browser inspection; listeners were runtime-verified, but no current-source screenshot was obtained",
+    "instances": ["ai-proposal-document-generator-dev2", "ai-proposal-document-generator-dev3"],
+    "cleanup": "both transient verification registrations deleted"
+  },
+  "current_formal_eval": {
+    "preview": "passed",
+    "run_id": "run-fd82c379-3bfe-492c-bfe1-79560a6e88d7",
+    "status": "failed_before_trials",
+    "reason": "dsh-eval could not materialize .local/business-sources/1c852f2972bf4dd9068dd2d53fce211c6e2b7227/.../inputs.lock.json",
+    "verdict": "inconclusive"
+  },
+  "remaining_not_verified": [
+    "当前 1c852f2 源码的浏览器截图与事件/导出端到端重测",
+    "32 个业务 Case 全部通过",
+    "外部业务系统写入",
+    "正式发布包审批与签章"
+  ]
+}
