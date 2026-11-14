@@ -85,22 +85,28 @@
     }
   },
   "platform_bundle": {
-    "status": "update_rolled_back",
-    "archive": "/home/hep-deliveries/strict-runtime-20261114/workspace-release-v3/platform-bundle/harness-engineering-platform-0.7.0-6ec12fae3dc0-arm64.tar.gz",
-    "sha256": "fe63be1cecbc60f94983dc204a79ca817b104d61570da68a9633a97f83a34c3a",
+    "status": "installed_instance_acceptance_failed",
+    "archive": "/home/hep-deliveries/strict-runtime-20261114/workspace-release-v4/platform-bundle/harness-engineering-platform-0.7.0-dedd8a7ecb64-arm64.tar.gz",
+    "sha256": "af136487e8c46547016e431fb094c4f326242dbfc55730de9d136017b702c861",
     "repositories": {
-      "hep-lab": "d5368f854f865dc89eda2f4ee8b410bd9be15858",
-      "harness-engineering-platform": "6ec12fae3dc0b752bb02a9b833fd10584a826731",
-      "harness-engineering-platform-data": "84d93869b5a809bcbb6cd6a30575ecd557772c01",
-      "platform-manager-dsh-home": "d3dcf01b79e6406359df8f36f6ab6a2a1e71a1db",
-      "business-agents": "cfe0e3b151c2e2843db0df79ffe2932c0af599ca"
+      "workspace": "a604bcca723ae1f97f3e78013919e9607a5ed4e0",
+      "platform": "dedd8a7ecb64a091eafcb592b4eb3c21560aa5db",
+      "data": "f760374137b101ef77031ca34372a79a5d0f3d2c",
+      "platform_manager_dsh_home": "d3dcf01b79e6406359df8f36f6ab6a2a1e71a1db",
+      "business_agents": "062505216e6302c4f869985cd52edc92adcd40ed"
     },
-    "verification_failure": "离线更新的父进程误用系统 Python，实例核验失败（ModuleNotFoundError: yaml）；正式安装入口核验通过，更新已恢复旧平台。"
+    "verification": "安装入口 9/9 通过；实际实例创建失败，尚未验收",
+    "instance_failure": "安装后 Web 编译输入缺少镜像指纹采用的四个文件，严格镜像校验拒绝不同标签",
+    "manager_failure": "现场 repositories.json 保留旧业务提交，管理会话拒绝不一致的 HEAD/ref/commit"
   },
   "storage": {
-    "cleanup": "仅清理未使用的 Docker BuildKit 缓存；未删除运行镜像、容器、配置、会话和交付包",
+    "cleanup": "清理未使用的 Docker BuildKit 缓存和未使用的 v3 解压目录；保留运行镜像、容器、配置、会话及交付压缩包",
     "cache_bytes_reclaimed": 27337935585,
-    "root_available_after_cleanup_gib": 32
+    "root_available_after_cleanup_gib": 32,
+    "unused_extraction_bytes_removed": 5699671507,
+    "unused_extraction_removed": "/home/hep-deliveries/strict-runtime-20261114/platform-package-v3",
+    "root_available_after_cleanup_bytes": 33366986752,
+    "home_available_after_cleanup_bytes": 14224011264
   },
   "raw_evidence": "harness-engineering-platform/.local/acceptance/runtime-dependencies-20261114/strict-arm64-*"
 }
