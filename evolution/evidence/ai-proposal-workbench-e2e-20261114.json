@@ -1,0 +1,92 @@
+{
+  "schema_version": "1.0",
+  "recorded_at": "2026-11-14T14:48:00Z",
+  "scope": "AI方案文档生成智能体真实业务实例、工作台和无助手预检验收；外部业务系统写入未执行",
+  "repositories": {
+    "platform": "4f60e9666ec8b1a1becdf4f5e03c67d659e79d01",
+    "data": "72035d0efd4c26b353a5666930b0e3aed603fb9e",
+    "platform_manager_dsh_home": "d3dcf01b79e6406359df8f36f6ab6a2a1e71a1db",
+    "business_agents": "062505216e6302c4f869985cd52edc92adcd40ed"
+  },
+  "source": "business:ai-proposal-document-generator@062505216e6302c4f869985cd52edc92adcd40ed",
+  "runtime": {
+    "tag": "ai-agent-harness/dsh:ddac96760-amd64-90067d64615b",
+    "fingerprint": "sha256:90067d64615bd7bde122c810e8eb85445fdcfa0245707f95bcca07d77f982ec9",
+    "image_id": "sha256:5218fe5c5a817587dc89301fa45e9577c8ce1613912f623b519050b35ee2a8e5",
+    "platform": "linux/amd64",
+    "cli_version": "0.2.2-rc.2",
+    "proxy_injected": false
+  },
+  "evaluation_preflight": {
+    "status": "passed",
+    "selection_mode": "full",
+    "executor": "browser",
+    "case_count": 32,
+    "source_check": "pass",
+    "missing_env_names": []
+  },
+  "business_instance": {
+    "name": "ai-proposal-document-generator-e2e-final",
+    "source_digest": "sha256:49256c3b90c74b8ff854825c7a512a2d950fbe30ced0bc5e97efc175b18379ea",
+    "container_id": "996af0f5d08463bd1707061ce511d65b69811936a92931c991b2a94b95a949f1",
+    "asset_load_verified": true,
+    "listener_verified": true,
+    "model": {
+      "provider": "xiaomi-token-plan-cn",
+      "model": "mimo-v2.6-flash",
+      "reasoning_effort": "off",
+      "policy_hash": "7ee27aa9e510a1c131e72d3a4bfbeb9b51e51ff12f4a1ca7fab2b9e2d63c8c06"
+    },
+    "deleted_after_acceptance": true
+  },
+  "workbench": {
+    "state_mode": "live",
+    "state_source": "project-workspace",
+    "state_sha256": "89a3fd4c5d1d4008c90d749171071667e40c6c9cf576855c86978f4a704c09b0",
+    "requirements": 3,
+    "evidence": 2,
+    "findings": 1,
+    "publish_status": "blocked",
+    "blocker_count": 6,
+    "event": {
+      "name": "evidence.select",
+      "persisted": true,
+      "event_count": 1
+    },
+    "review_submit": {
+      "status": "blocked",
+      "reason": "publish-gate"
+    },
+    "download_request": {
+      "status": "draft",
+      "publish_status": "blocked"
+    },
+    "exports": {
+      "markdown": {
+        "status": 200,
+        "sha256": "d13fdff14119e041bb638100dce1a41e1cd05127000525596ffff46d3852bcdb"
+      },
+      "docx": {
+        "status": 200,
+        "sha256": "999b974a6e447da9173c65eeeff2cea335eb68ea27676f8823d4dc33ff76a888",
+        "zip_test": "pass"
+      },
+      "pdf": {
+        "status": 200,
+        "sha256": "4ec95779e1ab066855baef9679f0fea0268e0ed71b6c7fa4ef22438e3e36c67d",
+        "pdftotext": "pass"
+      },
+      "release_eligible": false
+    }
+  },
+  "cleanup": {
+    "instance_deleted": true,
+    "container_removed": true,
+    "business_gateway_registration_removed": true
+  },
+  "not_verified": [
+    "32项浏览器实际业务语义全部通过",
+    "外部业务系统写入",
+    "正式发布包审批和签章"
+  ]
+}
