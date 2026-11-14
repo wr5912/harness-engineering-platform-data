@@ -1,0 +1,15 @@
+schemaVersion: 1
+environments:
+  lab:
+    arch: arm64
+    platform:
+      assetsDir: program:.local/deploy-platform-assets/arm64
+      imageArchive: program:.local/deploy-assets/arm64/images/dsh-runtime.tar
+    agent:
+      resourcesDir: program:.local/deploy-assets/arm64
+      mode: online
+    references:
+      businessModel: data:config/business-model-default.json
+      businessAccess: data:config/business-access.json
+      repositories: data:config/repositories.json
+      managerProfile: home:profiles/harness-platform/cordis.patch.yml
