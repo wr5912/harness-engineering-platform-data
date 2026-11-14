@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import sys
 from pathlib import Path
@@ -14,6 +15,7 @@ import yaml
 
 SOURCE = re.compile(r"^business:([a-z0-9]+(?:-[a-z0-9]+)*)@([0-9a-f]{40})$")
 LEGACY = re.compile(r"(?:experiment:|source_experiment|active_experiment|candidate_root|evolution/experiments)")
+GENERATED_DIRS = {".git", ".local", ".venv", "venv", "node_modules", "__pycache__", ".pytest_cache", "tests"}
 
 
 def fail(errors: list[str], message: str) -> None:
@@ -81,7 +83,11 @@ def validate(data_root: Path, business_root: Path) -> dict:
     for root in scan_roots:
         if not root.exists():
             continue
-        for path in root.rglob("*"):
+        inputs = []
+        for directory, children, names in os.walk(root):
+            children[:] = [name for name in children if name not in GENERATED_DIRS]
+            inputs.extend(Path(directory) / name for name in names)
+        for path in inputs:
             if not path.is_file() or path.suffix in {".json", ".js"} and "bundle" in path.name:
                 continue
             if path.resolve() == Path(__file__).resolve():
