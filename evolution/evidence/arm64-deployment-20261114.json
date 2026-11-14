@@ -1,31 +1,60 @@
 {
   "date": "2026-11-14",
-  "target": { "host": "172.16.138.170", "architecture": "aarch64" },
+  "target": {
+    "host": "172.16.138.170",
+    "architecture": "aarch64"
+  },
   "source": "business:security-operations-expert@cfe0e3b151c2e2843db0df79ffe2932c0af599ca",
   "standalone": {
     "export": {
       "entry": "平台智能体管理页面",
-      "job_id": "40d707ca-60d2-402b-ac1c-fccbc7ffbe57",
-      "archive": "/opt/security-operations-expert-f115bd1a0824-arm64-online-7f22886d.tar.gz",
-      "sha256": "3a0039f525c5d71e466b805efa869d117221d6e96a76a0f0c86a7df39c03c5a3",
-      "top_level": ["standalone_agent_launcher", "config", "harness", "images", "manifest.json"],
+      "job_id": "fdc478ae-5fe7-4ff3-bef9-c6c0f83c1f3c",
+      "archive": "/home/hep-deliveries/strict-runtime-20261114/security-operations-expert-f115bd1a0824-arm64-online-0f7408c9.tar.gz",
+      "sha256": "db8e46bfc2287ffe22160e5f0deb2ceaad0f702880fb45091c98278a235ecc8f",
+      "top_level": [
+        "standalone_agent_launcher",
+        "config",
+        "harness",
+        "images",
+        "manifest.json"
+      ],
       "embedded_lfx": false,
       "configuration_json": "UTF-8 中文、两空格缩进"
     },
-    "installation": "/opt/security-operations-expert-arm64-20261114-current",
-    "url": "http://172.16.138.170:18509/assistant/",
+    "installation": "/home/hep-deliveries/strict-runtime-20261114/security-operations-expert",
+    "url": "http://172.16.138.170:18510/assistant/",
     "launcher": "./standalone_agent_launcher",
-    "runtime_image": "ai-agent-harness/dsh:ddac96760-arm64-96aad5cc767f",
+    "runtime_image": "ai-agent-harness/dsh:ddac96760-arm64-501c99f44738",
+    "runtime_image_id": "sha256:d2183570ad60096838da56308d58034646927e80eb4fe0ba42e7aacc2d51a2bc",
+    "runtime_fingerprint": "sha256:501c99f447385a302e831a221082989db7ca0954ffbc86a29d2d5e9e4130fdc4",
+    "home": "/var/lib/dsh",
+    "harness_edit_restart": "passed; 修改挂载的 AGENTS.md 后通过正式启动器重启，容器可见修改，镜像 ID 不变；恢复原文件后再次重启通过",
+    "runtime_rejection": {
+      "passed_cases": [
+        "custom-image",
+        "compose-build",
+        "extra-service",
+        "fingerprint",
+        "manifest-id",
+        "missing-id"
+      ],
+      "running_containers_unchanged": true,
+      "diagnostics": "包含字段或服务、期望值、实际值和处理方法；Docker 连接失败保留原始错误"
+    },
     "stop_start": "passed; 原会话及子任务结果保留",
-    "model": { "provider": "local-qwen", "model": "Qwen3.8-27B", "endpoint": "http://172.16.138.233:8000/v1" },
+    "model": {
+      "provider": "local-qwen",
+      "model": "Qwen3.8-27B",
+      "endpoint": "http://172.16.138.233:8000/v1"
+    },
     "native_child_task": {
-      "parent_session": "session-803df6f0-1f85-4733-b177-fe690f97c67d",
-      "child_session": "5d9e4a2d-7a4b-4617-92e8-943739565cb6",
+      "parent_session": "session-3e1604aa-7976-44f4-bb74-24c1e6f59b5e",
+      "child_session": "c1616229-45b5-4d0f-956d-52a1d22ebc38",
       "result": "研判子任务模型连接正常",
       "scope": "仅模型连通性；未认领事件、未调用 SOC 业务工具、未重复研判 INC-20261114-000046"
     },
     "notification_card": {
-      "incident": "INC-20261114-000048",
+      "incident": "INC-20261114-000056",
       "tone": "pending",
       "preserved_draft": true,
       "filled_prompt": true,
@@ -33,24 +62,45 @@
       "browser_errors": []
     },
     "native_mcp_inspection": {
-      "session": "session-af95ef10-fc82-490a-8aaf-28a093d8967c",
+      "session": "session-30b1c063-05c3-4b55-8625-ee19e3e1f1be",
       "service": "inspection-compositions",
       "platform": "http://172.16.138.228:18121/hep/",
       "composition": "inspection-baseline",
-      "asset_ids": [994005],
-      "run_id": "run-78a8d516-e4bd-4c37-a4c3-a15d09d6d5b9",
+      "asset_ids": [
+        994005
+      ],
+      "run_id": "run-5c52855d-b366-4a89-9454-f49f55a2cd32",
       "status": "completed",
       "completed_nodes": 9,
       "failed_nodes": 0,
-      "tool_path": ["inspection_baseline", "get_composition_run", "get_composition_artifact", "get_composition_details"],
+      "tool_path": [
+        "inspection_baseline",
+        "get_composition_run",
+        "get_composition_artifact",
+        "get_composition_details"
+      ],
       "business_result": "NO_DATA: SOC 无该资产的有效基线端口数据，结论为 unknown；不代表资产正常",
-      "lfx_422": false
+      "lfx_422": false,
+      "tool_discovery": "首次提前调用返回 UNKNOWN_TOOL，原生目录加载后模型重试成功"
     }
   },
   "platform_bundle": {
-    "status": "install_failed_rolled_back",
-    "cause": "离线 pnpm 全局入口被解引用复制，安装后相对 dist 路径失效",
-    "runtime_fix": "按 pnpm package.json bin 重建可迁移启动入口；回归通过，待新包实机复验"
+    "status": "update_rolled_back",
+    "archive": "/home/hep-deliveries/strict-runtime-20261114/workspace-release-v3/platform-bundle/harness-engineering-platform-0.7.0-6ec12fae3dc0-arm64.tar.gz",
+    "sha256": "fe63be1cecbc60f94983dc204a79ca817b104d61570da68a9633a97f83a34c3a",
+    "repositories": {
+      "hep-lab": "d5368f854f865dc89eda2f4ee8b410bd9be15858",
+      "harness-engineering-platform": "6ec12fae3dc0b752bb02a9b833fd10584a826731",
+      "harness-engineering-platform-data": "84d93869b5a809bcbb6cd6a30575ecd557772c01",
+      "platform-manager-dsh-home": "d3dcf01b79e6406359df8f36f6ab6a2a1e71a1db",
+      "business-agents": "cfe0e3b151c2e2843db0df79ffe2932c0af599ca"
+    },
+    "verification_failure": "离线更新的父进程误用系统 Python，实例核验失败（ModuleNotFoundError: yaml）；正式安装入口核验通过，更新已恢复旧平台。"
   },
-  "raw_evidence": "harness-engineering-platform/.local/acceptance/runtime-dependencies-20261114/arm64-launcher-*"
+  "storage": {
+    "cleanup": "仅清理未使用的 Docker BuildKit 缓存；未删除运行镜像、容器、配置、会话和交付包",
+    "cache_bytes_reclaimed": 27337935585,
+    "root_available_after_cleanup_gib": 32
+  },
+  "raw_evidence": "harness-engineering-platform/.local/acceptance/runtime-dependencies-20261114/strict-arm64-*"
 }
