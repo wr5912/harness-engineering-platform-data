@@ -3,14 +3,14 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
-import unittest
+
 
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import validate_sources
 
 
-class CurrentSourceInputsTest(unittest.TestCase):
+class TestCurrentSourceInputs:
     def test_generated_dependencies_and_test_fixtures_are_not_current_inputs(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -40,15 +40,11 @@ class CurrentSourceInputsTest(unittest.TestCase):
                 folder.mkdir(parents=True)
                 (folder / "plugin.js").write_text('const fixture = "experiment:old";\n')
             result = validate_sources.validate(data, business)
-            self.assertTrue(result["valid"], result["errors"])
+            assert (result["valid"]), result["errors"]
 
             current = data / "mcp/compositions/current/config.json"
             current.parent.mkdir(parents=True)
             current.write_text('{"source": "experiment:old"}\n')
             result = validate_sources.validate(data, business)
-            self.assertFalse(result["valid"])
-            self.assertEqual(result["errors"], [f"当前 data 输入仍引用旧来源: {current}"])
-
-
-if __name__ == "__main__":
-    unittest.main()
+            assert not (result["valid"])
+            assert (result["errors"]) == ([f"当前 data 输入仍引用旧来源: {current}"])

@@ -1,7 +1,8 @@
+import re
 import json
 import sys
 import tempfile
-import unittest
+
 from pathlib import Path
 
 
@@ -10,20 +11,20 @@ sys.path.insert(0, str(MCP_ROOT))
 import validate_catalog  # noqa: E402
 
 
-class CurrentCatalogTest(unittest.TestCase):
+class TestCurrentCatalog:
     def test_catalog_has_one_status_per_composition_directory(self):
         manifest = validate_catalog.build_manifest()
-        self.assertTrue(manifest["valid"], manifest["errors"])
-        self.assertEqual(manifest["registered_count"], 11)
-        self.assertEqual(manifest["published_count"], 10)
-        self.assertEqual(manifest["draft_count"], 1)
-        self.assertEqual(manifest["unregistered_count"], 1)
+        assert (manifest["valid"]), manifest["errors"]
+        assert (manifest["registered_count"]) == (11)
+        assert (manifest["published_count"]) == (10)
+        assert (manifest["draft_count"]) == (1)
+        assert (manifest["unregistered_count"]) == (1)
 
         entries = {item["id"]: item for item in manifest["compositions"]}
-        self.assertEqual(entries["inspection-status"]["status"], "unregistered")
-        self.assertEqual(entries["xx-device-policy"]["status"], "draft")
-        self.assertTrue(entries["inspection-baseline"]["closure_digest"].startswith("sha256:"))
-        self.assertRegex(entries["inspection-baseline"]["closure_digest"], r"^sha256:[0-9a-f]{64}$")
+        assert (entries["inspection-status"]["status"]) == ("unregistered")
+        assert (entries["xx-device-policy"]["status"]) == ("draft")
+        assert (entries["inspection-baseline"]["closure_digest"].startswith("sha256:"))
+        assert re.search(r"^sha256:[0-9a-f]{64}$", entries["inspection-baseline"]["closure_digest"])
 
     def test_manifest_write_matches_generated_content(self):
         expected = validate_catalog.build_manifest()
@@ -31,8 +32,4 @@ class CurrentCatalogTest(unittest.TestCase):
             output = Path(directory) / "current-manifest.json"
             output.write_text(json.dumps(expected, ensure_ascii=False, indent=2) + "\n")
             actual = json.loads(output.read_text())
-        self.assertEqual(actual, expected)
-
-
-if __name__ == "__main__":
-    unittest.main()
+        assert (actual) == (expected)
