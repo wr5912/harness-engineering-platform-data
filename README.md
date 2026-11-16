@@ -9,5 +9,5 @@ Harness 工程平台的数据工作区，保存业务 Agent 来源登记、当�
 - [管理助手业务工作区契约](config/assistant-workspace.json)
 - [当前评测运行数据](evolution/)
 - [当前配置](config/)
-- [部署环境与原生配置引用](config/deployment.yaml)：定义目标架构、离线资源位置和已有配置引用；由程序仓解析，控制仓统一打包。`program:`、`data:`、`home:` 分别相对程序仓、数据仓和管理 HOME，不另存连接值。
+- [部署环境与原生配置引用](config/deployment.yaml)：定义目标架构、离线资源位置、已有配置引用和 `runtimeEnvironment` 托管公开运行参数；由程序仓解析，控制仓统一打包。`program:`、`data:`、`home:` 分别相对程序仓、数据仓和管理 HOME。连接凭据仍使用原生 HOME 配置。
 - [MCP 管理](mcp/README.md)

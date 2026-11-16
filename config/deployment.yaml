@@ -1,5 +1,20 @@
 schemaVersion: 1
+runtimeEnvironment:
+  INSPECTION_ASSET_URL: http://host.docker.internal:53001/api/v1/assets
 environments:
+  acceptance-amd64:
+    arch: amd64
+    platform:
+      assetsDir: program:.local/deploy-platform-assets/amd64
+      imageArchive: program:.local/deploy-assets/amd64/images/dsh-runtime.tar
+    agent:
+      resourcesDir: program:.local/deploy-assets/amd64
+      mode: offline
+    references:
+      businessModel: data:config/business-model-default.json
+      businessAccess: data:config/business-access.json
+      repositories: data:config/repositories.json
+      managerProfile: home:profiles/harness-platform/cordis.patch.yml
   lab:
     arch: arm64
     platform:
