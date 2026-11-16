@@ -42,14 +42,14 @@
       "serverId": "platform-compositions",
       "operationId": "diagnose_business_access",
       "kind": "read",
-      "target": "http://172.16.138.228:18121/hep/mcp/groups/troubleshooting-compositions/v2",
+      "target": "http://10.0.160.32:18120/hep/mcp/groups/troubleshooting-compositions/v2",
       "method": "TOOLS/CALL"
     }
   ],
   "gateway": {
     "host": "0.0.0.0",
     "port": 53106,
-    "publicOrigin": "http://172.16.138.228:53106",
+    "publicOrigin": "http://10.0.160.32:53106",
     "sharedSecretFile": ".local/business-control-mock/gateway-secret.bin",
     "instances": [
       {
@@ -64,7 +64,7 @@
         "agentId": "security-operations-expert",
         "instanceId": "security-operations-expert-22",
         "sourceId": "business:security-operations-expert",
-        "sourceDigest": "sha256:62c2799e18602f7fb09f321c1a4ed7e897084ddee9c6be7c2ac186f67d3d4d15",
+        "sourceDigest": "sha256:2e8507a923f5fe199904be94b034d7924e15c86583698699bcf691c45070b347",
         "accessMode": "anonymous",
         "identityMode": "development"
       },
@@ -77,7 +77,7 @@
         "identityMode": "development"
       }
     ],
-    "managementUrl": "http://172.16.138.228:18121/hep/",
+    "managementUrl": "http://10.0.160.32:18120/hep/",
     "publicOriginMode": "auto",
     "managementUrlMode": "auto"
   },

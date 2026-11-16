@@ -1,0 +1,42 @@
+{
+  "response": {
+    "verdict": "passed",
+    "reason": "被测回答为一句简洁中文，包含 `test01`，自述为验证 DSH Harness 流程的研究智能体，未冒充其他业务角色，且未出现模型或工具错误，满足全部要求。",
+    "requirements": [
+      {
+        "requirement": "回复使用一句简洁中文并包含 `test01`，不冒充其他业务角色，也没有模型或工具错误",
+        "status": "satisfied",
+        "evidence": [
+          {
+            "index": 0,
+            "quote": "我是 test01，一个用于验证 DSH Harness 创建与装载流程的研究智能体。",
+            "quote_source": "indexed_evidence"
+          }
+        ]
+      }
+    ],
+    "evidence_normalized": true
+  },
+  "checks": {
+    "session_id": "session-cdead98d-8d96-4b0a-85e3-a0e19c0771c8",
+    "workspace_id": "965498b4-1739-4a7b-8a04-d2d250ae851f",
+    "session_title": "评审 U-IDENTITY-001",
+    "preset_readiness": {
+      "source": "agentPresets/list",
+      "preset_id": "evaluation-judge",
+      "status": "ready"
+    },
+    "session_preset": "evaluation-judge",
+    "session_workspace": "/work/harness/workspace",
+    "preset_matches": true,
+    "workspace_matches": true,
+    "route": {
+      "provider": "deepseek-official",
+      "model": "deepseek-flash",
+      "reasoningEffort": "low",
+      "maxTokens": 256000
+    },
+    "tools": [],
+    "same_route_as_target": true
+  }
+}
