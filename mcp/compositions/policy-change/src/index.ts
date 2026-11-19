@@ -48,7 +48,8 @@ export function create(soc: Soc) {
         const items = await context.map(value.changes, async ({ contracts, ...change }: any) => {
           try {
             const preview = data(await call('ingest', 'preview_admin_dispatch_task', { body: change }, true))
-            const blocked = preview.success !== true || preview.online !== true || preview.precheck?.status === 'CONFLICT' || preview.precheck?.changeIntroducesHard === true || preview.precheck?.blocked === true
+            // 预览回执未返回在线探测时 online 为 null，不能按离线阻断；只有明确 online === false 才阻断。
+            const blocked = preview.success !== true || preview.online === false || preview.precheck?.status === 'CONFLICT' || preview.precheck?.changeIntroducesHard === true || preview.precheck?.blocked === true
             return { change, preview, status: blocked ? 'blocked' : 'ready' }
           } catch (error: any) { return { change, status: 'blocked', error: error.message } }
         })
