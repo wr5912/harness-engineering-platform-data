@@ -292,6 +292,36 @@
         "flowDigest": "905ce4180102ce23256a8dd60b36bb7bc93f7ddf755acfec8c2f7cb55be3a244"
       },
       "implementationDigest": "ee8080df2b6cadd42144a2e896e99e5e71dc89d10d86a682cd4aea59c0409a1a"
+    },
+    {
+      "versionId": "a996c415476038f3ac80cf50cfa5f26cbd903183ce217ae09be4d6151aa7706a",
+      "publishedAt": "2026-11-19T04:40:12.877Z",
+      "config": {
+        "toolName": "diagnose_business_access",
+        "title": "业务访问故障排查",
+        "description": "逐轮业务访问诊断：紧凑首屏与统一结论；五类部分失败分存；提议独立预算收口；双端成功不报虚假身份缺口；源未匹配不阻断已唯一目标。只读，不探测、不写配置、不处置。",
+        "connectionId": "platform-compositions",
+        "readonly": true,
+        "implementation": "724b2727641986f172327305c2108f2f1b41da25352327271ee70a03923425b4",
+        "workflow": "troubleshooting-business-access",
+        "connections": {
+          "detect": "ai-soc-detect",
+          "graph": "ai-soc-graph",
+          "master": "ai-soc-master"
+        },
+        "options": {
+          "fixedDependencies": [
+            {
+              "compositionId": "troubleshooting-device-offline",
+              "versionId": "160a1d79d6eef6fcc541c4cbbd73b6ce6f19b9870b103f0301f869924e2265cf"
+            }
+          ]
+        },
+        "kind": "workflow",
+        "engine": "lfx",
+        "flowDigest": "526f2d6432f127654bc001d385ab7e7bf8e6b73a9e17a6a1fa86cf97fc16b2fc"
+      },
+      "implementationDigest": "724b2727641986f172327305c2108f2f1b41da25352327271ee70a03923425b4"
     }
   ],
   "published": {
@@ -300,7 +330,7 @@
     "description": "逐轮业务访问诊断：紧凑首屏与统一结论；五类部分失败分存；提议独立预算收口；双端成功不报虚假身份缺口；源未匹配不阻断已唯一目标。只读，不探测、不写配置、不处置。",
     "connectionId": "platform-compositions",
     "readonly": true,
-    "implementation": "ee8080df2b6cadd42144a2e896e99e5e71dc89d10d86a682cd4aea59c0409a1a",
+    "implementation": "724b2727641986f172327305c2108f2f1b41da25352327271ee70a03923425b4",
     "workflow": "troubleshooting-business-access",
     "connections": {
       "detect": "ai-soc-detect",
@@ -311,14 +341,14 @@
       "fixedDependencies": [
         {
           "compositionId": "troubleshooting-device-offline",
-          "versionId": "eb89d4874eb51110362cfcd03b41f86ab7ae4ca6ac6b24c4e30116f794ffc119"
+          "versionId": "160a1d79d6eef6fcc541c4cbbd73b6ce6f19b9870b103f0301f869924e2265cf"
         }
       ]
     },
     "kind": "workflow",
     "engine": "lfx",
-    "flowDigest": "905ce4180102ce23256a8dd60b36bb7bc93f7ddf755acfec8c2f7cb55be3a244",
-    "publishedAt": "2026-11-11T13:02:07.192Z"
+    "flowDigest": "526f2d6432f127654bc001d385ab7e7bf8e6b73a9e17a6a1fa86cf97fc16b2fc",
+    "publishedAt": "2026-11-19T04:40:12.877Z"
   },
-  "publishedVersionId": "044098ae2f385fd0e5d149d15d591d0babfed53ce4846f236d9ac424c71699a8"
+  "publishedVersionId": "a996c415476038f3ac80cf50cfa5f26cbd903183ce217ae09be4d6151aa7706a"
 }
