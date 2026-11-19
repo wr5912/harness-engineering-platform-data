@@ -18,7 +18,6 @@ from typing import Any
 ROOT = Path(__file__).resolve().parent
 INDEX = ROOT / "compositions.json"
 COMPOSITIONS = ROOT / "compositions"
-MANIFEST = ROOT / "current-manifest.json"
 
 
 def _digest(paths: list[Path]) -> str:
@@ -137,11 +136,8 @@ def build_manifest() -> dict[str, Any]:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--json", action="store_true", help="输出完整 JSON")
-    parser.add_argument("--write", action="store_true", help="写入 mcp/current-manifest.json")
     args = parser.parse_args()
     manifest = build_manifest()
-    if args.write:
-        MANIFEST.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n")
     if args.json:
         print(json.dumps(manifest, ensure_ascii=False, indent=2))
     else:

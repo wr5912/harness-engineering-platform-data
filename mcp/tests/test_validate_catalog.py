@@ -1,7 +1,7 @@
 import re
 import json
 import sys
-import tempfile
+import subprocess
 
 from pathlib import Path
 
@@ -26,10 +26,7 @@ class TestCurrentCatalog:
         assert (entries["inspection-baseline"]["closure_digest"].startswith("sha256:"))
         assert re.search(r"^sha256:[0-9a-f]{64}$", entries["inspection-baseline"]["closure_digest"])
 
-    def test_manifest_write_matches_generated_content(self):
-        expected = validate_catalog.build_manifest()
-        with tempfile.TemporaryDirectory() as directory:
-            output = Path(directory) / "current-manifest.json"
-            output.write_text(json.dumps(expected, ensure_ascii=False, indent=2) + "\n")
-            actual = json.loads(output.read_text())
-        assert (actual) == (expected)
+    def test_catalog_cli_reads_the_current_composition_sources(self):
+        result = subprocess.run([sys.executable, str(MCP_ROOT / "validate_catalog.py"), "--json"],
+                                check=True, capture_output=True, text=True)
+        assert json.loads(result.stdout) == validate_catalog.build_manifest()
