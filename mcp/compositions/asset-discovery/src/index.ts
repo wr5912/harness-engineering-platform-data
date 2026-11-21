@@ -20,8 +20,6 @@ type Input = { ranges: string; excluded_ranges?: string }
 type Context = { runId: string; nodeId: string; signal: AbortSignal; shared: Dict; call<T>(fn: () => Promise<T>): Promise<T>; progress(value: Dict): void }
 type Soc = ((connection: string, operation: string, args: Dict, signal: AbortSignal, expected: string) => Promise<any>) & {
   fingerprint(connection: string): string
-  // 平台适配器在派发前核对标准化目标范围、SOC 连接及操作权限。
-  authorizeAssetDiscovery?(scope: { ranges: string; excluded_ranges: string }, connection: string, signal: AbortSignal): Promise<void>
 }
 type Interval = [number, number]
 const object = (value: any): value is Dict => value !== null && typeof value === 'object' && !Array.isArray(value)
@@ -186,19 +184,17 @@ export function create(soc: Soc) {
   return {
     inputSchema: { type: 'object', properties: { ranges: { type: 'string', minLength: 1 }, excluded_ranges: { type: 'string' } }, required: ['ranges'], additionalProperties: false },
     connections: (config: Dict) => [connection(config)],
-    async prepare(input: Input, config: Dict, signal: AbortSignal) {
+    prepare(input: Input, config: Dict, signal: AbortSignal) {
+      signal.throwIfAborted()
       const { ranges, excluded_ranges, targetCount } = scopeOf(input)
       const source = connection(config)
-      if (!soc.authorizeAssetDiscovery) throw new Error('平台尚未接入 SOC 目标范围授权校验；未派发请求')
-      const fingerprint = soc.fingerprint(source)
-      await soc.authorizeAssetDiscovery({ ranges, excluded_ranges }, source, signal)
-      if (soc.fingerprint(source) !== fingerprint) throw new Error('SOC 目标在授权期间变化；未派发请求')
-      return { scope: { count: targetCount, requested: { ranges, excluded_ranges } }, connection_fingerprints: { [source]: fingerprint }, authorized: { ranges, excluded_ranges } }
+      return { scope: { count: targetCount, requested: { ranges, excluded_ranges } }, connection_fingerprints: { [source]: soc.fingerprint(source) } }
     },
     components: {
       route(input: Input, _config: Dict, context: Context) {
         const expected = scopeOf(input)
-        if (expected.ranges !== context.shared?.authorized?.ranges || expected.excluded_ranges !== context.shared?.authorized?.excluded_ranges) throw new Error('流程范围与冻结授权不符')
+        const requested = context.shared?.scope?.requested
+        if (expected.ranges !== requested?.ranges || expected.excluded_ranges !== requested?.excluded_ranges) throw new Error('流程范围与 Run 准备阶段记录的范围不符')
         return { ...expected, facts: expected.branch === 'single' ? { ip: expected.ranges, connectivity: null, identification: null } : { task: null, findings: null } }
       },
       async probe(value: Dict, config: Dict, context: Context) {

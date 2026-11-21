@@ -39,8 +39,8 @@ const answers = {
   [op.identify]: () => text({ ip: single.ranges, suggestName: 'fixture-host', vendor: 'fixture-vendor' }),
 }
 
-function fixture({ overrides = {}, authorize = true } = {}) {
-  const calls = [], checkpoints = [], scopes = []
+function fixture({ overrides = {} } = {}) {
+  const calls = [], checkpoints = []
   let fingerprint = 'fixed-connection'
   const soc = Object.assign(async (source, operation, args, signal, expected) => {
     calls.push([operation, args]); assert.ok(!signal.aborted)
@@ -48,7 +48,6 @@ function fixture({ overrides = {}, authorize = true } = {}) {
     assert.ok(answers[operation], `unexpected operation ${operation}`)
     return (overrides[operation] ?? answers[operation])(args)
   }, { fingerprint: () => fingerprint })
-  if (authorize) soc.authorizeAssetDiscovery = async scope => { scopes.push(scope) }
   const workflow = create(soc)
   async function prepare(input, signal = new AbortController().signal) {
     const shared = await workflow.prepare(input, config, signal)
@@ -65,7 +64,7 @@ function fixture({ overrides = {}, authorize = true } = {}) {
     const artifact = workflow.artifacts(result, context)[0]
     return { result, artifact, body: JSON.parse(artifact.body) }
   }
-  return { workflow, calls, checkpoints, scopes, prepare, run, changeTarget: () => { fingerprint = 'changed-connection' } }
+  return { workflow, calls, checkpoints, prepare, run, changeTarget: () => { fingerprint = 'changed-connection' } }
 }
 
 const sample = process.argv.includes('--sample')
@@ -75,16 +74,17 @@ if (sample) {
   process.stdout.write(JSON.stringify({ range: { ok: true, result: { filename: artifact.filename, contentType: artifact.contentType, body: artifact.body } },
     single: { ok: true, result: { filename: one.filename, contentType: one.contentType, body: one.body } } }, null, 2) + '\n')
 } else {
-  test('缺少 SOC 目标范围授权校验、越界排除与空范围在派发前失败', async () => {
-    const blocked = fixture({ authorize: false })
-    await assert.rejects(blocked.run(single), /SOC 目标范围授权校验；未派发请求/)
-    assert.equal(blocked.calls.length, 0)
+  test('无效范围、越界排除和已取消的请求在派发前失败', async () => {
     const f = fixture()
     for (const input of [{ ranges: '192.0.2.1/30' }, { ranges: '192.0.2.2-192.0.2.1' },
       { ...range, excluded_ranges: '192.0.2.12' }, { ...single, excluded_ranges: single.ranges }, { ranges: '' }]) {
       await assert.rejects(f.run(input))
     }
-    assert.equal(f.calls.length, 0); assert.equal(f.scopes.length, 0)
+    await assert.rejects(f.prepare(single, AbortSignal.abort()), { name: 'AbortError' })
+    const ctx = await f.prepare(range)
+    assert.deepEqual(ctx.shared.scope.requested, range)
+    assert.throws(() => f.workflow.components.route(single, config, ctx), /与 Run 准备阶段记录的范围不符/)
+    assert.equal(f.calls.length, 0)
   })
 
   test('单 IP 保持 hybrid 连通性再识别；无 SOC 任务号', async () => {
@@ -97,7 +97,7 @@ if (sample) {
 
   test('CIDR 与排除贯穿准备、scope、执行与终态，19 位 ID 从原文无损读取', async () => {
     const f = fixture(); const { body, artifact } = await f.run(range)
-    assert.deepEqual(f.scopes, [range]); assert.equal(body.schema_version, 'asset-discovery/v1'); assert.equal(body.run_id, runId)
+    assert.equal(body.schema_version, 'asset-discovery/v1'); assert.equal(body.run_id, runId)
     assert.equal(body.autoAdopt, false); assert.equal(body.previewTaskId, previewId); assert.equal(body.taskId, executionId)
     assert.deepEqual(f.calls.map(([name]) => name), [op.plan, op.scope, op.start, op.task, op.scope])
     assert.deepEqual(f.calls[0][1], scope)

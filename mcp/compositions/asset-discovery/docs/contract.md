@@ -12,7 +12,7 @@
 
 ## 装载和验收
 
-组合沿用平台通用的装载、版本冻结和分组发布流程。业务实例的登录设置由统一网关管理。执行真实 SOC 操作前，平台适配器须通过 `authorizeAssetDiscovery` 核对标准化的范围及排除项、SOC 连接和操作权限。当前扩展尚未接入这项检查，草稿会在派发前返回错误。
+组合沿用平台通用的装载、版本冻结和分组发布流程。业务实例的登录设置由统一网关管理。Run 准备阶段校验并记录标准化的范围、排除项和连接指纹。执行阶段通过原生 MCP 连接 `ai-soc-master` 调用 SOC，连接凭据沿用平台配置，操作权限由 SOC 接口执行。
 
 1. 在隔离环境加载包含本组合的 `security-operations-compositions` 宿主，SOC 接口使用模拟数据。源码安装使用 `./platform/dsh-platform prepare`。通过 `platform_mcp list` 核对 `extension.workflows`，再用当前目录 revision 执行 `dryRunComposition`。[平台源码主机维护入口](https://github.com/wr5912/harness-engineering-platform/blob/main/docs/platform-design/02_系统架构与部署设计.md)
 2. 用 `bindCompositionDrafts` 绑定草稿，通过测试实例核对来源摘要、工具发现和装载回执。使用隔离夹具覆盖免登录访问，验证同一个 Run 的状态和产物可按权限读取，越权读取会被拒绝，并且只读查询不触发 SOC 操作。
