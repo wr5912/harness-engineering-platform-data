@@ -1,0 +1,16 @@
+{
+  "id": "asset-discovery",
+  "draft": {
+    "toolName": "discover_assets",
+    "title": "资产发现",
+    "description": "从受信业务入口按授权范围进行 SOC 资产发现；不做资产登记或 UI 生成。",
+    "connectionId": "platform-compositions",
+    "readonly": false,
+    "workflow": "asset-discovery",
+    "connections": {
+      "master": "ai-soc-master"
+    },
+    "kind": "workflow",
+    "engine": "lfx"
+  }
+}
