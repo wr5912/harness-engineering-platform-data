@@ -2,7 +2,8 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { create } from '../src/index.ts'
 
-const config = (await import('../composition.json', { with: { type: 'json' } })).default.draft
+const composition = (await import('../composition.json', { with: { type: 'json' } })).default
+const config = composition.draft ?? composition.published
 const runId = 'run-00000000-0000-4000-8000-000000000001'
 const singleRunId = 'run-00000000-0000-4000-8000-000000000002'
 const range = { ranges: '192.0.2.0/30', excluded_ranges: '192.0.2.1' }

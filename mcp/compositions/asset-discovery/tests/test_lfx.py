@@ -33,7 +33,7 @@ class Worker:
         self.calls = []
         self.completed = []
 
-    async def post(self, _url, *, json, headers):
+    async def post(self, _url, *, json, headers, **_kwargs):
         if json["action"] == "progress":
             if json["status"] == "completed":
                 self.completed.append(json["node_id"])
