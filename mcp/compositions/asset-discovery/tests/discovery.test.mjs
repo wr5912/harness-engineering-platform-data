@@ -75,9 +75,9 @@ if (sample) {
   process.stdout.write(JSON.stringify({ range: { ok: true, result: { filename: artifact.filename, contentType: artifact.contentType, body: artifact.body } },
     single: { ok: true, result: { filename: one.filename, contentType: one.contentType, body: one.body } } }, null, 2) + '\n')
 } else {
-  test('缺少受信平台授权能力、越界排除与空范围在派发前失败', async () => {
+  test('缺少 SOC 目标范围授权校验、越界排除与空范围在派发前失败', async () => {
     const blocked = fixture({ authorize: false })
-    await assert.rejects(blocked.run(single), /受信入口授权/)
+    await assert.rejects(blocked.run(single), /SOC 目标范围授权校验；未派发请求/)
     assert.equal(blocked.calls.length, 0)
     const f = fixture()
     for (const input of [{ ranges: '192.0.2.1/30' }, { ranges: '192.0.2.2-192.0.2.1' },
