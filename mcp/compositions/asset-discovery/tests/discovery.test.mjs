@@ -110,6 +110,26 @@ if (sample) {
     assert.deepEqual(f.checkpoints.map(({ result }) => result.stage), ['prepare-intent', 'prepared', 'scope', 'start-intent', 'started', 'terminal'])
   })
 
+  test('预览与执行任务号保留任意长度，包括超出 Number 范围的源数字', async () => {
+    const longPreviewId = '1234567890'.repeat(36)
+    const longExecutionId = '9876543210'.repeat(26)
+    const overrides = Object.fromEntries([op.plan, op.scope, op.start, op.task].map(operation => [operation, args => {
+      const originalArgs = args.taskId ? { ...args, taskId: args.taskId === longPreviewId ? previewId : executionId } : args
+      const reply = answers[operation](originalArgs)
+      const item = (reply.contents ?? reply.content)[0]
+      item.text = item.text.replaceAll(previewId, longPreviewId).replaceAll(executionId, JSON.stringify(longExecutionId))
+      return reply
+    }]))
+    const f = fixture({ overrides })
+    const { body } = await f.run(range)
+    assert.deepEqual(f.calls.map(([, args]) => args.taskId), [undefined, longPreviewId, longPreviewId, longExecutionId, longPreviewId])
+    assert.equal(body.previewTaskId, longPreviewId)
+    assert.equal(body.taskId, longExecutionId)
+    assert.equal(body.facts.task.id, longExecutionId)
+    assert.equal(JSON.parse(body.facts.task.coverageJson).previewTaskId, longPreviewId)
+    assert.equal(body.completion.complete, true)
+  })
+
   test('起止范围接受明确端点；错误 scope 不启动', async () => {
     const f = fixture({ overrides: { [op.plan]: () => text({ taskId: previewId, stage: 'preview', previewHash, ...scope,
       includedRanges: '192.0.2.0-192.0.2.3' }) } })

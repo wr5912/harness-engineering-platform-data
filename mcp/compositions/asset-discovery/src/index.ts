@@ -28,6 +28,8 @@ const object = (value: any): value is Dict => value !== null && typeof value ===
 const sha256 = (value: any) => createHash('sha256').update(JSON.stringify(value)).digest('hex')
 const id = (value: any): string | undefined => typeof value === 'string' && /^[1-9][0-9]{0,18}$/u.test(value)
   ? value : Number.isSafeInteger(value) && value > 0 ? String(value) : undefined
+const taskIdOf = (value: unknown): string | undefined => typeof value === 'string' && /^[1-9][0-9]*$/u.test(value)
+  ? value : id(value)
 const ipValue = (ip: string) => ip.split('.').reduce((n, octet) => n * 256 + Number(octet), 0)
 
 function normalize(raw: string, allowEmpty = false) {
@@ -76,10 +78,10 @@ function scopeOf(input: Input) {
 // 使用原生 MCP 文本回执的 JSON 源数值；不会从已经四舍五入的 Number 恢复 ID。
 function parseSocJson(text: string): any {
   return JSON.parse(text, (key: string, value: any, context: { source?: string }) => {
-    if (typeof value !== 'number' || !Number.isInteger(value)) return value
-    if (Number.isSafeInteger(value) && !ID_FIELD.test(key)) return value
+    if (typeof value !== 'number' || (Number.isSafeInteger(value) && !ID_FIELD.test(key))) return value
     if (context.source && /^-?\d+$/u.test(context.source)) return context.source
-    throw new Error('SOC 整数无法无损读取')
+    if (Number.isInteger(value) || !Number.isFinite(value)) throw new Error('SOC 整数无法无损读取')
+    return value
   })
 }
 
@@ -121,7 +123,7 @@ function unwrap(reply: any): Dict {
 
 function identity(expected: string | undefined, ...values: any[]) {
   const supplied = values.filter(value => value !== undefined)
-  return !!expected && supplied.length > 0 && supplied.every(value => id(value) === expected)
+  return !!expected && supplied.length > 0 && supplied.every(value => taskIdOf(value) === expected)
 }
 
 function scopeMatches(value: Dict, expected: ReturnType<typeof scopeOf>) {
@@ -223,7 +225,7 @@ export function create(soc: Soc) {
         try {
           const reply = await invoke(config, context, OP.plan, { includedRanges: value.ranges,
             ...(value.excluded_ranges ? { excludedRanges: value.excluded_ranges } : {}), autoAdopt: false })
-          const taskId = id(reply.taskId ?? reply.id ?? reply.task?.taskId ?? reply.task?.id)
+          const taskId = taskIdOf(reply.taskId ?? reply.id ?? reply.task?.taskId ?? reply.task?.id)
           if (!identity(taskId, reply.taskId, reply.id, reply.task?.taskId, reply.task?.id)) return fail(value, 'acceptance_unknown', '准备回执缺少一致的预览任务号；不重发', 'unknown')
           checkpoint(context, 'prepared', { previewTaskId: taskId, receipt_sha256: sha256(reply) })
           if (reply.stage !== 'preview' || !scopeMatches(reply, value as ReturnType<typeof scopeOf>) || typeof reply.previewHash !== 'string' || !reply.previewHash) {
@@ -256,7 +258,7 @@ export function create(soc: Soc) {
         checkpoint(context, 'start-intent', { operation: OP.start, previewTaskId: base.previewTaskId })
         try {
           const reply = await invoke(config, context, OP.start, { taskId: base.previewTaskId, body: { previewHash } })
-          const taskId = id(reply.taskId)
+          const taskId = taskIdOf(reply.taskId)
           if (!linked(reply.task, taskId, base.previewTaskId, base as ReturnType<typeof scopeOf>)) {
             // 无可信 execution 链接时不能相信回执给出的另一个 ID；只回查原 preview。
             return { ...base, startUnknown: true }
@@ -312,7 +314,7 @@ export function create(soc: Soc) {
           const hostIn = (ip: any, ranges: Interval[]) => typeof ip === 'string' && isIPv4(ip) && ranges.some(([first, last]) => ipValue(ip) >= first && ipValue(ip) <= last)
           const ids = rows?.map((row: any) => id(row?.findingId ?? row?.id)) ?? []
           if (rows?.some((row: any) => !object(row) || !hostIn(row.ip, expected.included) || hostIn(row.ip, expected.excluded)
-            || (row.taskId !== undefined && !identity(taskId, row.taskId)) || (row.findingId !== undefined && row.id !== undefined && !identity(id(row.findingId), row.id)))) {
+            || (row.taskId !== undefined && !identity(taskId, row.taskId)) || (row.findingId !== undefined && row.id !== undefined && id(row.findingId) !== id(row.id)))) {
             return fail({ ...value, taskId }, 'finding_mismatch', '回执含非授权范围、排除项或与原执行不一致的记录，禁止使用候选')
           }
           checkpoint(context, 'terminal', { previewTaskId: value.previewTaskId, taskId, status_observed: task.status,
