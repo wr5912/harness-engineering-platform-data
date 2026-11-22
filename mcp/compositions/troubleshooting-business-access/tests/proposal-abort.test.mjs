@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { evidenceLoop } from '../src/evidence-loop.ts'
 import { offlineEvidenceLoop } from '../../troubleshooting-device-offline/src/evidence-loop.ts'
-import { buildConclusion } from '../../../src/reports/conclusion.ts'
+import { buildConclusion } from '@harness-platform/security-operations/reports/conclusion.ts'
 
 const scope = { requested: { source: { ip: '192.0.2.10' }, target: { ip: '192.0.2.20' }, protocol: 'tcp', port: 80 }, time: { fault_started_at: null, query_window: null } }
 function onlineContext(aborted) {

@@ -10,7 +10,9 @@ const programRoot = process.env.HARNESS_PROGRAM_ROOT
 assert.ok(programRoot && isAbsolute(programRoot), '请将 HARNESS_PROGRAM_ROOT 设为实际已安装程序根的绝对路径')
 const require = createRequire(join(programRoot, 'platform/plugin/package.json'))
 const { build } = require('esbuild')
-const compiled = await build({ absWorkingDir: packageRoot, entryPoints: [join(packageRoot, 'src/index.ts')], bundle: true, format: 'esm', platform: 'node', write: false, metafile: true, logLevel: 'silent' })
+const { workflowImportAliases } = await import(join(programRoot, 'platform/mcp/security-operations/workflow-imports.mts'))
+const aliases = workflowImportAliases(programRoot)
+const compiled = await build({ absWorkingDir: packageRoot, entryPoints: [join(packageRoot, 'src/index.ts')], bundle: true, format: 'esm', platform: 'node', write: false, metafile: true, logLevel: 'silent', alias: aliases })
 const { branchItems, create } = await import(`data:text/javascript;base64,${Buffer.from(compiled.outputFiles[0].text).toString('base64')}`)
 const flow = JSON.parse(await readFile(join(packageRoot, 'flow.json'), 'utf8'))
 const expectedBranches = ['source', 'target', 'path']
@@ -174,8 +176,9 @@ test('原生画布显式循环、四条件、独立终态与原子步骤接线',
 
 test('入口依赖只使用包内源码和声明的公共模块', async () => {
   const canonicalRoot = await realpath(packageRoot)
-  const shared = new Set(await Promise.all(['action-api.ts', 'diagnostic-context.ts', 'diagnostic-atoms.ts', 'controlled-diagnostic-proposal.ts'].map(name => realpath(join(packageRoot, '../../src', name)))))
-  const reports = new Set(await Promise.all(['common.ts', 'troubleshooting.ts', 'conclusion.ts'].map(name => realpath(join(packageRoot, '../../src/reports', name)))))
+  const framework = aliases['@harness-platform/security-operations']
+  const shared = new Set(await Promise.all(['action-api.ts', 'diagnostic-context.ts', 'diagnostic-atoms.ts', 'controlled-diagnostic-proposal.ts'].map(name => realpath(join(framework, name)))))
+  const reports = new Set(await Promise.all(['common.ts', 'troubleshooting.ts', 'conclusion.ts'].map(name => realpath(join(framework, 'reports', name)))))
   const inside = path => { const part = relative(canonicalRoot, path); return part === '' || part !== '..' && !part.startsWith('../') && !isAbsolute(part) }
   assert.equal(flow.metadata.hep.typescript, 'src/index.ts')
   for (const dependency of Object.keys(compiled.metafile.inputs)) {
