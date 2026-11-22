@@ -18,10 +18,10 @@ class TestCurrentCatalog:
         assert (manifest["registered_count"]) == (11)
         assert (manifest["published_count"]) == (10)
         assert (manifest["draft_count"]) == (1)
-        assert (manifest["unregistered_count"]) == (1)
+        assert (manifest["unregistered_count"]) == (0)
 
         entries = {item["id"]: item for item in manifest["compositions"]}
-        assert (entries["inspection-status"]["status"]) == ("unregistered")
+        assert "inspection-status" not in entries
         assert (entries["xx-device-policy"]["status"]) == ("draft")
         assert (entries["inspection-baseline"]["closure_digest"].startswith("sha256:"))
         assert re.search(r"^sha256:[0-9a-f]{64}$", entries["inspection-baseline"]["closure_digest"])
