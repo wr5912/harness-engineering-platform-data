@@ -180,12 +180,12 @@ test('入口依赖只使用包内源码和声明的公共模块', async () => {
   const canonicalRoot = await realpath(packageRoot)
   const framework = aliases['@harness-platform/security-operations']
   const shared = new Set(await Promise.all(['action-api.ts', 'diagnostic-context.ts', 'diagnostic-atoms.ts', 'controlled-diagnostic-proposal.ts'].map(name => realpath(join(framework, name)))))
-  const reports = new Set(await Promise.all(['common.ts', 'troubleshooting.ts'].map(name => realpath(join(framework, 'reports', name)))))
+  const reportShell = await realpath(join(framework, 'reports', 'common.ts'))
   const inside = path => { const part = relative(canonicalRoot, path); return part === '' || part !== '..' && !part.startsWith('../') && !isAbsolute(part) }
   assert.equal(flow.metadata.hep.typescript, 'src/index.ts')
   for (const dependency of Object.keys(compiled.metafile.inputs)) {
     const path = await realpath(resolve(packageRoot, dependency))
-    assert.ok(inside(path) || shared.has(path) || reports.has(path) || path === reportModule, `不允许未声明的包外编译依赖：${dependency}`)
+    assert.ok(inside(path) || shared.has(path) || path === reportShell || path === reportModule, `不允许未声明的包外编译依赖：${dependency}`)
   }
   async function checkLinks(directory) {
     for (const entry of await readdir(directory, { withFileTypes: true })) {
