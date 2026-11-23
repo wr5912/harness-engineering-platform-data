@@ -46,7 +46,7 @@
 
 本次 Run 未请求证据复核。
 
-有逐 Case 复核时，判定说明采用复核理由；否则采用机器观察。归档提交 `35ce9500f3b52675d097afa6a9341c8db0563842` 未包含原始机器明细 `evolution/runs/run-fd82c379-3bfe-492c-bfe1-79560a6e88d7/results.jsonl`。
+有逐 Case 复核时，判定说明采用复核理由；否则采用机器观察。原始机器观察保留在 [`results.jsonl`](results.jsonl)。
 
 | Case | 输入 | 判定依据 | 执行状态 | 机器结论 | 复核结论 | 是否修正 | 判定说明 | 证据 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -54,4 +54,4 @@
 
 ## 结构化记录
 
-现存归档的结果汇总、证据复核与后续分析见 [`summary.json`](summary.json) 和 [`analysis.json`](analysis.json)。原始机器明细 `results.jsonl` 的路径与归档版本见上文。人工缺口以 `gaps.jsonl` 为准（如存在）。
+机器结果、证据复核与后续分析以 [`summary.json`](summary.json)、[`results.jsonl`](results.jsonl) 和 [`analysis.json`](analysis.json) 为准。人工缺口以 `gaps.jsonl` 为准（如存在）。
