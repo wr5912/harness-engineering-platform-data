@@ -2,6 +2,36 @@ import { canonical } from '@harness-platform/security-operations/diagnostic-cont
 type Value = Record<string, any>
 export const loopConditions = Object.freeze({ sufficient: '证据充分→输出报告', rule: '规则有明确后继→校验并执行下一项', proposal: '无明确分支或存在冲突→受控提议并校验', stop: '无能力、无执行点或预算耗尽→明确停点' })
 
+type Side = 'source' | 'target'
+const sides: readonly Side[] = ['source', 'target']
+const sideLabel = (side: Side) => side === 'source' ? '源端' : '目标端'
+export function identityBlocker(identities?: Value) {
+  const ambiguous = sides.filter(side => identities?.[side]?.status === 'ambiguous')
+  if (ambiguous.length) return { kind: 'endpoint-identity-ambiguity', sides: ambiguous,
+    reason: `${ambiguous.map(side => `${sideLabel(side)} ${identities?.[side]?.requested?.ip}`).join('、')} 命中多个独立端点；请先从候选清单提供对应 assetId。` }
+}
+export function endpointIdentities(facts: Value[]) {
+  return facts.findLast(fact => fact.check === 'unique-endpoints')?.endpoint_identities
+}
+
+/** 仅投影身份挡住的主诊断检查，不构造为已执行事实或伪造节点/回执。 */
+export function identityBlockedChecks(blocker: NonNullable<ReturnType<typeof identityBlocker>>, facts: Value[]) {
+  const configured = [
+    { check: 'source-soc-state', title: '源端状态', requires: ['source'], observations: ['source-soc-state'] },
+    { check: 'target-soc-state', title: '目标状态', requires: ['target'], observations: ['target-soc-state'] },
+    { check: 'pathEvidence', title: '链路与路由', requires: sides, observations: ['configuration-path', 'pathEvidence', 'routeEvidence'] },
+    { check: 'policyEvidence', title: '策略放行或阻断', requires: sides, observations: ['policyEvidence'] },
+    { check: 'portEvidence', title: '目标监听与服务', requires: sides, observations: ['portEvidence'] },
+    { check: 'authentication', title: '业务应用认证', requires: sides, observations: ['application-authentication', 'authentication'] },
+  ]
+  return configured.flatMap(({ check, title, requires, observations }) => {
+    const blocking_sides = blocker.sides.filter(side => requires.includes(side))
+    if (!blocking_sides.length || facts.some(fact => observations.includes(fact.check) && fact.execution_status !== 'not_executed')) return []
+    const reason = `${blocking_sides.map(sideLabel).join('、')}有多个候选，未冻结对应端点；本轮未执行${title}检查。${check === 'authentication' ? '确认端点后仍需核对业务应用认证证据来源。' : ''}`
+    return [{ check, title, reason, blocking_sides, status: 'not_checked', execution_status: 'not_executed', executed: false }]
+  })
+}
+
 // 每个方法只完成画布对应的一步；没有隐藏调度循环或跨Run存储。
 export function evidenceLoop(components: Value, policy: Value, reassess: (context: any, fact: Value) => void) {
   const state = (context: Value) => context.shared.diagnostic_loop
@@ -22,6 +52,9 @@ export function evidenceLoop(components: Value, policy: Value, reassess: (contex
     collectionCapability: { component: 'readonlyEvidence', purpose: '疑似离线目标的采集适用性' },
   }
   const fingerprint = (name: string, context: Value) => canonical([name, context.shared.scope.requested, checks[name].purpose])
+  const blockerOf = (context: Value) => identityBlocker(endpointIdentities(Object.values<Value>(context.shared.facts)))
+  const independentStatus = (check: string, context: Value) =>
+    (check === 'sourceState' && Boolean(context.shared.assets.source)) || (check === 'targetState' && Boolean(context.shared.assets.target))
   // 每轮重算可用规则和区分价值；不是必执行清单，不等待所有分支汇总。
   function nextRule(context: Value) {
     const loop = state(context), assets = context.shared.assets, causes = context.shared.causes
@@ -29,6 +62,7 @@ export function evidenceLoop(components: Value, policy: Value, reassess: (contex
     const rules = [
       { check: 'sourceState', ready: !!assets.source, value: 80, ids: ['source-abnormal'], reason: '源身份已唯一，当前状态可区分源端候选' },
       { check: 'targetState', ready: !!assets.target, value: 80, ids: ['target-offline'], reason: '目标身份已唯一，状态检查不依赖源状态结论或时间原子' },
+      { check: 'path', ready: !!assets.source && !!assets.target, value: 75, ids: ['link-abnormal', 'policy-block'], reason: '两端已唯一，核对原连接的已有配置路径模型，不发起探测' },
       { check: 'portEvidence', ready: !!assets.target && !!context.shared.scope.requested.port, value: 70, ids: ['service-not-listening'], reason: '原目标和服务已冻结，读取已有监听证据，不依赖源状态' },
       { check: 'policyEvidence', ready: !!assets.source && !!assets.target, value: 65, ids: ['policy-block'], reason: '两端及五元组已冻结，读取已有策略证据' },
       { check: 'pathEvidence', ready: !!assets.source && !!assets.target, value: 60, ids: ['link-abnormal', 'policy-block'], reason: '两端已唯一，读取已有路径证据，不发起探测' },
@@ -38,14 +72,19 @@ export function evidenceLoop(components: Value, policy: Value, reassess: (contex
       { check: 'availability', ready: typeof components.availability==='function' && causes.some((cause:Value)=>['source-abnormal','target-offline'].includes(cause.id)&&cause.status==='supported'), value:95, ids:['source-abnormal','target-offline'], reason:'疑似离线按需复用固定版本设备可用性，保留同诊断来源' },
       { check: 'collectionCapability', ready: !!assets.target && causes.some((cause: Value) => cause.id === 'target-offline' && cause.status === 'supported'), value: 90, ids: ['target-offline'], reason: '疑似目标离线，先核同目标采集适用性；不冒充固定子编排复用' },
     ]
-    return rules.filter(rule => rule.ready && unresolved(rule.ids) && typeof components[checks[rule.check].component] === 'function' && !loop.attempts[fingerprint(rule.check, context)]).sort((a, b) => b.value - a.value)[0]
+    const blocker = blockerOf(context)
+    return rules.filter(rule => rule.ready && (!blocker || independentStatus(rule.check, context)) && unresolved(rule.ids)
+      && typeof components[checks[rule.check].component] === 'function' && !loop.attempts[fingerprint(rule.check, context)]).sort((a, b) => b.value - a.value)[0]
   }
   function validate(value: Value, context: Value) {
     const check = checks[value.check], loop = state(context)
     if (!check) return stop(context, '未核能力或无明确执行点；不虚构动作')
     if (context.shared.request_count >= policy.request_limit || loop.round >= loop.round_limit) return stop(context, '预算耗尽')
-    // 独立检查只等待自身前置：目标侧检查不因源未匹配而阻断，反之亦然。
-    const bothSides = ['policyEvidence', 'pathEvidence', 'routeEvidence', 'availability'].includes(value.check)
+    // 真实多候选先由用户选定端点；只允许唯一对侧的独立 SOC 状态快照。
+    const blocker = blockerOf(context)
+    if (blocker && !independentStatus(value.check, context)) return stop(context, blocker.reason)
+    // 非歧义的缺口不阻断仅依赖已核对象的独立检查。
+    const bothSides = ['path', 'policyEvidence', 'pathEvidence', 'routeEvidence', 'availability'].includes(value.check)
     if (value.check !== 'identity') {
       if (bothSides && (!context.shared.assets.source || !context.shared.assets.target)) return stop(context, '该检查需要两端对象唯一解析；缺一端时保留 unknown，不绕过')
       if (/^target/.test(value.check) && !context.shared.assets.target) return stop(context, '目标身份未唯一解析，无法执行目标侧检查')
@@ -67,7 +106,8 @@ export function evidenceLoop(components: Value, policy: Value, reassess: (contex
       // 已由本次resolve唯一核对的对象可选独立检查；用户声明的ID本身不跳过核验。
       const resolved = Object.values<Value>(context.shared.facts).some(fact => fact.check === 'unique-endpoints' && (fact.status === 'observed' || fact.status === 'partial') && fact.result !== false)
       const rule = resolved && nextRule(context)
-      return validate({ check: rule ? rule.check : 'identity' }, context)
+      const blocker = blockerOf(context)
+      return blocker && !rule ? stop(context, blocker.reason) : validate({ check: rule ? rule.check : 'identity' }, context)
     },
     async loopExecute(_value: Value, config: Value, context: Value) {
       const loop = state(context), pending = loop.pending
@@ -102,10 +142,21 @@ export function evidenceLoop(components: Value, policy: Value, reassess: (contex
     loopDecision(_value: Value, _config: Value, context: Value) {
       const loop = state(context), causes = context.shared.causes
       if (loop.stop_reason) return stop(context, loop.stop_reason)
-      const authenticationFailure = Object.values<Value>(context.shared.facts).find(fact => /(?:\b401\b|\b403\b|API Key 无效|权限拒绝)/i.test(fact.message ?? fact.error ?? ''))
-      if (authenticationFailure) {
-        loop.blocker = { kind: 'soc-authentication', evidence_id: authenticationFailure.id, retryable: false, message: authenticationFailure.message ?? authenticationFailure.error }
+      const authPattern = /(?:\b401\b|\b403\b|API Key 无效|权限拒绝)/i
+      const authProblem = Object.values<Value>(context.shared.facts).flatMap(fact => {
+        const endpointFailures = Object.values<Value>(fact.endpoint_identities ?? {}).filter(identity => identity.status === 'failed').map(identity => identity.reason)
+        const message = [fact.message, fact.error, ...endpointFailures].find(reason => typeof reason === 'string' && authPattern.test(reason))
+        return message ? [{ fact, message }] : []
+      })[0]
+      if (authProblem) {
+        loop.blocker = { kind: 'soc-authentication', evidence_id: authProblem.fact.id, retryable: false, message: authProblem.message }
         return stop(context, 'SOC认证/授权401或403：停止本次取证；不自动重试、不沿用旧资产ID，需有效服务凭据或权限变更后复验')
+      }
+      const blocker = blockerOf(context)
+      if (blocker) {
+        // 不让两端相关证据或模型提议越过待确认身份；对侧状态已有保留即可停。
+        const rule = nextRule(context)
+        return rule ? snapshot(context, { route: 'rule', check: rule.check, reason: rule.reason }) : stop(context, blocker.reason)
       }
       if (causes.some((cause: Value) => cause.status === 'confirmed') && !causes.some((cause: Value) => cause.status === 'conflict')) return snapshot(context, { route: 'sufficient' })
       if (context.shared.request_count >= policy.request_limit || loop.round >= loop.round_limit) return stop(context, '预算耗尽')

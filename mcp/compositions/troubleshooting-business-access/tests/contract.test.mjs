@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import { readFile, readdir, realpath } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path'
@@ -10,7 +11,8 @@ const programRoot = process.env.HARNESS_PROGRAM_ROOT
 assert.ok(programRoot && isAbsolute(programRoot), '请将 HARNESS_PROGRAM_ROOT 设为实际已安装程序根的绝对路径')
 const require = createRequire(join(programRoot, 'platform/plugin/package.json'))
 const { build } = require('esbuild')
-const compiled = await build({ absWorkingDir: packageRoot, entryPoints: [join(packageRoot, 'src/index.ts')], bundle: true, format: 'esm', platform: 'node', write: false, metafile: true, logLevel: 'silent' })
+const publicModules = join(programRoot, 'platform/mcp/security-operations/src')
+const compiled = await build({ absWorkingDir: packageRoot, entryPoints: [join(packageRoot, 'src/index.ts')], bundle: true, format: 'esm', platform: 'node', write: false, metafile: true, logLevel: 'silent', alias: { '@harness-platform/security-operations': publicModules } })
 const { branchItems, create } = await import(`data:text/javascript;base64,${Buffer.from(compiled.outputFiles[0].text).toString('base64')}`)
 const flow = JSON.parse(await readFile(join(packageRoot, 'flow.json'), 'utf8'))
 const expectedBranches = ['source', 'target', 'path']
@@ -38,6 +40,7 @@ function fixture({ failOperation, ambiguous = false, request = input(), assetPag
         if (ambiguous && matches.length) matches.unshift({ ...matches[0], assetId: matches[0].assetId + 1 })
         return assetPage ? assetPage(args, matches) : { code: 200, rows: matches, total: matches.length }
       }
+      case 'get_reachability_path_by_ip': return { code: 200, data: { routeOnlyPath: [], status: 'UNKNOWN' } }
       case 'get_soc_asset_by_asset_id': return { code: 200, data: assets.find(asset => asset.assetId === args.assetId) }
       case 'list_detect_alert': return { code: 200, data: { groups: [], totalGroups: 0, totalAlerts: 0, truncated: false, snapshotId: `mock-${args.req.assetId}`, asOf: '2026-11-01T01:00:00Z' } }
       case 'get_graph_path_query': return { code: 200, data: { diagnosis: { sourceIp: args.srcIp, targetIp: args.dstIp, port: args.port, protocol: args.protocol, portEvaluated: true, verdict: 'UNKNOWN' } } }
@@ -174,8 +177,8 @@ test('原生画布显式循环、四条件、独立终态与原子步骤接线',
 
 test('入口依赖只使用包内源码和声明的公共模块', async () => {
   const canonicalRoot = await realpath(packageRoot)
-  const shared = new Set(await Promise.all(['action-api.ts', 'diagnostic-context.ts', 'diagnostic-atoms.ts', 'controlled-diagnostic-proposal.ts'].map(name => realpath(join(packageRoot, '../../src', name)))))
-  const reports = new Set(await Promise.all(['common.ts', 'troubleshooting.ts', 'conclusion.ts'].map(name => realpath(join(packageRoot, '../../src/reports', name)))))
+  const shared = new Set(await Promise.all(['action-api.ts', 'diagnostic-context.ts', 'diagnostic-atoms.ts', 'controlled-diagnostic-proposal.ts'].map(name => realpath(join(publicModules, name)))))
+  const reports = new Set(await Promise.all(['common.ts', 'troubleshooting.ts', 'conclusion.ts'].map(name => realpath(join(publicModules, 'reports', name)))))
   const inside = path => { const part = relative(canonicalRoot, path); return part === '' || part !== '..' && !part.startsWith('../') && !isAbsolute(part) }
   assert.equal(flow.metadata.hep.typescript, 'src/index.ts')
   for (const dependency of Object.keys(compiled.metafile.inputs)) {
@@ -203,5 +206,16 @@ test('报告和details保留候选、轮次、缺口及安全转义', async () =
   assert.ok(html.body.includes('本Run逐次事实、候选与下一检查记录'))
   assert.equal(html.body.includes(hostname), false)
   assert.equal(html.body.includes(message), false)
-  assert.doesNotMatch(html.body, /<img\b|<svg\b|<script>alert/i)
+  assert.doesNotMatch(html.body, /<img\b|<script>alert/i)
+  const chat = artifacts.find(item => item.id === 'chat')
+  assert.equal(chat.filename, 'business-access-report-chat.html')
+  assert.ok(Buffer.byteLength(chat.body) <= 256 * 1024)
+  for (const artifact of [html, chat]) {
+    const renderer = artifact.body.match(/<script data-fault-renderer>([\s\S]*?)<\/script>/u)?.[1]
+    assert.equal(createHash('sha256').update(renderer).digest('hex'), parsed.report_template.rendererSha256)
+    const payload = JSON.parse(artifact.body.match(/<script id="fault-presentation-data" type="application\/json">([\s\S]*?)<\/script>/u)[1])
+    assert.equal(payload.report.run_id, report.run_id)
+    assert.match(artifact.body, /具体缺口与未执行检查/u)
+    assert.doesNotMatch(artifact.body, /<img\b|<script>alert/i)
+  }
 })

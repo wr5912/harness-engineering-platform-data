@@ -1,11 +1,11 @@
 import { isIP } from 'node:net'
-import { evidenceLoop } from './evidence-loop.ts'
+import { endpointIdentities, evidenceLoop, identityBlocker, identityBlockedChecks } from './evidence-loop.ts'
 import { controlledDiagnosticProposal } from '@harness-platform/security-operations/controlled-diagnostic-proposal.ts'
 import { businessConfirmCriteria, normalizeDiagnosticAtoms } from '@harness-platform/security-operations/diagnostic-atoms.ts'
 import { unpack, rows, type Soc } from '@harness-platform/security-operations/action-api.ts'
-import { renderTroubleshootingReport } from '@harness-platform/security-operations/reports/troubleshooting.ts'
+import { businessAccessArtifacts } from './report-artifacts.ts'
+import { assessBusinessSupport, candidatePolicyFacts, enrichBusinessConclusion, flowFacts, latestState, pathFacts, policyFacts, portFacts, selectBusinessEvidence } from './business-evidence.ts'
 import { buildConclusion } from '@harness-platform/security-operations/reports/conclusion.ts'
-import { escapeHtml } from '@harness-platform/security-operations/reports/common.ts'
 import { diagnosticTime, candidateStates, evaluateCandidate } from '@harness-platform/security-operations/diagnostic-context.ts'
 
 type Value = Record<string, any>
@@ -61,7 +61,7 @@ const candidateRules = [
   { id: 'authentication', title: '认证问题', support: [{ predicate: 'business-auth', value: 'failed' }], confirm: [], refute: [{ predicate: 'business-auth', value: 'passed' }] },
   { id: 'insufficient-evidence', title: '证据不足', support: [], confirm: [], refute: [] },
 ] as const
-const allowedReads = Object.freeze({ master: ['list_soc_asset', 'get_soc_asset_by_asset_id', 'get_soc_asset_port_evidence', 'get_soc_asset_collection_capability', 'get_soc_asset_online_transitions'], detect: ['list_detect_alert', 'get_detect_alert_group_members'], graph: ['get_graph_path_query', 'get_reachability_route_candidates', 'get_reachability_policy_flow_evidence', 'get_graph_path_evidence'] })
+const allowedReads = Object.freeze({ master: ['list_soc_asset', 'get_soc_asset_by_asset_id', 'get_soc_asset_port_evidence', 'get_soc_asset_collection_capability', 'get_soc_asset_online_transitions'], detect: ['list_detect_alert', 'get_detect_alert_group_members'], graph: ['get_reachability_path_by_ip', 'get_reachability_acl_hit', 'get_graph_path_query', 'get_reachability_route_candidates', 'get_reachability_policy_flow_evidence', 'get_graph_path_evidence'] })
 const policy = Object.freeze({ readonly: true, active_probes: false, automatic_remediation: false, request_limit: 48, max_branch_rounds: 2 })
 type Context = { runId: string; nodeId: string; signal: AbortSignal; shared: Value; progress(value: Value): void; call<T>(call: () => Promise<T>): Promise<T> }
 const endpoint = { type: 'object', additionalProperties: false, required: ['ip'], properties: { ip: { type: 'string', minLength: 1 }, assetId: { type: 'integer', minimum: 1 } } }
@@ -73,6 +73,16 @@ export const inputSchema = { type: 'object', additionalProperties: false, requir
 } }
 const timed = (value: unknown): value is string => typeof value === 'string' && /T.*(?:Z|[+-]\d{2}:\d{2})$/i.test(value) && Number.isFinite(Date.parse(value))
 const object = (value: any): value is Value => value !== null && typeof value === 'object' && !Array.isArray(value)
+const assetId = (value: any): value is number => Number.isSafeInteger(value) && value > 0
+const assetType = (asset: Value) => typeof asset.assetType === 'string' ? asset.assetType.trim().toLowerCase() : ''
+const hostTypes = new Set(['host', 'server'])
+// 仅折叠已有 SOC 类型与归属证据的组件；未知类型、独立设备、同宿主的多台主机不能据此合并。
+const endpointComponentTypes = new Set(['waf'])
+function endpointCandidate(asset: Value) {
+  return { assetId: asset.assetId, ip: asset.ip, hostname: typeof asset.hostname === 'string' ? asset.hostname : null,
+    assetType: typeof asset.assetType === 'string' ? asset.assetType : null, hostAssetId: assetId(asset.hostAssetId) ? asset.hostAssetId : null,
+    selector: { ip: asset.ip, assetId: asset.assetId } }
+}
 function redact(value: any): any {
   if (Array.isArray(value)) return value.map(redact)
   if (typeof value === 'string') return value.replace(/\bBearer\s+[^\s"'<>]+/gi, 'Bearer [REDACTED]').replace(/((?:password|passwd|token|api[_-]?key|secret|authorization|cookie)\s*[:=]\s*)(?:"[^"\r\n]*"|'[^'\r\n]*'|[^\s,;&<>]+)/gi, '$1[REDACTED]')
@@ -141,28 +151,50 @@ function reassess(context: Context, fact: Value) {
   recordProgress(context, { status: 'completed', result: { kind: 'fault-check', status: fact.status, item_count: 1, items: [fact], raw_receipts: Object.values<Value>(context.shared.receipts).filter(receipt => fact.raw_receipt_refs.some((ref: Value) => ref.receipt_id === receipt.id)), causes, rounds: [round] } })
 }
 function report(input: Value, context: Context, terminal: string) {
-  const confirmed = context.shared.causes.some((cause: Value) => cause.status === 'confirmed') && !context.shared.causes.some((cause: Value) => cause.status === 'conflict')
-  const items = (Object.values(context.shared.facts) as Value[]).sort((left, right) => left.id.localeCompare(right.id))
+  const facts = Object.values<Value>(context.shared.facts)
+  const identities = endpointIdentities(facts)
+  const blocker = identityBlocker(identities)
+  const unexecuted = blocker ? identityBlockedChecks(blocker, facts) : []
+  const confirmed = !blocker && context.shared.causes.some((cause: Value) => cause.status === 'confirmed') && !context.shared.causes.some((cause: Value) => cause.status === 'conflict')
+  const items = [...facts].sort((left, right) => left.id.localeCompare(right.id))
   const readonlyChecksExecuted = items.some(item => item.execution_point?.kind === 'SOC_READONLY' && item.execution_status !== 'not_executed')
   const result: Value = { kind: 'business-access', status: confirmed ? 'complete' : 'incomplete', conclusion: confirmed ? 'confirmed' : 'inconclusive', terminal, run_id: context.runId, diagnostic_id: context.shared.diagnostic_id ?? context.runId, generated_at: new Date().toISOString(), input, scope: context.shared.scope,
     execution_status: 'unverified', readonly_checks_executed: readonlyChecksExecuted, active_probes_executed: false,
-    message: '本稿保留冻结对象、时间分离、原子事实、候选状态和每轮判断；外层执行状态仍由受管Run回执确认，业务结论保持无法判定，不代表SOC能力不足或业务故障已确认。',
+    ...(identities ? { endpoint_identities: identities } : {}), ...(blocker ? { identity_blocker: blocker, unexecuted_checks: unexecuted } : {}),
+    ...(context.shared.diagnostic_loop?.stop_reason ? { stop_reason: context.shared.diagnostic_loop.stop_reason } : {}),
+    message: blocker?.reason ?? '本稿保留冻结对象、时间分离、原子事实、候选状态和每轮判断；外层执行状态仍由受管Run回执确认，业务结论保持无法判定，不代表SOC能力不足或业务故障已确认。',
     items, item_count: items.length, causes: context.shared.causes, rounds: context.shared.rounds, raw_receipts: Object.values(context.shared.receipts),
     gaps: [...items.flatMap(item => item.gaps ?? []), ...items.filter(item => ['unknown', 'unavailable', 'failed', 'partial'].includes(item.status)).map(item => ({ check: item.check, status: item.status, reason: item.message ?? item.reason })),
-      { status: 'not_checked', reason: '当前编排未取得真实能力目录、监听/服务原子或主动探测授权；不能据此认定这些能力不存在。主动探测和自动处置明确未执行。' }],
+      ...unexecuted, { status: 'not_checked', reason: '当前编排未取得真实能力目录、监听/服务原子或主动探测授权；不能据此认定这些能力不存在。主动探测和自动处置明确未执行。' }],
     recommendations: [{ title: '后续复验（未执行）', message: '仅在取得真实只读能力合同、适用性、前置和预算后由用户发起新验收；不改策略、不重启、不自动处置。' }],
     recovery: '按原run_id查询已完成节点与原HTML，不重新诊断；本包不提交外部写请求。' }
-  return { ...result, unified_conclusion: buildConclusion(result) }
+  Object.assign(result, selectBusinessEvidence(result))
+  result.causes = assessBusinessSupport(result)
+  // SOC 完整返回候选但业务身份未定：保留原始 partial 事实，统一结论不得误记为请求失败或因此升级。
+  const conclusionItems = blocker && !Object.values<Value>(identities ?? {}).some(item => item.status === 'failed')
+    ? items.map(item => item.check === 'unique-endpoints' && item.status === 'partial' && item.execution_status === 'completed' ? { ...item, status: 'unknown' } : item)
+    : items
+  const conclusion = enrichBusinessConclusion(result, buildConclusion({ ...result, items: conclusionItems }))
+  if (blocker) {
+    const primary = {
+      recommendationId: 'endpoint-identity', title: `先确认${blocker.sides.map(side => side === 'source' ? '源端' : '目标端').join('和')}资产身份`,
+      category: '核查建议(只读)', owner: '提问方或资产台账维护方', prerequisites: ['从候选清单确认与本次业务连接相符的资产'],
+      authorization: '仅确认资产选择；不变更配置或探测', risk: '不得按候选顺序自动选择',
+      completionCriteria: '为未确认端提供与原 IP 相符的 assetId', verificationMethod: '按已确认 IP 和 assetId 发起新的只读排查，再看依赖检查的实际回执',
+      state: 'PENDING', stateLabel: 'PENDING(待处理)',
+    }
+    const partial = conclusion.partialFailures
+    partial.notExecuted = [...new Set([...partial.notExecuted, ...unexecuted.map(item => item.check)])]
+    conclusion.primaryRecommendation = primary
+    conclusion.followupRecommendations = []
+    conclusion.recommendationLifecycle = [{ recommendationId: primary.recommendationId, state: primary.state, stateLabel: primary.stateLabel }]
+    conclusion.verificationMethod = primary.verificationMethod
+    result.recommendations = [{ ...primary, message: blocker.reason }]
+    result.recovery = `${primary.verificationMethod}；原 Run 仍可回读，不改变本次冻结范围。`
+  }
+  return { ...result, unified_conclusion: conclusion }
 }
-function artifacts(result: Value) {
-  const enriched = { ...result, generated_at: new Date().toISOString() }
-  const reasoning = { policy: enriched.scope?.policy, candidate_states: causeStates, causes: enriched.causes, rounds: enriched.rounds,
-    atoms: enriched.items.map((item: Value) => ({ id: item.id, node_id: item.node_id, source: item.source, applicability: item.applicability, conflicts: item.conflicts, gaps: item.gaps, protocol: item.protocol, port: item.port })) }
-  // 仅本包已构造字段；不扩大共享报告白名单，也不将原始回执写入此附录。
-  const body = renderTroubleshootingReport(enriched).replace('</body>', `<section><h2>本Run逐次事实、候选与下一检查记录</h2><pre>${escapeHtml(JSON.stringify(reasoning, null, 2))}</pre></section></body>`)
-  return [{ id: 'report', filename: 'business-access-report.html', contentType: 'text/html; charset=utf-8', body },
-    { id: 'details', filename: 'business-access-details.json', contentType: 'application/json', body: JSON.stringify(enriched, null, 2) }]
-}
+const artifacts = businessAccessArtifacts
 
 export function create(soc: Soc) {
   async function read(alias: string, operation: string, args: Value, config: Value, context: Context, receipts: Value[]) {
@@ -196,32 +228,42 @@ export function create(soc: Soc) {
     for (let pageNum = 1; ; pageNum++) {
       const reply = await read('master', 'list_soc_asset', { ip: request.ip, pageNum, pageSize: 100, includeUnits: true }, config, context, receipts)
       const page = rows(reply), total = reply.total ?? reply.data?.total
-      if (!Number.isSafeInteger(total) || total < 0 || expected !== undefined && expected !== total) throw new Error('资产分页总数缺失或变化，未用部分候选决定对象')
+      if (reply.truncated === true || reply.data?.truncated === true || !Number.isSafeInteger(total) || total < 0
+        || reply.total !== undefined && reply.data?.total !== undefined && reply.total !== reply.data.total
+        || expected !== undefined && expected !== total) throw new Error('资产分页截断、总数缺失或变化，未用部分候选决定对象')
       expected = total
       for (const candidate of page) {
-        if (!Number.isSafeInteger(candidate.assetId) || candidate.assetId <= 0 || candidates.has(candidate.assetId)) throw new Error('资产分页含无效或重复ID，未以去重掩盖不完整分页')
+        if (!object(candidate) || !assetId(candidate.assetId) || candidates.has(candidate.assetId)) throw new Error('资产分页含无效或重复ID，未以去重掩盖不完整分页')
         candidates.set(candidate.assetId, candidate)
       }
       if (candidates.size > total || !page.length && candidates.size < total) throw new Error('资产分页不完整')
       if (candidates.size === total) break
     }
-    const matches = [...candidates.values()].filter(asset => asset.ip === request.ip && (request.assetId === undefined || asset.assetId === request.assetId))
-    if (matches.length !== 1) throw new Error(`资产不能唯一精确匹配已确认IP/ID：${request.ip}`)
-    return matches[0]
+    const matches = [...candidates.values()].filter(asset => asset.ip === request.ip).sort((a, b) => a.assetId - b.assetId)
+    const exact = new Map(matches.map(asset => [asset.assetId, asset]))
+    const ownership = matches.flatMap(asset => {
+      const owner = exact.get(asset.hostAssetId)
+      return owner && owner.assetId !== asset.assetId && endpointComponentTypes.has(assetType(asset)) && hostTypes.has(assetType(owner))
+        ? [{ componentAssetId: asset.assetId, hostAssetId: owner.assetId }] : []
+    })
+    const folded = new Set(ownership.map(edge => edge.componentAssetId))
+    // 用户显式提供 ID 时严格验证同一 IP 与 ID，不把选定组件悄悄改为宿主。
+    const selectable = request.assetId === undefined ? matches.filter(asset => !folded.has(asset.assetId)) : matches
+    const selected = request.assetId !== undefined ? exact.get(request.assetId) : selectable.length === 1 ? selectable[0] : undefined
+    const identity = { requested: request, candidates: selectable.map(endpointCandidate), ownership }
+    if (selected) return { asset: selected, identity: { ...identity, status: 'resolved', selected: endpointCandidate(selected) } }
+    if (request.assetId === undefined && selectable.length > 1) return { identity: { ...identity, status: 'ambiguous', reason: `${request.ip} 匹配 ${selectable.length} 个不同的端点资产，须确认候选 assetId。` } }
+    return { identity: { ...identity, status: 'not_found', reason: `资产不能精确匹配 ${request.ip}${request.assetId === undefined ? '' : `（assetId ${request.assetId}）`}。` } }
   }
   async function status(which: 'source' | 'target', config: Value, context: Context) {
     const receipts: Value[] = [], asset = context.shared.assets[which]
     try {
       const reply = await read('master', 'get_soc_asset_by_asset_id', { assetId: asset.assetId }, config, context, receipts), current = reply.data
       if (current?.assetId !== asset.assetId || current?.ip !== asset.ip) throw new Error('状态返回对象与冻结资产不一致')
-      const evidence = current.stateEvidence
-      const observed = Array.isArray(evidence?.signals) ? evidence.signals.map((signal: Value) => ({ source: signal.source, observedAt: signal.observedAt, validity: signal.validity, supportsOnline: signal.supportsOnline })) : []
-      return store(context, `${which}-soc-state`, 'unknown', { assetId: asset.assetId, ip: asset.ip, online: current.online, onlineBasis: current.onlineBasis,
-        stateEvidence: evidence ?? null, source_observations: observed, assetType: current.assetType ?? asset.assetType ?? null, os: current.os ?? current.osType ?? asset.os ?? null,
-        applicability: { status: 'applicable', reason: '既有SOC资产状态查询；不推定该形态具有心跳或终端动作能力', assetType: current.assetType ?? null, os: current.os ?? current.osType ?? null },
-        conflicts: [],
-        atoms: observed.filter((signal: Value) => timed(signal.observedAt) && signal.validity === 'VALID' && typeof signal.supportsOnline === 'boolean').map((signal: Value, index: number) => ({ id: `${which}-online-${index}`, object_id: `asset:${asset.assetId}`, predicate: `${which}-online`, cause_id: which === 'source' ? 'source-abnormal' : 'target-offline', value: signal.supportsOnline, observed_at: signal.observedAt, applicability: 'applicable', result: 'observed', provenance_verified: true })),
-        message: '保留SOC状态来源；不以在线标签或历史探测代替本次响应。DATABASE_LOCAL未核时区或心跳/同步缺口均不判正常。' }, receipts)
+      const facts = latestState(which, current, asset)
+      return store(context, `${which}-soc-state`, 'unknown', { ...facts,
+        applicability: { status: 'applicable', reason: '既有SOC资产状态查询；不推定该形态具有心跳或终端动作能力', assetType: facts.assetType, os: facts.os },
+      }, receipts)
     } catch (error: any) { if (error?.persistenceFailure) throw error; context.signal.throwIfAborted(); return store(context, `${which}-soc-state`, 'failed', { assetId: asset.assetId, ip: asset.ip, message: String(error.message) }, receipts) }
   }
   async function alerts(which: 'source' | 'target', config: Value, context: Context) {
@@ -334,32 +376,32 @@ export function create(soc: Soc) {
           // 同一节点顺序限定两次对象解析，不做全库枚举，不跨Run复用结果。
           const frozen = context.shared.input
           // 两端各自独立核验：一端未匹配只保留自身 unknown，不阻断另一端已唯一对象的只读检查。
-          const attempt = async (selector: Value) => {
-            try { return { ok: true as const, value: await resolveOne(selector, config, context, receipts) } }
+          const attempt = async (selector: Value): Promise<{ asset?: Value; identity: Value }> => {
+            try { return await resolveOne(selector, config, context, receipts) }
             catch (error: any) {
               if (error?.persistenceFailure) throw error
               context.signal.throwIfAborted()
-              return { ok: false as const, error: String(error?.message ?? error) }
+              return { identity: { requested: selector, status: 'failed', reason: redact(String(error?.message ?? error)), candidates: [], ownership: [] } }
             }
           }
           const source = await attempt(frozen.source), target = await attempt(frozen.target)
-          context.shared.assets = { ...(source.ok ? { source: source.value } : {}), ...(target.ok ? { target: target.value } : {}) }
-          Object.assign(context.shared.scope, {
-            ...(source.ok ? { source: { assetId: source.value.assetId, ip: source.value.ip } } : {}),
-            ...(target.ok ? { target: { assetId: target.value.assetId, ip: target.value.ip } } : {}) })
-          const ready = source.ok || target.ok
-          // 只对实际未解析的一侧列缺口；两端都唯一时不得添加虚假身份缺口。
-          const gaps = [
-            ...(source.ok ? [] : [{ check: 'unique-endpoints', side: 'source', status: 'unknown', reason: source.error }]),
-            ...(target.ok ? [] : [{ check: 'unique-endpoints', side: 'target', status: 'unknown', reason: target.error }]),
-          ]
-          store(context, 'unique-endpoints', ready ? (source.ok && target.ok ? 'observed' : 'partial') : 'unknown', {
-            ...(source.ok ? { source: { assetId: source.value.assetId, ip: source.value.ip, hostname: source.value.hostname } } : {}),
-            ...(target.ok ? { target: { assetId: target.value.assetId, ip: target.value.ip, hostname: target.value.hostname } } : {}),
-            identity: { source: source.ok ? 'resolved' : 'unknown', target: target.ok ? 'resolved' : 'unknown' },
-            message: source.ok && target.ok ? '源、目标已由完整限定候选唯一解析。' : '仅一侧唯一解析；另一侧保留 unknown，后续只执行不依赖该侧的前置检查。',
+          context.shared.assets = { ...(source.asset ? { source: source.asset } : {}), ...(target.asset ? { target: target.asset } : {}) }
+          const resolved = { source: Boolean(source.asset), target: Boolean(target.asset) }
+          for (const [side, asset] of Object.entries(context.shared.assets)) context.shared.scope[side] = { assetId: asset.assetId, ip: asset.ip }
+          const ready = resolved.source || resolved.target
+          const endpointIdentities = { source: source.identity, target: target.identity }
+          const blocker = identityBlocker(endpointIdentities)
+          const gaps = Object.entries(endpointIdentities).filter(([, identity]) => identity.status !== 'resolved')
+            .map(([side, identity]) => ({ check: 'unique-endpoints', side, status: identity.status === 'failed' ? 'failed' : 'unknown', reason: identity.reason }))
+          store(context, 'unique-endpoints', ready ? (resolved.source && resolved.target ? 'observed' : 'partial') : 'unknown', {
+            ...(source.asset ? { source: endpointCandidate(source.asset) } : {}),
+            ...(target.asset ? { target: endpointCandidate(target.asset) } : {}),
+            identity: { source: resolved.source ? 'resolved' : 'unknown', target: resolved.target ? 'resolved' : 'unknown' },
+            endpoint_identities: endpointIdentities, ...(blocker ? { identity_blocker: blocker } : {}),
+            message: resolved.source && resolved.target ? '源、目标已由完整限定候选唯一解析。' : blocker?.reason
+              ?? (ready ? '仅一侧唯一解析；另一侧身份未定，后续只执行不依赖该侧的前置检查。' : '两端均未唯一解析；依赖检查未执行。'),
             gaps }, receipts)
-          return { ready, playbook: 'soc-existing-business-access', scope: context.shared.scope, identity: { source: source.ok, target: target.ok } }
+          return { ready, playbook: 'soc-existing-business-access', scope: context.shared.scope, identity: resolved, endpoint_identities: redact(endpointIdentities) }
         } catch (error: any) { if (error?.persistenceFailure) throw error; context.signal.throwIfAborted(); store(context, 'unique-endpoints', 'unknown', { message: String(error.message) }, receipts); return { ready: false, items: [] } }
       },
       reassessSource: (input: Value, _config: Value, context: Context) => decide('source', input, context),
@@ -382,16 +424,42 @@ export function create(soc: Soc) {
       },
       summary,
       async path(_input: Value, config: Value, context: Context) {
-        const receipts: Value[] = [], input = context.shared.input
+        const receipts: Value[] = [], frozen = context.shared.input
+        const input = { ...frozen, source: context.shared.assets.source ?? frozen.source, target: context.shared.assets.target ?? frozen.target }
+        const endpoints = { srcIp: input.source.ip, dstIp: input.target.ip }
+        const connection = { ...endpoints, port: input.port, protocol: input.protocol }
         try {
-          const reply = await read('graph', 'get_graph_path_query', { srcIp: input.source.ip, dstIp: input.target.ip, port: input.port, protocol: input.protocol }, config, context, receipts), value = reply.data
-          if (!object(value)) throw new Error('路径返回缺少data对象')
-          const diagnosis = value.diagnosis
-          const exact = diagnosis?.sourceIp === input.source.ip && diagnosis?.targetIp === input.target.ip && diagnosis?.port === input.port && diagnosis?.protocol === input.protocol && diagnosis?.portEvaluated === true
-           const verdict = typeof diagnosis?.verdict === 'string' ? diagnosis.verdict : null
-           const atoms = exact && verdict && timed(diagnosis.observedAt) ? [{ id: 'path-verdict', object_id: `pair:${input.source.ip}->${input.target.ip}`, predicate: 'path-verdict', value: verdict, observed_at: diagnosis.observedAt, applicability: 'applicable', result: 'observed', provenance_verified: true }] : []
-          return store(context, 'configuration-path', exact && ['ALLOW', 'DENY', 'REACHABLE', 'BLOCKED'].includes(verdict) ? 'observed' : 'unknown', { model: value, exactConnectionEvaluated: exact, atoms, message: '仅保留配置路径模型、原始判据和缺口；不是当前源端连接，不以reachable=false覆盖UNKNOWN，不从NAT候选扩张对象。' }, receipts)
-        } catch (error: any) { if (error?.persistenceFailure) throw error; context.signal.throwIfAborted(); return store(context, 'configuration-path', 'failed', { message: String(error.message) }, receipts) }
+          const route = await read('graph', 'get_reachability_path_by_ip', endpoints, config, context, receipts)
+          const facts = pathFacts(route.data, input)
+          if (facts.business_path.complete && facts.devices.length) {
+            try {
+              const acl = await read('graph', 'get_reachability_acl_hit', { ...connection, devices: facts.devices.map(device => device.id).join(',') }, config, context, receipts)
+              const policies = policyFacts(acl.data, facts.devices, input)
+              return store(context, 'configuration-path', 'observed', { ...facts, ...policies, atoms: [...facts.atoms, ...policies.atoms], gaps: [...facts.gaps, ...policies.gaps] }, receipts)
+            } catch (error: any) {
+              if (error?.persistenceFailure) throw error
+              context.signal.throwIfAborted()
+              return store(context, 'configuration-path', 'partial', { ...facts, gaps: [...facts.gaps, { reason: `逐设备策略读取失败：${error.message}` }] }, receipts)
+            }
+          }
+          if (!facts.business_path.complete) {
+            try {
+              const exact = await read('graph', 'get_graph_path_query', connection, config, context, receipts)
+              const matched = pathFacts(exact.data, input)
+              const message = facts.translated ? facts.message : matched.message
+              return store(context, 'configuration-path', 'unknown', { ...facts, business_path: { ...facts.business_path, message }, atoms: [...facts.atoms, ...matched.atoms], gaps: [...facts.gaps, ...matched.gaps], message }, receipts)
+            } catch (error: any) {
+              if (error?.persistenceFailure) throw error
+              context.signal.throwIfAborted()
+              return store(context, 'configuration-path', 'partial', { ...facts, gaps: [...facts.gaps, { reason: `精确连接路径读取失败：${error.message}` }] }, receipts)
+            }
+          }
+          return store(context, 'configuration-path', 'observed', facts, receipts)
+        } catch (error: any) {
+          if (error?.persistenceFailure) throw error
+          context.signal.throwIfAborted()
+          return store(context, 'configuration-path', 'failed', { message: String(error.message) }, receipts)
+        }
       },
       blockedResult: finish('identity-blocked'),
       loopFinalReport: (input: Value, _config: Value, context: Context) => report(context.shared.input, context, input.terminal),
@@ -399,7 +467,9 @@ export function create(soc: Soc) {
         const dependency=config.options?.fixedDependencies?.find((item:Value)=>item.compositionId==='troubleshooting-device-offline')
         if(!dependency || !(context as any).composition) return store(context,'fixed-availability','unavailable',{gaps:['未声明固定可用性依赖或公开执行合同未装载']})
         const source=context.shared.causes.find((cause:Value)=>cause.id==='source-abnormal'&&cause.status==='supported')
-        const asset=source?context.shared.input.source:context.shared.input.target
+        const side=source?'source':'target', selected=context.shared.assets[side]
+        if (!assetId(selected?.assetId)) return store(context,'fixed-availability','unavailable',{gaps:['未取得唯一冻结资产，不能调用设备可用性诊断']})
+        const asset={ip:context.shared.scope[side].ip,assetId:selected.assetId}
         const result=await (context as any).composition(dependency,{asset,...(context.shared.input.from?{from:context.shared.input.from,to:context.shared.input.to}:{})})
         // 只把子诊断中同目标、带来源和观测时间的SOC状态原子并入父候选；子原因不直接成为访问根因。
         const target=source?context.shared.assets.source:context.shared.assets.target, cause=source?'source-abnormal':'target-offline'
@@ -441,8 +511,14 @@ export function create(soc: Soc) {
           const objectId = input.check === 'collectionCapability' ? `asset:${context.shared.assets.target.assetId}` : `pair:${frozen.source.ip}->${frozen.target.ip}`
           const atoms = normalizeDiagnosticAtoms(reply.data, { objectId, sourceId: config.connections[entry[0]], receiptId: receipts.at(-1)!.id, ...(input.check === 'portEvidence' ? { ip: frozen.target.ip, port: frozen.port, protocol: frozen.protocol } : {}) })
           const summary = evidenceSummary({ check: input.check, payload: reply.data })
-          return store(context, input.check, 'unknown', { evidence: reply.data, atoms, status_detail: summary.status, source_query_window: summary.source_window,
-            message: '已接真实只读接口并按当前响应结构解析；无记录、空结果或静态候选均不构成因果确认', gaps: summary.gaps.map((reason: string) => ({ check: input.check, status: 'unknown', reason })) }, receipts)
+          const endpoint = context.shared.assets.target ?? frozen.target
+          const facts: Value = input.check === 'portEvidence' ? portFacts(reply.data, { ...frozen, target: endpoint }, atoms)
+            : input.check === 'policyEvidence' ? flowFacts(reply.data, frozen)
+              : input.check === 'pathEvidence' ? candidatePolicyFacts(reply.data, frozen)
+                : { atoms, message: '仅保留现有 SOC 记录，不构成因果确认' }
+          const evidence = input.check === 'portEvidence' ? { ...reply.data, status: facts.status_detail } : reply.data
+          return store(context, input.check, 'unknown', { evidence, status_detail: summary.status, source_query_window: summary.source_window,
+            ...facts, gaps: [...(facts.gaps ?? []), ...summary.gaps.map((reason: string) => ({ check: input.check, status: 'unknown', reason }))] }, receipts)
         } catch (error: any) {
           if (error?.persistenceFailure) throw error
           context.signal.throwIfAborted()
