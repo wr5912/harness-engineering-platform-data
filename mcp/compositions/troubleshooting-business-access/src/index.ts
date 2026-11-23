@@ -3,8 +3,8 @@ import { evidenceLoop } from './evidence-loop.ts'
 import { controlledDiagnosticProposal } from '@harness-platform/security-operations/controlled-diagnostic-proposal.ts'
 import { businessConfirmCriteria, normalizeDiagnosticAtoms } from '@hep-extension/diagnostic-evidence'
 import { unpack, rows, type Soc } from '@harness-platform/security-operations/action-api.ts'
-import { buildConclusion, buildFaultDocument } from '@hep-extension/report-advice'
-import { escapeHtml, renderDocument, reportFormatting, safeProjection } from '@hep-extension/report-document'
+import { buildConclusion } from '@hep-extension/report-advice'
+import { renderFaultReport } from '@hep-extension/fault-report'
 import { diagnosticTime, candidateStates, evaluateCandidate } from '@harness-platform/security-operations/diagnostic-context.ts'
 
 type Value = Record<string, any>
@@ -158,7 +158,7 @@ function artifacts(result: Value) {
   const reasoning = { policy: enriched.scope?.policy, candidate_states: causeStates, causes: enriched.causes, rounds: enriched.rounds,
     atoms: enriched.items.map((item: Value) => ({ id: item.id, node_id: item.node_id, source: item.source, applicability: item.applicability, conflicts: item.conflicts, gaps: item.gaps, protocol: item.protocol, port: item.port })) }
   // 仅本包已构造字段；不扩大共享报告白名单，也不将原始回执写入此附录。
-  const body = renderDocument(buildFaultDocument(safeProjection(enriched), reportFormatting)).replace('</body>', `<section><h2>本Run逐次事实、候选与下一检查记录</h2><pre>${escapeHtml(JSON.stringify(reasoning, null, 2))}</pre></section></body>`)
+  const body = renderFaultReport(enriched, reasoning)
   return [{ id: 'report', filename: 'business-access-report.html', contentType: 'text/html; charset=utf-8', body },
     { id: 'details', filename: 'business-access-details.json', contentType: 'application/json', body: JSON.stringify(enriched, null, 2) }]
 }

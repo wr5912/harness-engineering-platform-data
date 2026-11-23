@@ -2,8 +2,8 @@ import { isIP } from 'node:net'
 import { offlineEvidenceLoop } from './evidence-loop.ts'
 import { controlledDiagnosticProposal } from '@harness-platform/security-operations/controlled-diagnostic-proposal.ts'
 import { unpack, rows, type Soc } from '@harness-platform/security-operations/action-api.ts'
-import { buildConclusion, buildFaultDocument } from '@hep-extension/report-advice'
-import { renderDocument, reportFormatting, safeProjection } from '@hep-extension/report-document'
+import { buildConclusion } from '@hep-extension/report-advice'
+import { renderFaultReport } from '@hep-extension/fault-report'
 import { diagnosticTime, candidateStates, evaluateCandidate } from '@harness-platform/security-operations/diagnostic-context.ts'
 
 type Value = Record<string, any>
@@ -404,7 +404,7 @@ export function create(soc: Soc) {
       },
     },
     artifacts(result: Value) {
-      const body = renderDocument(buildFaultDocument(safeProjection(result), reportFormatting))
+      const body = renderFaultReport(result)
       return [{ id: 'report', filename: 'device-offline-report.html', contentType: 'text/html; charset=utf-8', body },
         { id: 'details', filename: 'device-offline-details.json', contentType: 'application/json', body: JSON.stringify(result, null, 2) }]
     },
