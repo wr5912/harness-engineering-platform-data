@@ -1,19 +1,20 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "servers": [
     {
       "id": "ai-soc-correlate",
       "description": "SOC 关联分析服务：事件研判与处置、关联和推理规则、威胁情报、IOC、KEV 及 ATT&CK 技术管理",
       "enabled": true,
       "specUrl": "http://172.16.138.223:18085/v3/api-docs/mcp",
-      "authType": "credential",
-      "authHeader": "X-API-Key",
-      "loginUrl": "",
-      "loginTokenPath": "data.token",
       "headers": [],
       "tools": {
         "mode": "all",
         "names": []
+      },
+      "auth": {
+        "type": "header",
+        "name": "X-API-Key",
+        "value": ""
       }
     },
     {
@@ -21,14 +22,15 @@
       "description": "SOC 检测服务:SIGMA 编译预检、操作符元数据、检测规则、告警查询、白名单",
       "enabled": true,
       "specUrl": "http://172.16.138.223:18084/v3/api-docs/mcp",
-      "authType": "credential",
-      "authHeader": "X-API-Key",
-      "loginUrl": "",
-      "loginTokenPath": "data.token",
       "headers": [],
       "tools": {
         "mode": "all",
         "names": []
+      },
+      "auth": {
+        "type": "header",
+        "name": "X-API-Key",
+        "value": ""
       }
     },
     {
@@ -36,14 +38,15 @@
       "description": "SOC 安全事件查询服务：事件检索、精确计数、字段聚合、字段能力及 ECS 标签查询",
       "enabled": true,
       "specUrl": "http://172.16.138.223:8083/v3/api-docs/mcp",
-      "authType": "credential",
-      "authHeader": "X-API-Key",
-      "loginUrl": "",
-      "loginTokenPath": "data.token",
       "headers": [],
       "tools": {
         "mode": "all",
         "names": []
+      },
+      "auth": {
+        "type": "header",
+        "name": "X-API-Key",
+        "value": ""
       }
     },
     {
@@ -51,14 +54,15 @@
       "description": "SOC 安全图谱服务：拓扑建模、可达性和攻击路径分析、暴露风险、合规检测及图数据投影",
       "enabled": true,
       "specUrl": "http://172.16.138.223:18088/v3/api-docs/mcp",
-      "authType": "credential",
-      "authHeader": "X-API-Key",
-      "loginUrl": "",
-      "loginTokenPath": "data.token",
       "headers": [],
       "tools": {
         "mode": "all",
         "names": []
+      },
+      "auth": {
+        "type": "header",
+        "name": "X-API-Key",
+        "value": ""
       }
     },
     {
@@ -66,14 +70,15 @@
       "description": "SOC 数据采集与策略运营服务：设备和插件管理、数据标准化、基线核查、策略分析迁移与下发",
       "enabled": true,
       "specUrl": "http://172.16.138.223:18081/v3/api-docs/mcp",
-      "authType": "credential",
-      "authHeader": "X-API-Key",
-      "loginUrl": "",
-      "loginTokenPath": "data.token",
       "headers": [],
       "tools": {
         "mode": "all",
         "names": []
+      },
+      "auth": {
+        "type": "header",
+        "name": "X-API-Key",
+        "value": ""
       }
     },
     {
@@ -81,30 +86,32 @@
       "description": "SOC 基础主数据服务：资产、业务系统、设备型号、网络图层及动作下发模板管理",
       "enabled": true,
       "specUrl": "http://172.16.138.223:18087/v3/api-docs/mcp",
-      "authType": "credential",
-      "authHeader": "X-API-Key",
-      "loginUrl": "",
-      "loginTokenPath": "data.token",
       "headers": [],
       "tools": {
         "mode": "all",
         "names": []
+      },
+      "auth": {
+        "type": "header",
+        "name": "X-API-Key",
+        "value": ""
       }
     },
     {
       "id": "ai-soc-response",
       "description": "",
       "specUrl": "http://172.16.138.223:18083/v3/api-docs/mcp",
-      "authType": "credential",
-      "authHeader": "X-API-Key",
-      "loginUrl": "",
-      "loginTokenPath": "data.token",
       "enabled": true,
       "tools": {
         "mode": "all",
         "names": []
       },
-      "serverName": "ai-soc-response"
+      "serverName": "ai-soc-response",
+      "auth": {
+        "type": "header",
+        "name": "X-API-Key",
+        "value": ""
+      }
     },
     {
       "id": "ai-soc-framework",
@@ -112,11 +119,14 @@
       "description": "SOC 流程审批：按原实例查询待办、读取任务并办理明确授权的审批",
       "enabled": true,
       "specUrl": "http://172.16.138.223:18080/v3/api-docs/mcp",
-      "authType": "credential",
-      "authHeader": "X-API-Key",
       "tools": {
         "mode": "all",
         "names": []
+      },
+      "auth": {
+        "type": "header",
+        "name": "X-API-Key",
+        "value": ""
       }
     }
   ],
@@ -452,5 +462,8 @@
         }
       ]
     }
-  ]
+  ],
+  "publicationAuth": {
+    "bearerToken": "810e4ad091da2349dcdc78c6c9e521dd775349f75a1fc308b952a0ee349ec5d7"
+  }
 }
