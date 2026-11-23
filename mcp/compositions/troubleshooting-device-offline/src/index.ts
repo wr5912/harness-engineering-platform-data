@@ -3,7 +3,7 @@ import { offlineEvidenceLoop } from './evidence-loop.ts'
 import { controlledDiagnosticProposal } from '@harness-platform/security-operations/controlled-diagnostic-proposal.ts'
 import { unpack, rows, type Soc } from '@harness-platform/security-operations/action-api.ts'
 import { renderTroubleshootingReport } from '@harness-platform/security-operations/reports/troubleshooting.ts'
-import { buildConclusion } from '@harness-platform/security-operations/reports/conclusion.ts'
+import { buildConclusion } from '@hep-extension/report-advice'
 import { diagnosticTime, candidateStates, evaluateCandidate } from '@harness-platform/security-operations/diagnostic-context.ts'
 
 type Value = Record<string, any>

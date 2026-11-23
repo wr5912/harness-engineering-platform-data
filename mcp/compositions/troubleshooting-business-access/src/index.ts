@@ -4,7 +4,7 @@ import { controlledDiagnosticProposal } from '@harness-platform/security-operati
 import { businessConfirmCriteria, normalizeDiagnosticAtoms } from '@harness-platform/security-operations/diagnostic-atoms.ts'
 import { unpack, rows, type Soc } from '@harness-platform/security-operations/action-api.ts'
 import { renderTroubleshootingReport } from '@harness-platform/security-operations/reports/troubleshooting.ts'
-import { buildConclusion } from '@harness-platform/security-operations/reports/conclusion.ts'
+import { buildConclusion } from '@hep-extension/report-advice'
 import { escapeHtml } from '@harness-platform/security-operations/reports/common.ts'
 import { diagnosticTime, candidateStates, evaluateCandidate } from '@harness-platform/security-operations/diagnostic-context.ts'
 

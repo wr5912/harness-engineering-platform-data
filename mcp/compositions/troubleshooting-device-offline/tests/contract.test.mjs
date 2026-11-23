@@ -13,7 +13,10 @@ assert.ok(programRoot && isAbsolute(programRoot), 'HARNESS_PROGRAM_ROOT须为研
 const require = createRequire(join(programRoot, 'platform/plugin/package.json'))
 const { build } = require('esbuild')
 const { workflowImportAliases } = await import(join(programRoot, 'platform/mcp/security-operations/workflow-imports.mts'))
-const built = await build({ entryPoints: [join(root, 'src/index.ts')], bundle: true, format: 'esm', platform: 'node', write: false, metafile: true, logLevel: 'silent', alias: workflowImportAliases(programRoot) })
+const { businessModule, REPORT_ADVICE_IMPORT } = await import(join(programRoot, 'platform/extensions/business-module.mts'))
+const { file: reportModule } = businessModule(resolve(root, '../../..'), REPORT_ADVICE_IMPORT)
+const aliases = workflowImportAliases(programRoot, { [REPORT_ADVICE_IMPORT]: reportModule })
+const built = await build({ entryPoints: [join(root, 'src/index.ts')], bundle: true, format: 'esm', platform: 'node', write: false, metafile: true, logLevel: 'silent', alias: aliases })
 const { create, inputSchema } = await import(`data:text/javascript;base64,${Buffer.from(built.outputFiles[0].text).toString('base64')}`)
 const flow = JSON.parse(await readFile(join(root, 'flow.json'), 'utf8'))
 const config = { connections: { master: 'master', detect: 'detect', ingest: 'ingest', graph: 'graph' } }
