@@ -11,9 +11,11 @@ assert.ok(programRoot && isAbsolute(programRoot), '请将 HARNESS_PROGRAM_ROOT �
 const require = createRequire(join(programRoot, 'platform/plugin/package.json'))
 const { build } = require('esbuild')
 const { workflowImportAliases } = await import(join(programRoot, 'platform/mcp/security-operations/workflow-imports.mts'))
-const { businessModule, REPORT_ADVICE_IMPORT } = await import(join(programRoot, 'platform/extensions/business-module.mts'))
-const { file: reportModule } = businessModule(resolve(packageRoot, '../../..'), REPORT_ADVICE_IMPORT)
-const aliases = workflowImportAliases(programRoot, { [REPORT_ADVICE_IMPORT]: reportModule })
+const { businessModule, DIAGNOSTIC_EVIDENCE_IMPORT, REPORT_ADVICE_IMPORT } = await import(join(programRoot, 'platform/extensions/business-module.mts'))
+const dataRoot = resolve(packageRoot, '../../..')
+const pinned = Object.fromEntries([REPORT_ADVICE_IMPORT, DIAGNOSTIC_EVIDENCE_IMPORT]
+  .map(name => [name, businessModule(dataRoot, name).file]))
+const aliases = workflowImportAliases(programRoot, pinned)
 const compiled = await build({ absWorkingDir: packageRoot, entryPoints: [join(packageRoot, 'src/index.ts')], bundle: true, format: 'esm', platform: 'node', write: false, metafile: true, logLevel: 'silent', alias: aliases })
 const { branchItems, create } = await import(`data:text/javascript;base64,${Buffer.from(compiled.outputFiles[0].text).toString('base64')}`)
 const flow = JSON.parse(await readFile(join(packageRoot, 'flow.json'), 'utf8'))
@@ -23,7 +25,7 @@ const hostname = `<img src=x onerror="alert('host')">&'host`
 const message = `</td><script>alert("message")</script>&'message`
 const input = (window = true) => ({ source: { ip: '192.0.2.10', assetId: 10 }, target: { ip: '192.0.2.20', assetId: 20 }, protocol: 'tcp', port: 443, ...(window ? { from: '2026-11-01T00:00:00Z', to: '2026-11-01T01:00:00Z' } : {}) })
 
-function fixture({ failOperation, ambiguous = false, request = input(), assetPage } = {}) {
+function fixture({ failOperation, ambiguous = false, request = input(), assetPage, portEvidence } = {}) {
   const events = [], requests = [], signal = new AbortController().signal
   const assets = [
     { assetId: 10, ip: '192.0.2.10', hostname, online: false, stateEvidence: { signals: [{ source: 'heartbeat', observedAt: '2026-11-01T00:30:00Z', validity: 'VALID', supportsOnline: false }] } },
@@ -45,6 +47,9 @@ function fixture({ failOperation, ambiguous = false, request = input(), assetPag
       case 'get_soc_asset_by_asset_id': return { code: 200, data: assets.find(asset => asset.assetId === args.assetId) }
       case 'list_detect_alert': return { code: 200, data: { groups: [], totalGroups: 0, totalAlerts: 0, truncated: false, snapshotId: `mock-${args.req.assetId}`, asOf: '2026-11-01T01:00:00Z' } }
       case 'get_graph_path_query': return { code: 200, data: { diagnosis: { sourceIp: args.srcIp, targetIp: args.dstIp, port: args.port, protocol: args.protocol, portEvaluated: true, verdict: 'UNKNOWN' } } }
+      case 'get_soc_asset_port_evidence':
+        assert.ok(portEvidence, '监听取证需要声明固定响应')
+        return { code: 200, data: { evidence: { items: portEvidence } } }
       default: assert.fail(`Mock禁止未声明的接口（包括任何主动接口）：${operation}`)
     }
   }
@@ -149,6 +154,30 @@ test('候选六态和轮次报告来自原子评估，不把状态标签当根�
   assert.equal(state.report.active_probes_executed, false)
 })
 
+test('只读监听证据匹配冻结目标，复合确认保留原始回执', async () => {
+  const observation = { ip: input().target.ip, port: 443, protocol: 'tcp', sourceId: 'mock-collector',
+    observedAt: '2026-11-01T00:30:00Z', validity: 'VALID', applicability: 'applicable' }
+  const listener = { ...observation, predicate: 'listener-state', value: 'not-listening' }
+  const service = { ...observation, predicate: 'service-state', value: 'stopped' }
+  const foreign = { ...service, ip: '192.0.2.30' }
+  for (const [status, items, accepted] of [
+    ['supported', [foreign, listener], [1]],
+    ['confirmed', [foreign, listener, service], [1, 2]],
+  ]) {
+    const state = fixture({ portEvidence: items })
+    const fact = await state.invoke('readonlyEvidence', { check: 'portEvidence' }, 'port-evidence')
+    const receipt = fact.raw_receipt_refs[0].receipt_id
+    assert.deepEqual(state.requests, [{ connection: 'mock-master', operation: 'get_soc_asset_port_evidence',
+      args: { ip: observation.ip, port: 443, protocol: 'tcp' } }])
+    assert.deepEqual(fact.atoms.map(atom => atom.id), accepted.map(index => `${receipt}:atom:${index}`))
+    assert.ok(fact.atoms.every(atom => atom.source_id === 'mock-collector' && atom.transport_source_id === 'mock-master'
+      && atom.receipt_id === receipt && atom.object_id === 'pair:192.0.2.10->192.0.2.20'))
+    const candidate = state.shared.causes.find(cause => cause.id === 'service-not-listening')
+    assert.equal(candidate.status, status)
+    assert.deepEqual(candidate.confirmation_evidence_ids, status === 'confirmed' ? fact.atoms.map(atom => atom.id) : [])
+  }
+})
+
 test('汇总只接受三条唯一分支；progress失败不释放事实', async () => {
   const state = await runKnown()
   await assert.rejects(async () => state.workflow.components.summary({ items: state.results.slice(0, 2) }, config, state.context('bad-summary')))
@@ -179,13 +208,14 @@ test('原生画布显式循环、四条件、独立终态与原子步骤接线',
 test('入口依赖只使用包内源码和声明的公共模块', async () => {
   const canonicalRoot = await realpath(packageRoot)
   const framework = aliases['@harness-platform/security-operations']
-  const shared = new Set(await Promise.all(['action-api.ts', 'diagnostic-context.ts', 'diagnostic-atoms.ts', 'controlled-diagnostic-proposal.ts'].map(name => realpath(join(framework, name)))))
+  const shared = new Set(await Promise.all(['action-api.ts', 'diagnostic-context.ts', 'controlled-diagnostic-proposal.ts'].map(name => realpath(join(framework, name)))))
   const reportShell = await realpath(join(framework, 'reports', 'common.ts'))
+  const businessSources = new Set(await Promise.all(Object.values(pinned).map(path => realpath(path))))
   const inside = path => { const part = relative(canonicalRoot, path); return part === '' || part !== '..' && !part.startsWith('../') && !isAbsolute(part) }
   assert.equal(flow.metadata.hep.typescript, 'src/index.ts')
   for (const dependency of Object.keys(compiled.metafile.inputs)) {
     const path = await realpath(resolve(packageRoot, dependency))
-    assert.ok(inside(path) || shared.has(path) || path === reportShell || path === reportModule, `不允许未声明的包外编译依赖：${dependency}`)
+    assert.ok(inside(path) || shared.has(path) || path === reportShell || businessSources.has(path), `不允许未声明的包外编译依赖：${dependency}`)
   }
   async function checkLinks(directory) {
     for (const entry of await readdir(directory, { withFileTypes: true })) {

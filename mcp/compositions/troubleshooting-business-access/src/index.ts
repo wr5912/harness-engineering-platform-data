@@ -1,7 +1,7 @@
 import { isIP } from 'node:net'
 import { evidenceLoop } from './evidence-loop.ts'
 import { controlledDiagnosticProposal } from '@harness-platform/security-operations/controlled-diagnostic-proposal.ts'
-import { businessConfirmCriteria, normalizeDiagnosticAtoms } from '@harness-platform/security-operations/diagnostic-atoms.ts'
+import { businessConfirmCriteria, normalizeDiagnosticAtoms } from '@hep-extension/diagnostic-evidence'
 import { unpack, rows, type Soc } from '@harness-platform/security-operations/action-api.ts'
 import { buildConclusion, buildFaultDocument } from '@hep-extension/report-advice'
 import { escapeHtml, renderDocument, reportFormatting, safeProjection } from '@harness-platform/security-operations/reports/common.ts'
