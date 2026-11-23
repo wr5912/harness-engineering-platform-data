@@ -5,6 +5,7 @@ import { createRequire } from 'node:module'
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import test from 'node:test'
+import { runInNewContext } from 'node:vm'
 
 const packageRoot = dirname(dirname(fileURLToPath(import.meta.url)))
 const programRoot = process.env.HARNESS_PROGRAM_ROOT
@@ -196,26 +197,81 @@ test('入口依赖只使用包内源码和声明的公共模块', async () => {
   await checkLinks(packageRoot)
 })
 
-test('报告和details保留候选、轮次、缺口及安全转义', async () => {
+const artifactScript = (html, name) => html.match(new RegExp(`<script data-fault-${name}>([\\s\\S]*?)<\\/script>`, 'u'))?.[1]
+const artifactPayload = html => JSON.parse(html.match(/<script id="fault-presentation-data" type="application\/json">([\s\S]*?)<\/script>/u)[1])
+
+// Execute the frozen renderer against the actual artifact payload and template parts (not a browser test).
+function projectHtml(html) {
+  const parts = [...html.matchAll(/<template data-fault-part="([^"]+)">([\s\S]*?)<\/template>/gu)]
+    .map(([, faultPart, innerHTML]) => ({ dataset: { faultPart }, innerHTML }))
+  const rendered = { innerHTML: '' }
+  const payload = { textContent: JSON.stringify(artifactPayload(html)) }
+  const mount = { closest: () => null, replaceWith() {} }
+  const document = {
+    querySelectorAll: () => parts,
+    getElementById: id => id === 'fault-presentation-data' ? payload : id === 'fault-mount' ? mount : null,
+    createElement: () => rendered,
+  }
+  runInNewContext(artifactScript(html, 'renderer'), { document })
+  return rendered.innerHTML
+}
+
+test('两个 HTML 同 Run、同 v3 文档；原始报告不走旧打印壳', async () => {
   const { workflow, report } = await runKnown({ failOperation: 'get_soc_asset_by_asset_id' })
-  const artifacts = workflow.artifacts(report), html = artifacts.find(item => item.id === 'report'), details = artifacts.find(item => item.id === 'details')
+  const [html, details, chat] = workflow.artifacts(report)
   assert.match(html.contentType, /^text\/html/)
   const parsed = JSON.parse(details.body)
   assert.equal(parsed.run_id, report.run_id)
   assert.ok(Array.isArray(parsed.causes) && Array.isArray(parsed.rounds))
-  assert.ok(html.body.includes('本Run逐次事实、候选与下一检查记录'))
-  assert.equal(html.body.includes(hostname), false)
-  assert.equal(html.body.includes(message), false)
-  assert.doesNotMatch(html.body, /<img\b|<script>alert/i)
-  const chat = artifacts.find(item => item.id === 'chat')
   assert.equal(chat.filename, 'business-access-report-chat.html')
   assert.ok(Buffer.byteLength(chat.body) <= 256 * 1024)
+  assert.deepEqual(artifactPayload(html.body), artifactPayload(chat.body))
   for (const artifact of [html, chat]) {
-    const renderer = artifact.body.match(/<script data-fault-renderer>([\s\S]*?)<\/script>/u)?.[1]
-    assert.equal(createHash('sha256').update(renderer).digest('hex'), parsed.report_template.rendererSha256)
-    const payload = JSON.parse(artifact.body.match(/<script id="fault-presentation-data" type="application\/json">([\s\S]*?)<\/script>/u)[1])
-    assert.equal(payload.report.run_id, report.run_id)
-    assert.match(artifact.body, /具体缺口与未执行检查/u)
-    assert.doesNotMatch(artifact.body, /<img\b|<script>alert/i)
+    assert.match(artifact.body, /data-fault-template="fault-diagnosis\/v3"/u)
+    assert.doesNotMatch(artifact.body, /fault-diagnosis\/v2|id="report-print-payload"|id="open-print"/u)
+    assert.match(artifact.body, /<template id="fault-gaps"><details><summary>具体缺口与未执行检查/u)
+    for (const name of ['renderer', 'runtime', 'gaps']) {
+      const script = artifactScript(artifact.body, name)
+      assert.equal(script, artifactScript(html.body, name))
+      assert.ok(html.body.includes(`'sha256-${createHash('sha256').update(script).digest('base64')}'`))
+    }
+    assert.equal(createHash('sha256').update(artifactScript(artifact.body, 'renderer')).digest('hex'), parsed.report_template.rendererSha256)
+    const rendered = projectHtml(artifact.body)
+    assert.match(rendered, new RegExp(`data-fault-run="${report.run_id}"`, 'u'))
+    assert.equal((rendered.match(/class="check-item"/gu) ?? []).length, 6)
+    assert.equal((rendered.match(/>预览报告<\/button>/gu) ?? []).length, 1)
+    assert.match(rendered, /data-fault-resource="download"[^>]*>下载原始 HTML[\s\S]*data-fault-resource="print"/u)
+    assert.match(rendered, /<input type="checkbox" data-print-raw>含原始证据/u)
+    assert.match(rendered, /data-evidence-ref="F\d+"[\s\S]*class="print-reference"/u)
+    assert.doesNotMatch(artifact.body + rendered, /<img\b|<script>alert/i)
   }
+  assert.doesNotMatch(chat.body, /http-equiv="Content-Security-Policy"/u)
+  assert.equal(projectHtml(html.body), projectHtml(chat.body))
+})
+
+test('目录随建议切换；聊天仅裁剪原始回执并拒绝跨 Run 的证据引用', async () => {
+  const { workflow, report } = await runKnown()
+  const raw = '测试回执'.repeat(70_000)
+  const run_id = report.run_id
+  const input = { ...report, unified_conclusion: { rootCause: { statusCode: 'UNKNOWN' } },
+    items: [{ id: 'port', check: 'portEvidence', run_id, execution_status: 'completed', raw_receipt_refs: [
+      { run_id, receipt_id: 'same' }, { run_id: 'other-run', receipt_id: 'other' },
+    ] }],
+    raw_receipts: [{ id: 'same', raw }, { id: 'other', raw: '其他 Run 回执' }],
+  }
+  const [html, , chat] = workflow.artifacts(input)
+  const full = artifactPayload(html.body), bounded = artifactPayload(chat.body)
+  assert.deepEqual(full.report, bounded.report)
+  assert.deepEqual(full.receipts, [{ id: 'same', content: raw, truncated: false }])
+  assert.equal(bounded.receipts[0].id, 'same')
+  assert.equal(bounded.receipts[0].truncated, true)
+  assert.ok(Buffer.byteLength(chat.body) <= 256 * 1024)
+  const withoutNext = projectHtml(chat.body)
+  assert.match(withoutNext, /href="#overview-section"[\s\S]*href="#checks-section"/u)
+  assert.doesNotMatch(withoutNext, /(?:href="#|id=")next-section/u)
+  const [withRecommendation] = workflow.artifacts({ ...input, unified_conclusion: { primaryRecommendation:
+    { title: '核对目标服务', prerequisites: ['目标主机可管理时'], evidenceRefs: ['port'] } } })
+  const withNext = projectHtml(withRecommendation.body)
+  assert.match(withNext, /href="#next-section">3 核查与复验/u)
+  assert.match(withNext, /id="next-section"[\s\S]*核对目标服务[\s\S]*目标主机可管理时/u)
 })

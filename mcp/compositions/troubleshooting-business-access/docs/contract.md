@@ -12,7 +12,7 @@
 
 `report` 与 `chat` 来自同一 Run 及同一固定模板；`details` 保留结构化事实、候选、轮次和已脱敏回执。聊天制品遵守原生交付大小限制，仅节选原始回执，不裁剪可读结论。报告读取不重新执行诊断。外层 `completed` 表示编排完成，不表示根因已确认或故障已恢复。
 
-模板源属于 `business:security-operations-expert`。本包的[生成快照](../src/fault-template.generated.ts)记录固定业务提交、路径及摘要，供 LFX 随执行模块冻结，不是可编辑模板。更新时在业务仓修改模板，然后使用[同步脚本](../tools/sync-fault-template.mjs)从已选固定提交生成快照；使用 `--check` 验证来源。共享 MCP 报告渲染及诊断判据通过平台公开依赖使用；设备可用性组合使用登记的固定发布版本，不读其私有文件。
+模板源属于 `business:security-operations-expert`。本包的[生成快照](../src/fault-template.generated.ts)记录固定业务提交、路径及摘要，供 LFX 随执行模块冻结，不是可编辑模板。业务资产重载不会替换已冻结的组合模板；发布前用[同步脚本](../tools/sync-fault-template.mjs)从本次选定的业务提交生成快照并用 `--check` 核验，再读回新发布包。`report` 和 `chat` 共用同一个模板文档，独立打印从已校验的原报告字节打开，不拼接旧打印页。完整轮次和候选明细从 `details` 查询。设备可用性组合沿用登记的固定发布版本，不读其私有文件。
 
 ## 验证
 
