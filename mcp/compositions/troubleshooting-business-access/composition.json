@@ -382,6 +382,36 @@
         "flowDigest": "9854b5c13240c92c3a09ea690627377d4daf0c6aa804b834a00c73526acb9f92"
       },
       "implementationDigest": "78dad92110bb4c39cc097e6d71f74ff0384986a8b1001179b4a2af3fd72e399e"
+    },
+    {
+      "versionId": "21ef849034c84f887614dde5afba7c358d499c584410a9632421147c89980075",
+      "publishedAt": "2026-11-23T10:56:39.530Z",
+      "config": {
+        "toolName": "diagnose_business_access",
+        "title": "业务访问故障排查",
+        "description": "使用既有 SOC 记录逐轮只读排查业务访问。按资产归属归并同设备条目；有多个设备时返回端点候选与未执行检查。原 Run 留存已核实事实、根因依据、缺口与可复核建议。不主动探测、不写配置、不处置。",
+        "connectionId": "platform-compositions",
+        "readonly": true,
+        "implementation": "6e8b3aaa938e95f94429e34a71aabe81dd391b71a8ec8731b06f2aea63dc7de1",
+        "workflow": "troubleshooting-business-access",
+        "connections": {
+          "detect": "ai-soc-detect",
+          "graph": "ai-soc-graph",
+          "master": "ai-soc-master"
+        },
+        "options": {
+          "fixedDependencies": [
+            {
+              "compositionId": "troubleshooting-device-offline",
+              "versionId": "160a1d79d6eef6fcc541c4cbbd73b6ce6f19b9870b103f0301f869924e2265cf"
+            }
+          ]
+        },
+        "kind": "workflow",
+        "engine": "lfx",
+        "flowDigest": "6eac29df6e16fca4566a06c884c5f51b24a103fb8f77606c1d939b8d2f13ead8"
+      },
+      "implementationDigest": "6e8b3aaa938e95f94429e34a71aabe81dd391b71a8ec8731b06f2aea63dc7de1"
     }
   ],
   "published": {
@@ -390,7 +420,7 @@
     "description": "使用既有 SOC 记录逐轮只读排查业务访问。按资产归属归并同设备条目；有多个设备时返回端点候选与未执行检查。原 Run 留存已核实事实、根因依据、缺口与可复核建议。不主动探测、不写配置、不处置。",
     "connectionId": "platform-compositions",
     "readonly": true,
-    "implementation": "78dad92110bb4c39cc097e6d71f74ff0384986a8b1001179b4a2af3fd72e399e",
+    "implementation": "6e8b3aaa938e95f94429e34a71aabe81dd391b71a8ec8731b06f2aea63dc7de1",
     "workflow": "troubleshooting-business-access",
     "connections": {
       "detect": "ai-soc-detect",
@@ -407,8 +437,8 @@
     },
     "kind": "workflow",
     "engine": "lfx",
-    "flowDigest": "9854b5c13240c92c3a09ea690627377d4daf0c6aa804b834a00c73526acb9f92",
-    "publishedAt": "2026-11-23T08:09:43.982Z"
+    "flowDigest": "6eac29df6e16fca4566a06c884c5f51b24a103fb8f77606c1d939b8d2f13ead8",
+    "publishedAt": "2026-11-23T10:56:39.530Z"
   },
-  "publishedVersionId": "2fa5c3a02561fa25f389c41d1df6e6665d2509be0a757b60db48f689d9791340"
+  "publishedVersionId": "21ef849034c84f887614dde5afba7c358d499c584410a9632421147c89980075"
 }
