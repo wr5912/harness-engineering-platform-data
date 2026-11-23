@@ -1,4 +1,5 @@
-import { base, assetItem, scopeComponent, summary, tools, type Soc } from '@harness-platform/security-operations/inspection/index.ts'
+import { base, scopeComponent, tools, type Soc } from '@harness-platform/security-operations/inspection/index.ts'
+import { assetItem, summary } from '@hep-extension/inspection-operations'
 
 export function classify(assetId: number, report: any, ready: any) {
   const facts = { report, readiness: ready, consistency: '两次读取不构成事务快照，未核实模板内容版本' }

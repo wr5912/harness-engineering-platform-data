@@ -1,5 +1,5 @@
-import { base, assetItem, summary, type Soc } from '@harness-platform/security-operations/inspection/index.ts'
-import { checkComplete, classifyStatus } from '@hep-extension/inspection-operations'
+import { base, type Soc } from '@harness-platform/security-operations/inspection/index.ts'
+import { assetItem, checkComplete, classifyStatus, summary } from '@hep-extension/inspection-operations'
 export { classifyStatus }
 
 export function create(soc: Soc) {

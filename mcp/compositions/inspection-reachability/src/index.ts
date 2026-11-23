@@ -1,5 +1,6 @@
 import { isIP } from 'node:net'
-import { applicableRule, base, matches, reachabilityGap, scopeComponent, summary, tools, type Soc } from '@harness-platform/security-operations/inspection/index.ts'
+import { applicableRule, base, matches, reachabilityGap, scopeComponent, tools, type Soc } from '@harness-platform/security-operations/inspection/index.ts'
+import { summary } from '@hep-extension/inspection-operations'
 export { matches } from '@harness-platform/security-operations/inspection/index.ts'
 export function create(soc: Soc) {
   const api = tools(soc)

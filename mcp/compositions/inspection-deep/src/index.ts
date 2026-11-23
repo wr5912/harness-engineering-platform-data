@@ -1,5 +1,5 @@
-import { base, summary, type Soc } from '@harness-platform/security-operations/inspection/index.ts'
-import { checkComplete } from '@hep-extension/inspection-operations'
+import { base, type Soc } from '@harness-platform/security-operations/inspection/index.ts'
+import { checkComplete, summary } from '@hep-extension/inspection-operations'
 
 export function create(soc: Soc) {
   return { ...base(soc, true), components: {
