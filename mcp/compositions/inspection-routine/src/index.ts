@@ -1,7 +1,6 @@
 import { base, assetItem, summary, type Soc } from '@harness-platform/security-operations/inspection/index.ts'
-import { classifyStatus } from '@harness-platform/security-operations/inspection/status.ts'
-import { checkComplete } from '@harness-platform/security-operations/inspection/completion.ts'
-export { classifyStatus } from '@harness-platform/security-operations/inspection/status.ts'
+import { checkComplete, classifyStatus } from '@hep-extension/inspection-operations'
+export { classifyStatus }
 
 export function create(soc: Soc) {
   return { ...base(soc, true), components: {
