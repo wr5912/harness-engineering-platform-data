@@ -11,9 +11,9 @@ assert.ok(programRoot && isAbsolute(programRoot), '请将 HARNESS_PROGRAM_ROOT �
 const require = createRequire(join(programRoot, 'platform/plugin/package.json'))
 const { build } = require('esbuild')
 const { workflowImportAliases } = await import(join(programRoot, 'platform/mcp/security-operations/workflow-imports.mts'))
-const { businessModule, DIAGNOSTIC_EVIDENCE_IMPORT, REPORT_ADVICE_IMPORT } = await import(join(programRoot, 'platform/extensions/business-module.mts'))
+const { businessModule, DIAGNOSTIC_EVIDENCE_IMPORT, REPORT_ADVICE_IMPORT, REPORT_DOCUMENT_IMPORT } = await import(join(programRoot, 'platform/extensions/business-module.mts'))
 const dataRoot = resolve(packageRoot, '../../..')
-const pinned = Object.fromEntries([REPORT_ADVICE_IMPORT, DIAGNOSTIC_EVIDENCE_IMPORT]
+const pinned = Object.fromEntries([REPORT_ADVICE_IMPORT, REPORT_DOCUMENT_IMPORT, DIAGNOSTIC_EVIDENCE_IMPORT]
   .map(name => [name, businessModule(dataRoot, name).file]))
 const aliases = workflowImportAliases(programRoot, pinned)
 const compiled = await build({ absWorkingDir: packageRoot, entryPoints: [join(packageRoot, 'src/index.ts')], bundle: true, format: 'esm', platform: 'node', write: false, metafile: true, logLevel: 'silent', alias: aliases })
@@ -209,13 +209,12 @@ test('入口依赖只使用包内源码和声明的公共模块', async () => {
   const canonicalRoot = await realpath(packageRoot)
   const framework = aliases['@harness-platform/security-operations']
   const shared = new Set(await Promise.all(['action-api.ts', 'diagnostic-context.ts', 'controlled-diagnostic-proposal.ts'].map(name => realpath(join(framework, name)))))
-  const reportShell = await realpath(join(framework, 'reports', 'common.ts'))
   const businessSources = new Set(await Promise.all(Object.values(pinned).map(path => realpath(path))))
   const inside = path => { const part = relative(canonicalRoot, path); return part === '' || part !== '..' && !part.startsWith('../') && !isAbsolute(part) }
   assert.equal(flow.metadata.hep.typescript, 'src/index.ts')
   for (const dependency of Object.keys(compiled.metafile.inputs)) {
     const path = await realpath(resolve(packageRoot, dependency))
-    assert.ok(inside(path) || shared.has(path) || path === reportShell || businessSources.has(path), `不允许未声明的包外编译依赖：${dependency}`)
+    assert.ok(inside(path) || shared.has(path) || businessSources.has(path), `不允许未声明的包外编译依赖：${dependency}`)
   }
   async function checkLinks(directory) {
     for (const entry of await readdir(directory, { withFileTypes: true })) {
