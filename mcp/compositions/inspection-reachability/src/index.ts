@@ -1,7 +1,7 @@
 import { isIP } from 'node:net'
-import { applicableRule, base, matches, reachabilityGap, scopeComponent, tools, type Soc } from '@harness-platform/security-operations/inspection/index.ts'
-import { summary } from '@hep-extension/inspection-operations'
-export { matches } from '@harness-platform/security-operations/inspection/index.ts'
+import { base, reachabilityGap, scopeComponent, tools, type Soc } from '@harness-platform/security-operations/inspection/index.ts'
+import { applicableRule, matches, summary } from '@hep-extension/inspection-operations'
+export { matches } from '@hep-extension/inspection-operations'
 export function create(soc: Soc) {
   const api = tools(soc)
   function pairResult(pair: any, facts: any, status: string, message: string) {
