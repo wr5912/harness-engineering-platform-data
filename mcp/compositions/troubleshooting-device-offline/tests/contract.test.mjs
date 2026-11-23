@@ -16,7 +16,6 @@ const { workflowImportAliases } = await import(join(programRoot, 'platform/mcp/s
 const built = await build({ entryPoints: [join(root, 'src/index.ts')], bundle: true, format: 'esm', platform: 'node', write: false, metafile: true, logLevel: 'silent', alias: workflowImportAliases(programRoot) })
 const { create, inputSchema } = await import(`data:text/javascript;base64,${Buffer.from(built.outputFiles[0].text).toString('base64')}`)
 const flow = JSON.parse(await readFile(join(root, 'flow.json'), 'utf8'))
-const source = await readFile(join(root, 'src/index.ts'), 'utf8')
 const config = { connections: { master: 'master', detect: 'detect', ingest: 'ingest', graph: 'graph' } }
 const originalInput = () => ({ asset: { ip: '10.0.0.2', assetId: 2 }, from: '2026-11-07T00:00:00Z', to: '2026-11-07T03:00:00Z' })
 function context(shared, nodeId = 'root/offline-batch[1]/alerts', events = [], progress) {
@@ -365,14 +364,21 @@ function inspectGraph(graph, workflow, label, stats) {
   }
 }
 
-test('原生循环四出口和回边替代固定batch；不代表官方LFX执行通过', () => {
- const ids=flow.data.nodes.map(n=>n.id)
- assert.equal(ids.length,13);assert.equal(flow.data.edges.length,14)
- assert.equal(ids.includes('offline-batch'),false)
- assert.ok(flow.data.edges.some(e=>e.source==='rule'&&e.target==='execute'))
- assert.ok(flow.data.edges.some(e=>e.source==='proposal'&&e.target==='execute'))
- const gate=flow.data.nodes.find(n=>n.id==='gate')
- assert.deepEqual(gate.data.node.outputs.map(x=>x.name),['sufficient','rule','proposal','stop'])
+test('原生流程保留四个出口、规则与提案回边以及独立终态', () => {
+  const { nodes, edges } = flow.data
+  assert.equal(nodes.length, 13)
+  assert.equal(edges.length, 14)
+  assert.equal(nodes.some(node => node.id === 'offline-batch'), false)
+  const gate = nodes.find(node => node.id === 'gate')
+  assert.deepEqual(gate.data.node.outputs.map(output => output.name), ['sufficient', 'rule', 'proposal', 'stop'])
+  for (const id of ['rule', 'proposal']) {
+    assert.ok(edges.some(edge => edge.source === id && edge.target === 'execute'), `${id} 分支必须回到 execute`)
+  }
+  const terminals = nodes.filter(node => node.data.node.is_output).map(node => node.id).sort()
+  assert.deepEqual(terminals, ['report', 'stop'])
+  for (const id of terminals) {
+    assert.equal(edges.some(edge => edge.source === id), false, `终态 ${id} 不得存在出边`)
+  }
 })
 test('HTML保留对象、状态、证据表、缺口、后续建议及折叠安全投影，源文本无法执行', () => {
   const workflow = create(async () => { throw new Error('渲染不调用SOC') })
