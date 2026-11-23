@@ -5,7 +5,15 @@
   "extensions": [
     {
       "id": "security-operations-compositions",
-      "path": "mcp"
+      "path": "mcp",
+      "imports": {
+        "@hep-extension/report-advice": {
+          "source": "business:security-operations-expert",
+          "package": "dsh/managed/inspection-report-card",
+          "export": "./report-advice",
+          "sha256": "0903f1f762fa1d25b9e8775f62b181356f87b1230c1eaaf4dda8dda5c3d1b68c"
+        }
+      }
     }
   ]
 }
