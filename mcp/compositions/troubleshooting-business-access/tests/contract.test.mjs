@@ -216,21 +216,24 @@ function projectHtml(html) {
   return rendered.innerHTML
 }
 
-test('两个 HTML 同 Run、同 v3 文档；原始报告不走旧打印壳', async () => {
+test('两个 HTML 同 Run、同 v3 文档，不附加重复缺口或旧打印壳', async () => {
   const { workflow, report } = await runKnown({ failOperation: 'get_soc_asset_by_asset_id' })
   const [html, details, chat] = workflow.artifacts(report)
   assert.match(html.contentType, /^text\/html/)
   const parsed = JSON.parse(details.body)
   assert.equal(parsed.run_id, report.run_id)
-  assert.ok(Array.isArray(parsed.causes) && Array.isArray(parsed.rounds))
+  assert.deepEqual(parsed.items, report.items)
+  assert.deepEqual(parsed.causes, report.causes)
+  assert.deepEqual(parsed.rounds, report.rounds)
+  assert.deepEqual(parsed.unified_conclusion, report.unified_conclusion)
   assert.equal(chat.filename, 'business-access-report-chat.html')
   assert.ok(Buffer.byteLength(chat.body) <= 256 * 1024)
   assert.deepEqual(artifactPayload(html.body), artifactPayload(chat.body))
   for (const artifact of [html, chat]) {
     assert.match(artifact.body, /data-fault-template="fault-diagnosis\/v3"/u)
     assert.doesNotMatch(artifact.body, /fault-diagnosis\/v2|id="report-print-payload"|id="open-print"/u)
-    assert.match(artifact.body, /<template id="fault-gaps"><details><summary>具体缺口与未执行检查/u)
-    for (const name of ['renderer', 'runtime', 'gaps']) {
+    assert.doesNotMatch(artifact.body, /id="fault-gaps"|data-fault-gaps|具体缺口与未执行检查/u)
+    for (const name of ['renderer', 'runtime']) {
       const script = artifactScript(artifact.body, name)
       assert.equal(script, artifactScript(html.body, name))
       assert.ok(html.body.includes(`'sha256-${createHash('sha256').update(script).digest('base64')}'`))
@@ -238,7 +241,13 @@ test('两个 HTML 同 Run、同 v3 文档；原始报告不走旧打印壳', asy
     assert.equal(createHash('sha256').update(artifactScript(artifact.body, 'renderer')).digest('hex'), parsed.report_template.rendererSha256)
     const rendered = projectHtml(artifact.body)
     assert.match(rendered, new RegExp(`data-fault-run="${report.run_id}"`, 'u'))
-    assert.equal((rendered.match(/class="check-item"/gu) ?? []).length, 6)
+    const checks = rendered.match(/<section[^>]*id="checks-section"[^>]*>([\s\S]*?)<\/section>/u)?.[1]
+    assert.ok(checks)
+    assert.deepEqual([...checks.matchAll(/class="item-number">(2\.\d+)</gu)].map(match => match[1]),
+      ['2.1', '2.2', '2.3', '2.4', '2.5', '2.6'])
+    assert.match(checks, /data-evidence-ref="F\d+"/u)
+    assert.match(checks, /本轮没有对应的应用认证检查记录/u)
+    assert.match(rendered, /id="next-section"[\s\S]*复验/u)
     assert.equal((rendered.match(/>预览报告<\/button>/gu) ?? []).length, 1)
     assert.match(rendered, /data-fault-resource="download"[^>]*>下载原始 HTML[\s\S]*data-fault-resource="print"/u)
     assert.match(rendered, /<input type="checkbox" data-print-raw>含原始证据/u)
