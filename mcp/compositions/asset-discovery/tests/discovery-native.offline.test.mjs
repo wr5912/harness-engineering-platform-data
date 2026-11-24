@@ -40,14 +40,27 @@ test('发现原生链：未启动、排队、首轮截止、重连、产物晚�
   const compiled = join(root, 'platform.mjs')
   await symlink(join(plugin, 'node_modules'), join(root, 'node_modules'), 'dir')
   await build({ stdin: { contents: `export {createMcpHandler, createMcpGatewayFetchHandler} from './src/mcp/index.ts';
-    export {lfxWorkflow} from './src/mcp/lfx-runtime.ts'; export {getBusinessControl, withBusinessContext} from './src/business-control/core.ts'`,
+    export {lfxWorkflow} from './src/mcp/lfx-runtime.ts'; export {freezeLfxBundle} from './src/mcp/lfx-assets.ts';
+    export {publishCompositionVersion} from './src/mcp/compositions.ts';
+    export {getBusinessControl, withBusinessContext} from './src/business-control/core.ts'`,
     resolveDir: plugin, loader: 'ts' }, outfile: compiled, bundle: true, packages: 'external', format: 'esm', platform: 'node' })
   const platform = await import(pathToFileURL(compiled))
   const dir = join(root, 'mcp/compositions/asset-discovery')
   await mkdir(dir, { recursive: true })
   await cp(join(packageRoot, 'versions', config.published.flowDigest), join(dir, 'versions', config.published.flowDigest), { recursive: true })
   const catalog = join(root, 'mcp/compositions.json')
-  await writeFile(catalog, JSON.stringify({ schema_version: '1.0', compositions: [config] }))
+  const draftFixture = process.env.ASSET_DISCOVERY_FIXTURE_DRAFT === '1'
+  let entry = config
+  await writeFile(catalog, JSON.stringify({ schema_version: '1.0', compositions: [entry] }))
+  if (draftFixture) {
+    for (const path of ['src', 'flow.json']) await cp(join(packageRoot, path), join(dir, path), { recursive: true })
+    const published = { ...config.published, flowDigest: platform.freezeLfxBundle(root, config.id, config.published) }
+    assert.notEqual(published.flowDigest, config.published.flowDigest)
+    entry = structuredClone(config)
+    platform.publishCompositionVersion(entry, published)
+    assert.notEqual(entry.publishedVersionId, config.publishedVersionId)
+    await writeFile(catalog, JSON.stringify({ schema_version: '1.0', compositions: [entry] }))
+  }
 
   const calls = []
   const read = Promise.withResolvers()
@@ -141,7 +154,8 @@ test('发现原生链：未启动、排队、首轮截止、重连、产物晚�
   assert.equal(checkpoint.status_observed, 'done')
   assert.ok(Date.parse(checkpoint.observed_at) <= Date.parse(done.finished_at))
   assert.equal(checkpoint.previewHash, undefined)
-  assert.equal(checkpoint.counts, undefined, '旧冻结包未记录计数时不能猜测')
+  if (draftFixture) assert.deepEqual(checkpoint.counts, { total: 3, doneCount: 3, adoptedCount: 0, pendingCount: 1, unreachableCount: 2 })
+  else assert.equal(checkpoint.counts, undefined, '旧冻结包未记录计数时不能猜测')
   const rawArtifact = await artifact(first)
   const payload = envelope(rawArtifact).result, body = JSON.parse(payload.body)
   assert.equal(Buffer.byteLength(payload.body), done.artifacts[0].bytes)
