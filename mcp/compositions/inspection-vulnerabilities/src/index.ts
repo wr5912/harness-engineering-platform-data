@@ -1,5 +1,5 @@
-import { base, scopeComponent, rows, tools, type Soc } from '@harness-platform/security-operations/inspection/index.ts'
-import { assetItem, summary } from '@hep-extension/inspection-operations'
+import { base, scopeComponent, tools, type Soc } from '@harness-platform/security-operations/inspection/index.ts'
+import { assetItem, rows, summary } from '@hep-extension/inspection-operations'
 
 export function create(soc: Soc) {
   const api = tools(soc)
