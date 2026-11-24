@@ -4,7 +4,7 @@ import { controlledDiagnosticProposal } from '@harness-platform/security-operati
 import { unpack, rows, type Soc } from '@harness-platform/security-operations/action-api.ts'
 import { buildConclusion } from '@hep-extension/report-advice'
 import { renderFaultReport } from '@hep-extension/fault-report'
-import { diagnosticTime, candidateStates, evaluateCandidate } from '@harness-platform/security-operations/diagnostic-context.ts'
+import { candidateStates, deviceOfflineCandidateRules as candidateRules, diagnosticTime, evaluateCandidate } from '@hep-extension/diagnostic-evidence'
 
 type Value = Record<string, any>
 type Context = { runId: string; nodeId: string; signal: AbortSignal; shared: Value; progress(value: Value): void; call<T>(call: () => Promise<T>): Promise<T> }
@@ -25,14 +25,6 @@ function redact(value: any): any {
 }
 const OFFLINE_ITEMS = Object.freeze(['soc-state', 'alerts', 'management'])
 const COLLECTION_ITEMS = Object.freeze(['run-state', 'config', 'heartbeat', 'synchronization'])
-const candidateRules = [
-  { id: 'device-offline', title: '设备当前离线', support: [{ predicate: 'soc-online', value: false }], confirm: [], refute: [{ predicate: 'soc-online', value: true }] },
-  { id: 'management-unreachable', title: '管理路径不可达', support: [{ predicate: 'management-state', value: 'unreachable' }], confirm: [], refute: [{ predicate: 'management-state', value: 'reachable' }] },
-  { id: 'collection-interrupted', title: '采集链中断', support: [{ predicate: 'collection-state', value: 'interrupted' }], confirm: [], refute: [{ predicate: 'collection-state', value: 'healthy' }] },
-  { id: 'network-link-abnormal', title: '网络链路异常', support: [{ predicate: 'network-state', value: 'unreachable' }], confirm: [], refute: [{ predicate: 'network-state', value: 'reachable' }] },
-  { id: 'soc-data-not-updated', title: 'SOC数据未更新', support: [{ predicate: 'synchronization-state', value: 'stale' }], confirm: [], refute: [{ predicate: 'synchronization-state', value: 'current' }] },
-  { id: 'identity-gap', title: '资产身份或管理对象缺口', support: [{ predicate: 'identity-state', value: 'ambiguous' }], confirm: [], refute: [{ predicate: 'identity-state', value: 'unique' }] },
-] as const
 const message = (error: any) => String(error?.message ?? error?.error ?? error)
 const errorFields = (error: any) => ({ error: message(error), message: message(error) })
 class ProgressFailure extends Error {

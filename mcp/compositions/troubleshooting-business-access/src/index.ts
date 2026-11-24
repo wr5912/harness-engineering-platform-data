@@ -1,11 +1,10 @@
 import { isIP } from 'node:net'
 import { evidenceLoop } from './evidence-loop.ts'
 import { controlledDiagnosticProposal } from '@harness-platform/security-operations/controlled-diagnostic-proposal.ts'
-import { businessConfirmCriteria, normalizeDiagnosticAtoms } from '@hep-extension/diagnostic-evidence'
+import { businessAccessCandidateRules as candidateRules, candidateStates, diagnosticTime, evaluateCandidate, normalizeDiagnosticAtoms } from '@hep-extension/diagnostic-evidence'
 import { unpack, rows, type Soc } from '@harness-platform/security-operations/action-api.ts'
 import { buildConclusion } from '@hep-extension/report-advice'
 import { renderFaultReport } from '@hep-extension/fault-report'
-import { diagnosticTime, candidateStates, evaluateCandidate } from '@harness-platform/security-operations/diagnostic-context.ts'
 
 type Value = Record<string, any>
 /** 按当前真实响应结构给具体缺口；SOC自带gaps与日志窗原样保留。 */
@@ -45,21 +44,6 @@ export function evidenceSummary(input: Value) {
 export const branchItems = Object.freeze(['source', 'target', 'path'] as const)
 const optionalBranchItems = Object.freeze(['source-state', 'target-state', 'source-alerts', 'target-alerts', 'path', 'tcp'] as const)
 const acceptedBranchItems = new Set([...branchItems, ...optionalBranchItems])
-const causeDefinitions = [
-  ['source-abnormal', '源端异常'], ['target-offline', '目标离线'],
-  ['service-not-listening', '服务未监听'], ['policy-block', '策略阻挡'],
-  ['link-abnormal', '链路异常'], ['authentication', '认证问题'], ['insufficient-evidence', '证据不足'],
-] as const
-const causeStates = candidateStates
-const candidateRules = [
-  { id: 'source-abnormal', title: '源端异常', support: [{ predicate: 'source-online', value: false }], confirm: [], refute: [{ predicate: 'source-online', value: true }] },
-  { id: 'target-offline', title: '目标离线', support: [{ predicate: 'target-online', value: false }], confirm: [], refute: [{ predicate: 'target-online', value: true }] },
-  { id: 'service-not-listening', title: '服务未监听', support: [{ predicate: 'listener-state', value: 'not-listening' }], confirm: [], refute: [{ predicate: 'listener-state', value: 'listening' }] },
-  { id: 'policy-block', title: '策略阻挡', support: [{ predicate: 'path-verdict', value: 'BLOCKED' }, { predicate: 'path-verdict', value: 'DENY' }], confirm: [], refute: [{ predicate: 'path-verdict', value: 'ALLOW' }, { predicate: 'path-verdict', value: 'REACHABLE' }] },
-  { id: 'link-abnormal', title: '链路异常', support: [{ predicate: 'path-verdict', value: 'UNREACHABLE' }], confirm: [], refute: [{ predicate: 'path-verdict', value: 'REACHABLE' }] },
-  { id: 'authentication', title: '认证问题', support: [{ predicate: 'business-auth', value: 'failed' }], confirm: [], refute: [{ predicate: 'business-auth', value: 'passed' }] },
-  { id: 'insufficient-evidence', title: '证据不足', support: [], confirm: [], refute: [] },
-] as const
 const allowedReads = Object.freeze({ master: ['list_soc_asset', 'get_soc_asset_by_asset_id', 'get_soc_asset_port_evidence', 'get_soc_asset_collection_capability', 'get_soc_asset_online_transitions'], detect: ['list_detect_alert', 'get_detect_alert_group_members'], graph: ['get_graph_path_query', 'get_reachability_route_candidates', 'get_reachability_policy_flow_evidence', 'get_graph_path_evidence'] })
 const policy = Object.freeze({ readonly: true, active_probes: false, automatic_remediation: false, request_limit: 48, max_branch_rounds: 2 })
 type Context = { runId: string; nodeId: string; signal: AbortSignal; shared: Value; progress(value: Value): void; call<T>(call: () => Promise<T>): Promise<T> }
@@ -122,7 +106,7 @@ function reassess(context: Context, fact: Value) {
     const objectId = rule.id === 'source-abnormal' ? `asset:${context.shared.assets.source?.assetId}`
       : rule.id === 'target-offline' ? `asset:${context.shared.assets.target?.assetId}` : `pair:${context.shared.input.source.ip}->${context.shared.input.target.ip}`
     // SOC接入认证失败是本次取证停点，不能污染每个业务根因的六态。
-    const evaluation = evaluateCandidate({ ...rule, confirm: businessConfirmCriteria[rule.id] ?? [] }, atoms, objectId, [])
+    const evaluation = evaluateCandidate(rule, atoms, objectId, [])
     const message = rule.id === 'authentication'
       ? '只有业务应用自身认证原子才可支持该候选；SOC通道401/403仅记录能力/权限缺口。'
       : evaluation.status === 'supported' ? '已有适用、带来源和观测时间的原子支持候选，但尚无完整确认判据。'
@@ -155,7 +139,7 @@ function report(input: Value, context: Context, terminal: string) {
 }
 function artifacts(result: Value) {
   const enriched = { ...result, generated_at: new Date().toISOString() }
-  const reasoning = { policy: enriched.scope?.policy, candidate_states: causeStates, causes: enriched.causes, rounds: enriched.rounds,
+  const reasoning = { policy: enriched.scope?.policy, candidate_states: candidateStates, causes: enriched.causes, rounds: enriched.rounds,
     atoms: enriched.items.map((item: Value) => ({ id: item.id, node_id: item.node_id, source: item.source, applicability: item.applicability, conflicts: item.conflicts, gaps: item.gaps, protocol: item.protocol, port: item.port })) }
   // 仅本包已构造字段；不扩大共享报告白名单，也不将原始回执写入此附录。
   const body = renderFaultReport(enriched, reasoning)
@@ -323,7 +307,7 @@ export function create(soc: Soc) {
     prepare(input: Value, config: Value) {
       if (!isIP(input.source?.ip ?? '') || !isIP(input.target?.ip ?? '') || !['tcp', 'udp'].includes(input.protocol) || !Number.isSafeInteger(input.port) || input.port < 1 || input.port > 65535) throw new Error('必须提供已确认的源/目标IP、协议和单个端口；缺DNS不猜IP')
       const time = diagnosticTime(input)
-      return { input: structuredClone(input), scope: { time, requested: structuredClone(input), frozen_at: new Date().toISOString(), source: structuredClone(input.source), target: structuredClone(input.target), protocol: input.protocol, port: input.port, from: input.from, to: input.to, playbook: 'soc-existing-business-access', policy, allowed_reads: allowedReads, candidate_states: causeStates }, assets: {}, facts: {}, receipts: {}, evidence_sequence: 0, request_count: 0, diagnostic_loop: { round: 0, round_limit: 24, attempts: {}, pending: null, stop_reason: null }, rounds: [], causes: causeDefinitions.map(([id, title]) => ({ id, title, status: 'unknown', support: { evidence_ids: [] }, refutation: { evidence_ids: [] } })), connection_fingerprints: Object.fromEntries(Object.values<string>(config.connections).map(id => [id, soc.fingerprint?.(id)])) }
+      return { input: structuredClone(input), scope: { time, requested: structuredClone(input), frozen_at: new Date().toISOString(), source: structuredClone(input.source), target: structuredClone(input.target), protocol: input.protocol, port: input.port, from: input.from, to: input.to, playbook: 'soc-existing-business-access', policy, allowed_reads: allowedReads, candidate_states: candidateStates }, assets: {}, facts: {}, receipts: {}, evidence_sequence: 0, request_count: 0, diagnostic_loop: { round: 0, round_limit: 24, attempts: {}, pending: null, stop_reason: null }, rounds: [], causes: candidateRules.map(({ id, title }) => ({ id, title, status: 'unknown', support: { evidence_ids: [] }, refutation: { evidence_ids: [] } })), connection_fingerprints: Object.fromEntries(Object.values<string>(config.connections).map(id => [id, soc.fingerprint?.(id)])) }
     },
     artifacts,
     components: {

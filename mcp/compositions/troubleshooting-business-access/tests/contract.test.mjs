@@ -11,12 +11,12 @@ assert.ok(programRoot && isAbsolute(programRoot), '请将 HARNESS_PROGRAM_ROOT �
 const require = createRequire(join(programRoot, 'platform/plugin/package.json'))
 const { build } = require('esbuild')
 const { workflowImportAliases } = await import(join(programRoot, 'platform/mcp/security-operations/workflow-imports.mts'))
-const { businessModule, DIAGNOSTIC_EVIDENCE_IMPORT, REPORT_ADVICE_IMPORT, REPORT_DOCUMENT_IMPORT } = await import(join(programRoot, 'platform/extensions/business-module.mts'))
+const { assertReportModuleImports, reportModuleBindings } = await import(join(programRoot, 'platform/extensions/business-module.mts'))
 const dataRoot = resolve(packageRoot, '../../..')
-const pinned = Object.fromEntries([REPORT_ADVICE_IMPORT, REPORT_DOCUMENT_IMPORT, DIAGNOSTIC_EVIDENCE_IMPORT]
-  .map(name => [name, businessModule(dataRoot, name).file]))
+const { aliases: pinned, unresolved } = reportModuleBindings(dataRoot)
 const aliases = workflowImportAliases(programRoot, pinned)
-const compiled = await build({ absWorkingDir: packageRoot, entryPoints: [join(packageRoot, 'src/index.ts')], bundle: true, format: 'esm', platform: 'node', write: false, metafile: true, logLevel: 'silent', alias: aliases })
+const compiled = await build({ absWorkingDir: packageRoot, entryPoints: [join(packageRoot, 'src/index.ts')], bundle: true, format: 'esm', platform: 'node', write: false, metafile: true, logLevel: 'silent', alias: aliases, external: [...unresolved.keys()] })
+assertReportModuleImports(compiled.metafile, unresolved)
 const { branchItems, create } = await import(`data:text/javascript;base64,${Buffer.from(compiled.outputFiles[0].text).toString('base64')}`)
 const flow = JSON.parse(await readFile(join(packageRoot, 'flow.json'), 'utf8'))
 const expectedBranches = ['source', 'target', 'path']

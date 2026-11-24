@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { create } from '../src/index.ts'
-import { candidateStates, diagnosticTime, validateCheckProposal } from '@harness-platform/security-operations/diagnostic-context.ts'
+import { validateCheckProposal } from '@harness-platform/security-operations/diagnostic-context.ts'
 
 globalThis.fetch = () => { throw new Error('诊断离线回归禁止网络') }
 const config = { connections: { master: 'mock-master', detect: 'mock-detect', graph: 'mock-graph' } }
@@ -23,7 +23,7 @@ function fixture() {
 }
 
 test('时间分离、候选六态与真实schema提议校验保持离线边界', () => {
-  const time = diagnosticTime(input)
+  const { time, candidate_states: candidateStates } = fixture().shared.scope
   assert.equal(time.fault_started_at, null)
   assert.deepEqual(time.query_window, { from: input.from, to: input.to })
   assert.match(time.observation_requested_at, /Z$/)
