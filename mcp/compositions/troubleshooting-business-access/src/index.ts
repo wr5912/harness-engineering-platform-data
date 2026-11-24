@@ -1,6 +1,6 @@
 import { isIP } from 'node:net'
 import { evidenceLoop } from './evidence-loop.ts'
-import { controlledDiagnosticProposal } from '@harness-platform/security-operations/controlled-diagnostic-proposal.ts'
+import { controlledDiagnosticProposal } from '@harness-platform/mcp/controlled-diagnostic-proposal'
 import { businessAccessCandidateRules as candidateRules, candidateStates, diagnosticTime, evaluateCandidate, normalizeDiagnosticAtoms } from '@hep-extension/diagnostic-evidence'
 import { type Soc } from '@harness-platform/mcp/action-api'
 import { unpack, rows } from '@hep-extension/soc-receipt'

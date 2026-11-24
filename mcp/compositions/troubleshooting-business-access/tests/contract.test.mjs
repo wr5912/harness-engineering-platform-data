@@ -207,7 +207,7 @@ test('原生画布显式循环、四条件、独立终态与原子步骤接线',
 
 test('入口依赖只使用包内源码和声明的公共模块', async () => {
   const canonicalRoot = await realpath(packageRoot)
-  const shared = new Set([await realpath(join(programRoot, 'platform/mcp/security-operations/src/controlled-diagnostic-proposal.ts'))])
+  const shared = new Set([await realpath(join(programRoot, 'platform/plugin/src/mcp/controlled-diagnostic-proposal.ts'))])
   shared.add(await realpath(join(programRoot, 'platform/plugin/src/mcp/json-canonical.ts')))
   shared.add(await realpath(join(packageRoot, 'src/diagnostic-context.ts')))
   shared.add(await realpath(join(programRoot, 'platform/plugin/src/mcp/action-api.ts')))
