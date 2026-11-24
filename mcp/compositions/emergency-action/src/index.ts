@@ -1,4 +1,5 @@
-import { api, data, rows, prepare, validateParameters, type Soc } from '@harness-platform/security-operations/action-api.ts'
+import { api, data, rows, prepare, type Soc } from '@harness-platform/security-operations/action-api.ts'
+import { validateEmergencyActionParameters } from '@hep-extension/emergency-action-parameters'
 
 function candidateId(item: any): string | undefined {
   const value = item?.deviceId ?? item?.value ?? item?.id
@@ -116,7 +117,7 @@ export function create(soc: Soc) {
           template = matches[0]; params.profileId = template.value ?? template.id ?? template.uuid ?? template.profileId
         }
         if (params.agentId !== undefined || params.dispatchId !== undefined) throw new Error('params 不能包含路由字段')
-        validateParameters(value.action.inputSchema, params)
+        validateEmergencyActionParameters(value.action.inputSchema, params)
         return { ...value, params, agent, template, stage: 'prepared', proceed: value.stop !== 'prepare' }
       },
       async preview(value: any, config: any, context: any) {
