@@ -10,11 +10,11 @@ const programRoot = process.env.HARNESS_PROGRAM_ROOT
 assert.ok(programRoot && isAbsolute(programRoot), '请将 HARNESS_PROGRAM_ROOT 设为实际已安装程序根的绝对路径')
 const require = createRequire(join(programRoot, 'platform/plugin/package.json'))
 const { build } = require('esbuild')
-const { workflowImportAliases } = await import(join(programRoot, 'platform/mcp/security-operations/workflow-imports.mts'))
+const { workflowImports } = await import(join(programRoot, 'platform/plugin/src/mcp/workflow-imports.ts'))
 const { assertReportModuleImports, reportModuleBindings } = await import(join(programRoot, 'platform/extensions/business-module.mts'))
 const dataRoot = resolve(packageRoot, '../../..')
 const { aliases: pinned, unresolved } = reportModuleBindings(dataRoot)
-const aliases = workflowImportAliases(programRoot, pinned)
+const aliases = { ...workflowImports(programRoot).aliases, ...pinned }
 const compiled = await build({ absWorkingDir: packageRoot, entryPoints: [join(packageRoot, 'src/index.ts')], bundle: true, format: 'esm', platform: 'node', write: false, metafile: true, logLevel: 'silent', alias: aliases, external: [...unresolved.keys()] })
 assertReportModuleImports(compiled.metafile, unresolved)
 const { branchItems, create } = await import(`data:text/javascript;base64,${Buffer.from(compiled.outputFiles[0].text).toString('base64')}`)
@@ -207,8 +207,9 @@ test('原生画布显式循环、四条件、独立终态与原子步骤接线',
 
 test('入口依赖只使用包内源码和声明的公共模块', async () => {
   const canonicalRoot = await realpath(packageRoot)
-  const framework = aliases['@harness-platform/security-operations']
-  const shared = new Set(await Promise.all(['diagnostic-context.ts', 'controlled-diagnostic-proposal.ts'].map(name => realpath(join(framework, name)))))
+  const shared = new Set([await realpath(join(programRoot, 'platform/mcp/security-operations/src/controlled-diagnostic-proposal.ts'))])
+  shared.add(await realpath(join(programRoot, 'platform/plugin/src/mcp/json-canonical.ts')))
+  shared.add(await realpath(join(packageRoot, 'src/diagnostic-context.ts')))
   shared.add(await realpath(join(programRoot, 'platform/plugin/src/mcp/action-api.ts')))
   const businessSources = new Set(await Promise.all(Object.values(pinned).map(path => realpath(path))))
   const inside = path => { const part = relative(canonicalRoot, path); return part === '' || part !== '..' && !part.startsWith('../') && !isAbsolute(part) }

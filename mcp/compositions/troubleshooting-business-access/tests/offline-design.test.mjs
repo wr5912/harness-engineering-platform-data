@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { create } from '../src/index.ts'
-import { validateCheckProposal } from '@harness-platform/security-operations/diagnostic-context.ts'
+import { validateCheckProposal } from '../src/diagnostic-context.ts'
 
 globalThis.fetch = () => { throw new Error('诊断离线回归禁止网络') }
 const config = { connections: { master: 'mock-master', detect: 'mock-detect', graph: 'mock-graph' } }

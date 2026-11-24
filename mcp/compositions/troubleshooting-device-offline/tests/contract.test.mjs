@@ -12,11 +12,11 @@ const programRoot = process.env.HARNESS_PROGRAM_ROOT
 assert.ok(programRoot && isAbsolute(programRoot), 'HARNESS_PROGRAM_ROOT须为研发实际程序根绝对路径')
 const require = createRequire(join(programRoot, 'platform/plugin/package.json'))
 const { build } = require('esbuild')
-const { workflowImportAliases } = await import(join(programRoot, 'platform/mcp/security-operations/workflow-imports.mts'))
+const { workflowImports } = await import(join(programRoot, 'platform/plugin/src/mcp/workflow-imports.ts'))
 const { assertReportModuleImports, reportModuleBindings } = await import(join(programRoot, 'platform/extensions/business-module.mts'))
 const dataRoot = resolve(root, '../../..')
 const { aliases: pinned, unresolved } = reportModuleBindings(dataRoot)
-const aliases = workflowImportAliases(programRoot, pinned)
+const aliases = { ...workflowImports(programRoot).aliases, ...pinned }
 const built = await build({ entryPoints: [join(root, 'src/index.ts')], bundle: true, format: 'esm', platform: 'node', write: false, metafile: true, logLevel: 'silent', alias: aliases, external: [...unresolved.keys()] })
 assertReportModuleImports(built.metafile, unresolved)
 const { create, inputSchema } = await import(`data:text/javascript;base64,${Buffer.from(built.outputFiles[0].text).toString('base64')}`)
