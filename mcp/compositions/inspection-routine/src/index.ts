@@ -1,4 +1,4 @@
-import { base, type Soc } from '@harness-platform/security-operations/inspection/index.ts'
+import { base, type Soc } from '@harness-platform/mcp/inspection/index.ts'
 import { assetItem, checkComplete, classifyStatus, summary } from '@hep-extension/inspection-operations'
 export { classifyStatus }
 

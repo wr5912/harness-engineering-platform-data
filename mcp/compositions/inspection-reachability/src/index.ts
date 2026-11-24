@@ -1,5 +1,5 @@
 import { isIP } from 'node:net'
-import { base, scopeComponent, tools, type Soc } from '@harness-platform/security-operations/inspection/index.ts'
+import { base, scopeComponent, tools, type Soc } from '@harness-platform/mcp/inspection/index.ts'
 import { applicableRule, matches, reachabilityGap, summary } from '@hep-extension/inspection-operations'
 export { matches } from '@hep-extension/inspection-operations'
 export function create(soc: Soc) {

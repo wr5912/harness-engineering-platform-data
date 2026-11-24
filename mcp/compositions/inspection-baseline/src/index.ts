@@ -1,4 +1,4 @@
-import { base, scopeComponent, tools, type Soc } from '@harness-platform/security-operations/inspection/index.ts'
+import { base, scopeComponent, tools, type Soc } from '@harness-platform/mcp/inspection/index.ts'
 import { assetItem, summary } from '@hep-extension/inspection-operations'
 
 export function classify(assetId: number, report: any, ready: any) {

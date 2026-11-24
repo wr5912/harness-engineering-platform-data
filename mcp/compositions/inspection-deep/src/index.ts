@@ -1,4 +1,4 @@
-import { base, type Soc } from '@harness-platform/security-operations/inspection/index.ts'
+import { base, type Soc } from '@harness-platform/mcp/inspection/index.ts'
 import { checkComplete, summary } from '@hep-extension/inspection-operations'
 
 export function create(soc: Soc) {
