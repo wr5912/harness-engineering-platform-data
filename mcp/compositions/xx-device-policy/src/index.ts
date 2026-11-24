@@ -1,4 +1,5 @@
-import { api, data, prepare as prepareSoc, type Soc } from '@harness-platform/security-operations/action-api.ts'
+import { api, prepare as prepareSoc, type Soc } from '@harness-platform/mcp/action-api'
+import { data } from '@hep-extension/soc-receipt'
 import policySchema from '../assets/policy-schema.json' with { type: 'json' }
 import realToolContract from '../assets/real-tool-contract.json' with { type: 'json' }
 

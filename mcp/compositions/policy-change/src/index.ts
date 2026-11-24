@@ -1,4 +1,5 @@
-import { api, data, rows, prepare, type Soc } from '@harness-platform/security-operations/action-api.ts'
+import { api, prepare, type Soc } from '@harness-platform/mcp/action-api'
+import { data, rows } from '@hep-extension/soc-receipt'
 
 export function create(soc: Soc) {
   return {

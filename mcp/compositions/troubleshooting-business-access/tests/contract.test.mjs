@@ -208,7 +208,8 @@ test('原生画布显式循环、四条件、独立终态与原子步骤接线',
 test('入口依赖只使用包内源码和声明的公共模块', async () => {
   const canonicalRoot = await realpath(packageRoot)
   const framework = aliases['@harness-platform/security-operations']
-  const shared = new Set(await Promise.all(['action-api.ts', 'diagnostic-context.ts', 'controlled-diagnostic-proposal.ts'].map(name => realpath(join(framework, name)))))
+  const shared = new Set(await Promise.all(['diagnostic-context.ts', 'controlled-diagnostic-proposal.ts'].map(name => realpath(join(framework, name)))))
+  shared.add(await realpath(join(programRoot, 'platform/plugin/src/mcp/action-api.ts')))
   const businessSources = new Set(await Promise.all(Object.values(pinned).map(path => realpath(path))))
   const inside = path => { const part = relative(canonicalRoot, path); return part === '' || part !== '..' && !part.startsWith('../') && !isAbsolute(part) }
   assert.equal(flow.metadata.hep.typescript, 'src/index.ts')
