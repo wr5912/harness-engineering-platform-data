@@ -25,7 +25,7 @@ class TestCurrentCatalog:
                                                         else entry["status"] == status for entry in entries.values())
         assert entries["inspection-status"]["status"] == "unregistered"
         assert entries["xx-device-policy"]["status"] == "draft"
-        assert entries["asset-discovery"]["status"] == "draft"
+        assert entries["asset-discovery"]["published"]
         assert entries["asset-discovery"]["external_dependencies"] == ["ai-soc-master"]
         assert (entries["inspection-baseline"]["closure_digest"].startswith("sha256:"))
         assert re.search(r"^sha256:[0-9a-f]{64}$", entries["inspection-baseline"]["closure_digest"])

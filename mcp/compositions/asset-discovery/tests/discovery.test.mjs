@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict'
+import { syncBuiltinESMExports } from 'node:module'
 import { test } from 'node:test'
+import timers from 'node:timers/promises'
 import { create } from '../src/index.ts'
 
 const composition = (await import('../composition.json', { with: { type: 'json' } })).default
@@ -19,8 +21,8 @@ const previewHash = 'preview-fixture-value'
 const raw = (data, container = 'content') => ({ [container]: [{ type: 'text', text: `{"code":200,"data":${data}}` }] })
 const text = data => raw(JSON.stringify(data))
 const coverage = () => `{"previewTaskId":${previewId},"includedRanges":"${range.ranges}","excludedRanges":"${range.excluded_ranges}","autoAdopt":false}`
-function task({ id = executionId, status = 'done', counts = '{"total":3,"doneCount":3,"adoptedCount":0,"pendingCount":1,"unreachableCount":2}' } = {}) {
-  return `{"id":${id},"status":"${status}","coverageJson":${JSON.stringify(coverage())},${counts.slice(1)}`
+function task({ id = executionId, status = 'done', phase, fields = {}, counts = '{"total":3,"doneCount":3,"adoptedCount":0,"pendingCount":1,"unreachableCount":2}' } = {}) {
+  return `{"id":${id},"status":"${status}",${phase ? `"phase":"${phase}",` : ''}"coverageJson":${JSON.stringify(coverage())},${JSON.stringify(fields).slice(1, -1)}${Object.keys(fields).length ? ',' : ''}${counts.slice(1)}`
 }
 const answers = {
   [op.plan]: () => raw(`{"taskId":${previewId},"stage":"preview","previewHash":"${previewHash}",${JSON.stringify(scope).slice(1)}`),
@@ -202,6 +204,109 @@ if (sample) {
     const excluded = fixture({ overrides: { [op.task]: () => raw(`{"task":${task()},"findings":[{"findingId":${findingId},"ip":"192.0.2.1"}]}`) } })
     const { body } = await excluded.run(range)
     assert.equal(body.completion.code, 'finding_mismatch'); assert.equal(body.facts.findings, null)
+  })
+
+  test('创建回执丢失与已核对预览但未启动都不重发；没有候选', async () => {
+    const lost = fixture({ overrides: { [op.plan]: () => { throw new Error('fixture response lost') } } })
+    const unknown = (await lost.run(range)).body
+    assert.equal(unknown.completion.status, 'unknown')
+    assert.equal(unknown.completion.code, 'acceptance_unknown')
+    assert.equal(unknown.previewTaskId, undefined)
+    assert.equal(unknown.taskId, undefined)
+    assert.deepEqual(lost.calls.map(([name]) => name), [op.plan])
+    const stopped = fixture({ overrides: { [op.scope]: () => text({ ...scope, taskId: previewId,
+      stage: 'preview', requiresConfirmation: true, canStart: false, previewHash }) } })
+    const notStarted = (await stopped.run(range)).body
+    assert.equal(notStarted.completion.code, 'scope_mismatch')
+    assert.match(notStarted.completion.gap, /未启动/u)
+    assert.equal(notStarted.previewTaskId, previewId)
+    assert.equal(notStarted.taskId, undefined)
+    assert.deepEqual(stopped.calls.map(([name]) => name), [op.plan, op.scope])
+    for (const body of [unknown, notStarted]) {
+      assert.equal(body.completion.complete, false)
+      assert.equal(body.autoAdopt, false)
+      assert.equal(body.facts.findings, null)
+    }
+  })
+
+  test('已排队与执行中只轮询原任务，得到终态且不再启动', async t => {
+    const seen = ['queued', 'running', 'done']
+    let reads = 0
+    const f = fixture({ overrides: { [op.task]: args => {
+      assert.equal(args.taskId, executionId)
+      const index = reads++
+      // 既有回执形态：status=running，排队经 phase=queued 表明。
+      return raw(`{"task":${task({ status: index < 2 ? 'running' : 'done', phase: seen[index],
+        fields: { startTime: '2026-11-21 10:00:00', updateTime: 'invalid fixture', scanTargetCount: 3, scannedCount: index,
+          managedSkipped: 0, arbitraryCount: 42, secret: 'redact-test' },
+        counts: `{"total":3,"doneCount":${index < 2 ? index : 3},"adoptedCount":0,"pendingCount":1,"unreachableCount":2}` })},"findings":[]}`)
+    } } })
+    const waits = []
+    const realClock = process.env.ASSET_DISCOVERY_REAL_CLOCK === '1'
+    if (!realClock) {
+      t.mock.method(timers, 'setTimeout', async (ms, value, options) => { waits.push(ms); options?.signal?.throwIfAborted(); return value })
+      syncBuiltinESMExports()
+      t.after(() => { t.mock.restoreAll(); syncBuiltinESMExports() })
+    }
+    const { body } = await f.run(range)
+    if (!realClock) assert.deepEqual(waits, [10_000, 10_000])
+    assert.equal(body.completion.status, 'completed')
+    assert.equal(body.facts.task.status, 'done')
+    const observed = f.checkpoints.map(({ result }) => result).filter(({ stage }) => ['queued', 'observe', 'terminal'].includes(stage))
+    assert.deepEqual(observed.map(({ status_observed, phase_observed, counts }) => [status_observed, phase_observed, counts.doneCount]),
+      [['running', 'queued', 0], ['running', 'running', 1], ['done', 'done', 3]])
+    for (const item of observed) {
+      assert.deepEqual(item.observed_times, { startTime: '2026-11-21 10:00:00' })
+      assert.equal(item.previewTaskId, previewId)
+      assert.equal(item.taskId, executionId)
+      assert.equal(item.counts.scanTargetCount, 3)
+      assert.equal(item.counts.managedSkipped, 0)
+      assert.equal(item.counts.arbitraryCount, undefined)
+      assert.equal(item.secret, undefined)
+    }
+    assert.deepEqual(f.calls.map(([name]) => name), [op.plan, op.scope, op.start, op.task, op.task, op.task, op.scope])
+  })
+
+  test('轮询到限仍在运行时保留原任务；非失败也非完整', async t => {
+    let elapsed = 0
+    t.mock.method(performance, 'now', () => elapsed)
+    const f = fixture({ overrides: { [op.task]: args => {
+      assert.equal(args.taskId, executionId)
+      elapsed = 25 * 60_000
+      return raw(`{"task":${task({ status: 'running', phase: 'queued' })},"findings":[]}`)
+    } } })
+    const { body } = await f.run(range)
+    assert.equal(body.completion.status, 'unknown')
+    assert.equal(body.completion.code, 'terminal_not_confirmed')
+    assert.equal(body.completion.complete, false)
+    assert.equal(body.taskId, executionId)
+    assert.equal(body.facts.findings, null)
+    assert.deepEqual(f.calls.map(([name]) => name), [op.plan, op.scope, op.start, op.task])
+  })
+
+  test('有已核对执行号但状态不认识，与 SOC 确认失败分开', async () => {
+    const unrecognized = fixture({ overrides: { [op.task]: () => raw(`{"task":${task({ status: 'fixture-unknown' })}}`) } })
+    const { body } = await unrecognized.run(range)
+    assert.equal(body.completion.status, 'unknown')
+    assert.equal(body.completion.code, 'task_status_unknown')
+    assert.equal(body.completion.complete, false)
+    assert.equal(body.taskId, executionId)
+    assert.equal(body.facts.findings, null)
+    assert.deepEqual(unrecognized.calls.map(([name]) => name), [op.plan, op.scope, op.start, op.task])
+  })
+
+  test('原任务查询明确不存在，保留执行号及不可确认的状态，不生成候选', async () => {
+    const f = fixture({ overrides: { [op.task]: args => {
+      assert.equal(args.taskId, executionId)
+      return { content: [{ type: 'text', text: '{"code":404,"message":"fixture task not found"}' }] }
+    } } })
+    const { body } = await f.run(range)
+    assert.equal(body.completion.status, 'unknown')
+    assert.equal(body.completion.code, 'task_not_found')
+    assert.equal(body.completion.complete, false)
+    assert.equal(body.taskId, executionId)
+    assert.equal(body.facts.findings, null)
+    assert.deepEqual(f.calls.map(([name]) => name), [op.plan, op.scope, op.start, op.task])
   })
 
   test('已核对但不完整或失败的原任务明确留下缺口', async () => {

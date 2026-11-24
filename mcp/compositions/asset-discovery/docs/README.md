@@ -4,4 +4,4 @@
 
 - [定义](../composition.json) · [原生流程](../flow.json) · [输入、业务状态与产物实现](../src/index.ts)
 - [MCP 对接与发布验收](contract.md)
-- [离线回归及产物输出入口](../tests/discovery.test.mjs) · [官方 LFX 图回归](../tests/test_lfx.py)
+- [组件离线回归](../tests/discovery.test.mjs) · [原生 Run 与 MCP 传输回归](../tests/discovery-native.offline.test.mjs) · [官方 LFX 图回归](../tests/test_lfx.py)
