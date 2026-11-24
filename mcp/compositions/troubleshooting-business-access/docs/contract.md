@@ -22,7 +22,7 @@
 
 既有artifacts输出完整UTF-8 HTML和JSON。HTML正文按对象、状态、已得证据、候选六态、轮次、缺口和下一步呈现，原始JSON仅放默认收起的details；源字符串转义。incomplete不表示修复成功；执行未知、请求失败、收到响应和未执行分开记录；从原run_id查看报告不会重新诊断，不调用Java旧诊断/报告。
 
-公开依赖为[公共action-api.ts](https://github.com/wr5912/harness-engineering-platform/blob/main/platform/mcp/security-operations/src/action-api.ts)的SOC类型与解包，以及平台提供的WorkflowContext、官方LFX/hep_lfx的HepInput/HepBatch及component/progress桥。包内body复用本包TS模块，不读兄弟组合私有文件、不引用可变子组合或另一份执行入口。程序根只作为研发测试工具依赖，不作为业务配置或临时数据来源。
+公开依赖为[公共action-api.ts](https://github.com/wr5912/harness-engineering-platform/blob/main/platform/plugin/src/mcp/action-api.ts)的SOC类型与解包，以及平台提供的WorkflowContext、官方LFX/hep_lfx的HepInput/HepBatch及component/progress桥。包内body复用本包TS模块，不读兄弟组合私有文件、不引用可变子组合或另一份执行入口。程序根只作为研发测试工具依赖，不作为业务配置或临时数据来源。
 
 ## 构建交接与验证状态
 
