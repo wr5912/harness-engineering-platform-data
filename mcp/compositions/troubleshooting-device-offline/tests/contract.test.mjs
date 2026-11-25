@@ -12,7 +12,8 @@ const programRoot = process.env.HARNESS_PROGRAM_ROOT
 assert.ok(programRoot && isAbsolute(programRoot), 'HARNESS_PROGRAM_ROOT须为研发实际程序根绝对路径')
 const require = createRequire(join(programRoot, 'platform/plugin/package.json'))
 const { build } = require('esbuild')
-const built = await build({ entryPoints: [join(root, 'src/index.ts')], bundle: true, format: 'esm', platform: 'node', write: false, metafile: true, logLevel: 'silent' })
+const built = await build({ entryPoints: [join(root, 'src/index.ts')], bundle: true, format: 'esm', platform: 'node', write: false, metafile: true, logLevel: 'silent',
+  alias: { '@harness-platform/security-operations': join(programRoot, 'platform/mcp/security-operations/src'), '@mcp-shared': join(root, '../../shared') } })
 const { create, inputSchema } = await import(`data:text/javascript;base64,${Buffer.from(built.outputFiles[0].text).toString('base64')}`)
 const flow = JSON.parse(await readFile(join(root, 'flow.json'), 'utf8'))
 const source = await readFile(join(root, 'src/index.ts'), 'utf8')
@@ -373,23 +374,34 @@ test('原生循环四出口和回边替代固定batch；不代表官方LFX执行
  const gate=flow.data.nodes.find(n=>n.id==='gate')
  assert.deepEqual(gate.data.node.outputs.map(x=>x.name),['sufficient','rule','proposal','stop'])
 })
-test('HTML保留对象、状态、证据表、缺口、后续建议及折叠安全投影，源文本无法执行', () => {
+test('离线原件与聊天共用固定 v3 模板并保留同 Run 回执', () => {
   const workflow = create(async () => { throw new Error('渲染不调用SOC') })
-  const result = { kind: 'device-offline', run_id: '<script>run</script>', status: 'incomplete', input: { ...originalInput(), asset: { ip: '<img src=x onerror=evil()>' } },
-    items: [{ check: 'alerts', status: 'unknown', totalGroups: 0, totalAlerts: 2, groups: [], members: [{ alertId: 'a' }], complete: false, error: '<b>原错</b>', gaps: ['<svg onload=evil()>'] }],
-    next_check: '<script>next</script>' }
-  const artifacts = workflow.artifacts(result), html = artifacts.find(artifact => artifact.id === 'report').body
-  for (const heading of ['本次真实对象与范围', '本次已存事实证据', '已保存缺口与适用边界', '已存下一步']) assert.ok(html.includes(heading))
-  assert.match(html, /<table>/)
-  assert.match(html, /不是完整原始响应|不是未裁剪上游响应/, 'HTML必须说明安全投影边界')
-  assert.match(html, /<details\b[^>]*>[\s\S]*本次完整安全投影[\s\S]*<pre>/)
-  assert.ok(html.includes('&quot;totalAlerts&quot;: 2'), '安全投影保留实际已存告警计数')
-  assert.doesNotMatch(html, /<script>run|<script>next|<img |<svg |<b>原错/)
-  const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)]
-  assert.equal(scripts.length, 1)
-  assert.ok(html.includes(`script-src 'sha256-${createHash('sha256').update(scripts[0][1]).digest('base64')}'`))
-  assert.match(html, /&lt;img src=x onerror=evil\(\)&gt;/)
-  assert.match(html, /&lt;b&gt;原错&lt;\/b&gt;/)
-  assert.doesNotMatch(html, /候选最小适配|尚未经研发|Graph\.arun|async_start|调度限制/, '业务报告不包含开发进度标签')
-  assert.deepEqual(JSON.parse(artifacts.find(artifact => artifact.id === 'details').body), result)
+  const run = 'offline-artifact-fixture', tag = '<b>原错</b>'
+  const result = { kind: 'device-offline', run_id: run, status: 'incomplete', input: originalInput(),
+    items: [{ run_id: run, id: 'alerts-1', check: 'alerts', status: 'unknown', totalGroups: 0, totalAlerts: 2, error: tag, gaps: ['未核实告警'],
+      raw_receipt_refs: [{ run_id: run, receipt_id: 'receipt-1' }, { run_id: 'other', receipt_id: 'receipt-2' }] }],
+    raw_receipts: [{ id: 'receipt-1', receipt: { detail: tag, token: 'unpublished-fixture' } }, { id: 'receipt-2', receipt: '跨次证据不可渲染' }], next_check: '保持未知' }
+  const [report, details, chat] = workflow.artifacts(result)
+  assert.deepEqual([report.filename, details.filename, chat.filename], ['device-offline-report.html', 'device-offline-details.json', 'device-offline-report-chat.html'])
+  const detail = JSON.parse(details.body)
+  for (const [key, value] of Object.entries(result)) assert.deepEqual(detail[key], value)
+  const script = (html, name) => html.match(new RegExp(`<script data-fault-${name}>([\\s\\S]*?)<\\/script>`, 'u'))?.[1]
+  for (const { body } of [report, chat]) {
+    assert.match(body, /data-fault-template="fault-diagnosis\/v3"/u)
+    assert.match(body, /id="next-section"[\s\S]*class="next-list"/u)
+    assert.match(body, /<input type="checkbox" data-print-raw>含原始证据/u)
+    assert.doesNotMatch(body, /fault-diagnosis\/v2|fault-gaps|checks\.append\(gaps\.content\)|<b>原错|unpublished-fixture|跨次证据不可渲染/u)
+    const payload = JSON.parse(body.match(/<script id="fault-presentation-data" type="application\/json">([\s\S]*?)<\/script>/u)[1])
+    assert.equal(payload.report.run_id, run)
+    assert.equal(payload.report.kind, 'device-offline')
+    assert.equal(payload.report.items[0].totalAlerts, 2)
+    assert.deepEqual(payload.report.items[0].gaps, ['未核实告警'])
+    assert.deepEqual(payload.receipts, [{ id: 'receipt-1', content: { detail: tag, token: '[已隐藏]' }, truncated: false }])
+    for (const name of ['renderer', 'runtime']) {
+      const original = script(report.body, name)
+      assert.equal(script(body, name), original)
+      assert.ok(report.body.includes(`'sha256-${createHash('sha256').update(original).digest('base64')}'`))
+    }
+    assert.equal(createHash('sha256').update(script(body, 'renderer')).digest('hex'), detail.report_template.rendererSha256)
+  }
 })

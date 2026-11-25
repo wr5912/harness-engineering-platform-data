@@ -57,7 +57,7 @@ function presentation(result: RecordValue) {
   }))
   const wanted = new Set(facts.flatMap(item => records(item.raw_receipt_refs).filter(ref => ref.run_id === result.run_id).map(ref => ref.receipt_id)))
   const receipts = records(result.raw_receipts).filter(receipt => wanted.has(receipt.id)).map(receipt => {
-    const raw = scrub(receipt.raw ?? { error: receipt.error ?? '未保存返回内容' })
+    const raw = scrub(receipt.raw ?? receipt.receipt ?? { error: receipt.error ?? '未保存返回内容' })
     let content = raw?.structuredContent ?? raw
     const blocks = raw?.contents ?? raw?.content
     if (raw?.structuredContent === undefined && Array.isArray(blocks) && blocks.length === 1 && typeof blocks[0].text === 'string') {
@@ -80,31 +80,34 @@ function presentation(result: RecordValue) {
   return { report, receipts }
 }
 
-function renderArtifact(model: ReturnType<typeof presentation>, standalone: boolean) {
+function renderArtifact(model: ReturnType<typeof presentation>, title: string, standalone: boolean) {
   return faultTemplate.replace('<head>', () => `<head>${templateMetadata}${standalone ? standaloneCsp : ''}`)
-    .replace('{{TITLE}}', '业务访问故障排查').replace('{{EVIDENCE_DATA}}', '[]')
+    .replace('{{TITLE}}', title).replace('{{EVIDENCE_DATA}}', '[]')
     .replace('__FAULT_PRESENTATION_DATA__', () => json(model))
 }
 
-function renderChat(model: ReturnType<typeof presentation>) {
+function renderChat(model: ReturnType<typeof presentation>, title: string) {
   // Preserve the full readable projection when adapting the native chat delivery limit; only raw receipts are excerpted.
   for (const receiptChars of [Infinity, 16_000, 8_000, 4_000, 2_000, 900, 0]) {
     const receipts = model.receipts.map(receipt => {
       const text = JSON.stringify(receipt.content, null, 2) ?? '未记录'
       return text.length <= receiptChars ? receipt : { id: receipt.id, text: text.slice(0, receiptChars), truncated: true }
     })
-    const chat = renderArtifact({ ...model, receipts }, false)
+    const chat = renderArtifact({ ...model, receipts }, title, false)
     if (Buffer.byteLength(chat) <= 256 * 1024) return chat
   }
   throw new Error('排故聊天正文超过 256 KiB，未以截断业务结论交付')
 }
 
-export function businessAccessArtifacts(result: RecordValue) {
+export function faultReportArtifacts(result: RecordValue) {
+  if (result.kind !== 'business-access' && result.kind !== 'device-offline') throw new Error('未知排故报告类型')
+  const stem = result.kind
+  const title = stem === 'device-offline' ? '设备不在线排查' : '业务访问故障排查'
   const enriched = { ...result, report_template: faultTemplateSource, generated_at: result.generated_at ?? new Date().toISOString() }
   const model = presentation(enriched)
   return [
-    { id: 'report', filename: 'business-access-report.html', contentType: 'text/html; charset=utf-8', body: renderArtifact(model, true) },
-    { id: 'details', filename: 'business-access-details.json', contentType: 'application/json', body: JSON.stringify(enriched, null, 2) },
-    { id: 'chat', filename: 'business-access-report-chat.html', contentType: 'text/html; charset=utf-8', body: renderChat(model) },
+    { id: 'report', filename: `${stem}-report.html`, contentType: 'text/html; charset=utf-8', body: renderArtifact(model, title, true) },
+    { id: 'details', filename: `${stem}-details.json`, contentType: 'application/json', body: JSON.stringify(enriched, null, 2) },
+    { id: 'chat', filename: `${stem}-report-chat.html`, contentType: 'text/html; charset=utf-8', body: renderChat(model, title) },
   ]
 }

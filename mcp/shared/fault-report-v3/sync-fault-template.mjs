@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto'
 import { readFileSync, writeFileSync } from 'node:fs'
 
 const source = 'agents/security-operations-expert/dsh/workspace/.agents/skills/fault-analysis/assets/fault-diagnosis.html'
-const target = new URL('../src/fault-template.generated.ts', import.meta.url)
+const target = new URL('./fault-template.generated.ts', import.meta.url)
 const [repository, ref, mode] = process.argv.slice(2)
 if (!repository || !/^[a-f0-9]{40}$/u.test(ref ?? '') || (mode !== undefined && mode !== '--check')) {
   throw new Error('用法：node sync-fault-template.mjs <business-agents 路径> <完整业务 Git 提交> [--check]')

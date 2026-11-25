@@ -3,7 +3,7 @@ import { endpointIdentities, evidenceLoop, identityBlocker, identityBlockedCheck
 import { controlledDiagnosticProposal } from '@harness-platform/security-operations/controlled-diagnostic-proposal.ts'
 import { businessConfirmCriteria, normalizeDiagnosticAtoms } from '@harness-platform/security-operations/diagnostic-atoms.ts'
 import { unpack, rows, type Soc } from '@harness-platform/security-operations/action-api.ts'
-import { businessAccessArtifacts } from './report-artifacts.ts'
+import { faultReportArtifacts } from '@mcp-shared/fault-report-v3/report-artifacts.ts'
 import { assessBusinessSupport, candidatePolicyFacts, enrichBusinessConclusion, flowFacts, latestState, pathFacts, policyFacts, portFacts, selectBusinessEvidence } from './business-evidence.ts'
 import { buildConclusion } from '@harness-platform/security-operations/reports/conclusion.ts'
 import { diagnosticTime, candidateStates, evaluateCandidate } from '@harness-platform/security-operations/diagnostic-context.ts'
@@ -194,7 +194,7 @@ function report(input: Value, context: Context, terminal: string) {
   }
   return { ...result, unified_conclusion: conclusion }
 }
-const artifacts = businessAccessArtifacts
+const artifacts = faultReportArtifacts
 
 export function create(soc: Soc) {
   async function read(alias: string, operation: string, args: Value, config: Value, context: Context, receipts: Value[]) {

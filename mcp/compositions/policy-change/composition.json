@@ -80,23 +80,63 @@
         "flowDigest": "68c0ec49d3c33124f4a3d52ca650e7120cee2cf4f9cb31dd82391b653dab429d"
       },
       "implementationDigest": "83421fbe84d66ff9a13b8b81d2c5539ae42a63496c388accf1ade96e9ce4b2a3"
+    },
+    {
+      "versionId": "9a995a12258ae371843170abb98f599aa291db969ac59c4d1a5b6bce653f1bda",
+      "publishedAt": "2026-11-24T02:49:33.579Z",
+      "config": {
+        "toolName": "policy_change",
+        "title": "策略变更",
+        "description": "策略变更固定流程：发现合同、真实预览、保存原任务、提交及按原任务查询；stop 控制停止位置。需要风险确认时返回 riskReview，确认后用对应指纹与用户理由续办。",
+        "connectionId": "platform-compositions",
+        "readonly": false,
+        "implementation": "e7d891b4c6d9cd8a326f6a7278d2989d9ea97f4a0ae676b386dc8849abd8c038",
+        "workflow": "policy-change",
+        "connections": {
+          "ingest": "ai-soc-ingest"
+        },
+        "kind": "workflow",
+        "engine": "lfx",
+        "flowDigest": "c722ec511491c2fda4310b42ce031b62fb53ffebd9a8161e19c2b8b6e30439e4"
+      },
+      "implementationDigest": "e7d891b4c6d9cd8a326f6a7278d2989d9ea97f4a0ae676b386dc8849abd8c038"
+    },
+    {
+      "versionId": "fa75135807481c6a4d5921b1d14edf79303a368acef8569e13dd9be3f0cde231",
+      "publishedAt": "2026-11-24T12:05:25.927Z",
+      "config": {
+        "toolName": "policy_change",
+        "title": "策略变更",
+        "description": "策略变更：单条简单 IPv4 ACL 可用 aclAdd，由组合核对 SOC 合同并组装；复杂或批量规则用 changes，原任务用 taskId。支持只读预览及确认后续办。",
+        "connectionId": "platform-compositions",
+        "readonly": false,
+        "implementation": "c7acb217777595681f5a25de6f906aaf01bd9cc7f26e16fd9c6fdde2e0fafe05",
+        "workflow": "policy-change",
+        "connections": {
+          "ingest": "ai-soc-ingest"
+        },
+        "kind": "workflow",
+        "engine": "lfx",
+        "flowDigest": "aa059ce5e72021bfcebce14370e1cc47eb65c347c79e636b5c37fe7944a675aa"
+      },
+      "implementationDigest": "c7acb217777595681f5a25de6f906aaf01bd9cc7f26e16fd9c6fdde2e0fafe05"
     }
   ],
   "published": {
     "toolName": "policy_change",
     "title": "策略变更",
-    "description": "策略变更固定流程：发现合同、真实预览、保存原任务、提交及按原任务查询；stop控制停止位置",
+    "description": "策略变更：单条简单 IPv4 ACL 可用 aclAdd，由组合核对 SOC 合同并组装；复杂或批量规则用 changes，原任务用 taskId。支持只读预览及确认后续办。",
     "connectionId": "platform-compositions",
     "readonly": false,
-    "implementation": "83421fbe84d66ff9a13b8b81d2c5539ae42a63496c388accf1ade96e9ce4b2a3",
+    "implementation": "c7acb217777595681f5a25de6f906aaf01bd9cc7f26e16fd9c6fdde2e0fafe05",
     "workflow": "policy-change",
     "connections": {
       "ingest": "ai-soc-ingest"
     },
     "kind": "workflow",
     "engine": "lfx",
-    "flowDigest": "68c0ec49d3c33124f4a3d52ca650e7120cee2cf4f9cb31dd82391b653dab429d",
-    "publishedAt": "2026-11-19T08:18:45.412Z"
+    "flowDigest": "aa059ce5e72021bfcebce14370e1cc47eb65c347c79e636b5c37fe7944a675aa",
+    "publishedAt": "2026-11-24T12:05:25.927Z"
   },
-  "publishedVersionId": "dce0fcc15f3aae1c74e727f91a02995a6a2703ae90637c3b3fe1642a4c5c47ce"
+  "publishedVersionId": "fa75135807481c6a4d5921b1d14edf79303a368acef8569e13dd9be3f0cde231"
 }

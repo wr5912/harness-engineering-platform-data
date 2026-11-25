@@ -2,7 +2,7 @@ import { isIP } from 'node:net'
 import { offlineEvidenceLoop } from './evidence-loop.ts'
 import { controlledDiagnosticProposal } from '@harness-platform/security-operations/controlled-diagnostic-proposal.ts'
 import { unpack, rows, type Soc } from '@harness-platform/security-operations/action-api.ts'
-import { renderTroubleshootingReport } from '@harness-platform/security-operations/reports/troubleshooting.ts'
+import { faultReportArtifacts } from '@mcp-shared/fault-report-v3/report-artifacts.ts'
 import { buildConclusion } from '@harness-platform/security-operations/reports/conclusion.ts'
 import { diagnosticTime, candidateStates, evaluateCandidate } from '@harness-platform/security-operations/diagnostic-context.ts'
 
@@ -403,11 +403,7 @@ export function create(soc: Soc) {
         return result
       },
     },
-    artifacts(result: Value) {
-      const body = renderTroubleshootingReport(result)
-      return [{ id: 'report', filename: 'device-offline-report.html', contentType: 'text/html; charset=utf-8', body },
-        { id: 'details', filename: 'device-offline-details.json', contentType: 'application/json', body: JSON.stringify(result, null, 2) }]
-    },
+    artifacts: faultReportArtifacts,
   }
   Object.assign(workflow.components, offlineEvidenceLoop(workflow.components,reassess))
   return workflow
