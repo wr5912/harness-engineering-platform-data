@@ -7,6 +7,7 @@ export function create(soc: Soc) {
     inputSchema: { type: 'object', additionalProperties: false, required: ['stop'], anyOf: [{ required: ['changes'] }, { required: ['taskId'] }], properties: {
       stop: { type: 'string', enum: ['preview', 'draft', 'apply'] },
       name: { type: 'string', minLength: 1 }, changeReason: { type: 'string' }, taskId: { type: 'string', pattern: '^[0-9]+$' },
+      riskAck: { type: 'object', additionalProperties: false, properties: { fingerprint: { type: 'string', minLength: 1 }, reason: { type: 'string', minLength: 1 } } },
       changes: { type: 'array', minItems: 1, maxItems: 50, items: { type: 'object', required: ['deviceId', 'configKind', 'operation', 'payload'], properties: {
         deviceId: { type: 'string' }, configKind: { type: 'string', enum: ['ACL', 'ROUTE'] }, operation: { type: 'string', enum: ['ADD', 'MODIFY', 'DELETE'] },
         policyConfigKey: { type: 'string' }, targetExternalId: { type: 'string' }, payload: { type: 'object' },
@@ -49,7 +50,8 @@ export function create(soc: Soc) {
         const items = await context.map(value.changes, async ({ contracts, ...change }: any) => {
           try {
             const preview = data(await call('ingest', 'preview_admin_dispatch_task', { body: change }, true))
-            const blocked = preview.success !== true || preview.online !== true || preview.precheck?.status === 'CONFLICT' || preview.precheck?.changeIntroducesHard === true || preview.precheck?.blocked === true
+            // 预览回执未返回在线探测时 online 为 null，不能按离线阻断；只有明确 online === false 才阻断。
+            const blocked = preview.success !== true || preview.online === false || preview.precheck?.status === 'CONFLICT' || preview.precheck?.changeIntroducesHard === true || preview.precheck?.blocked === true
             return { change, preview, status: blocked ? 'blocked' : 'ready' }
           } catch (error: any) { return { change, status: 'blocked', error: error.message } }
         })
@@ -77,7 +79,15 @@ export function create(soc: Soc) {
           detail ??= data(await call('ingest', 'get_admin_dispatch_task_by_id', { id: taskId }, true)); task = detail.task ?? detail
           if (task.status === 'DRAFT') {
             const precheck = data(await call('ingest', 'precheck_admin_dispatch_task', { id: taskId }, true))
-            if (precheck.blocked || precheck.success === false || precheck.riskAcceptanceRequired || precheck.overallHasConflict || precheck.perDevice?.some((device: any) => device.status === 'CONFLICT' || device.changeIntroducesHard)) return { ...value, task, precheck, proceed: false, stage: 'precheck-blocked' }
+            // 硬阻断只包含明确失败/冲突；overallHasConflict、reviewRequired、riskAcceptanceRequired 属于可确认风险。
+            const hard = precheck.blocked === true || precheck.success === false || precheck.perDevice?.some((device: any) => device.status === 'CONFLICT' || device.changeIntroducesHard === true)
+            if (hard) return { ...value, task, precheck, proceed: false, stage: 'precheck-blocked' }
+            const reviewRequired = precheck.reviewRequired === true || precheck.riskAcceptanceRequired === true || precheck.overallHasConflict === true
+            if (reviewRequired && !precheck.reviewFingerprint) {
+              return { ...value, task, precheck, proceed: false, stage: 'risk-confirmation-required',
+                riskReview: { fingerprint: null, required: true, acknowledged: false, reason: '存在本次相关冲突提醒，需确认风险后提交' },
+                reason: '请确认当前草稿的风险；缺少 reviewFingerprint，无法提交' }
+            }
             await call('ingest', 'submit_admin_dispatch_task', { id: taskId, body: precheck.reviewFingerprint ? { reviewFingerprint: precheck.reviewFingerprint } : {} })
             detail = data(await call('ingest', 'get_admin_dispatch_task_by_id', { id: taskId }, true)); task = detail.task ?? detail
           }

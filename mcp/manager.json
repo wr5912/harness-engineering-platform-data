@@ -128,6 +128,22 @@
         "name": "X-API-Key",
         "value": ""
       }
+    },
+    {
+      "id": "host",
+      "description": "",
+      "specUrl": "https://127.0.0.1:8443/app/v2/api-docs",
+      "insecureSkipVerify": true,
+      "enabled": true,
+      "tools": {
+        "mode": "all",
+        "names": []
+      },
+      "auth": {
+        "type": "header",
+        "name": "Authorization",
+        "value": "1"
+      }
     }
   ],
   "groups": [
@@ -308,6 +324,14 @@
             "http://172.16.138.223:18087/soc/asset/{assetId}",
             "http://172.16.138.223:18087/soc/asset/list{?pageNum,pageSize,ip,hostname,keyword,source,layerId,excludeLayerId,online,assetType,vendor,status,techStatus,deptId,sortField,sortOrder,collectionStatus,collectAnomaly,modelIds,includeUnits,assetView,rootOnly,hostAssetId,bizIds,bizAssociation}"
           ]
+        },
+        {
+          "serverId": "platform-compositions",
+          "names": [
+            "discover_assets",
+            "get_composition_run",
+            "get_composition_artifact"
+          ]
         }
       ]
     },
@@ -459,6 +483,30 @@
           ],
           "resourceUris": [],
           "resourceTemplates": []
+        }
+      ]
+    },
+    {
+      "id": "host-management",
+      "members": [
+        {
+          "serverId": "host",
+          "names": [
+            "sendHmCmdUsingPOST",
+            "sendHmPolicyUsingPOST"
+          ],
+          "resourceUris": [],
+          "resourceTemplates": []
+        },
+        {
+          "serverId": "ai-soc-master",
+          "names": [
+            "list_soc_asset"
+          ],
+          "resourceUris": [],
+          "resourceTemplates": [
+            "http://172.16.138.223:18087/soc/asset/{assetId}"
+          ]
         }
       ]
     }

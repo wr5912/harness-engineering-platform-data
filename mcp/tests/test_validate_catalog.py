@@ -15,14 +15,18 @@ class TestCurrentCatalog:
     def test_catalog_has_one_status_per_composition_directory(self):
         manifest = validate_catalog.build_manifest()
         assert (manifest["valid"]), manifest["errors"]
-        assert (manifest["registered_count"]) == (11)
-        assert (manifest["published_count"]) == (10)
-        assert (manifest["draft_count"]) == (1)
-        assert (manifest["unregistered_count"]) == (0)
-
+        index = json.loads((MCP_ROOT / "compositions.json").read_text())["compositions"]
         entries = {item["id"]: item for item in manifest["compositions"]}
+        assert len(entries) == len(manifest["compositions"])
+        assert {item["id"] for item in index} == {key for key, entry in entries.items() if entry["registered"]}
+        assert manifest["registered_count"] == len(index)
+        for status in ("published", "draft", "unregistered"):
+            assert manifest[f"{status}_count"] == sum(entry[status] if status != "unregistered"
+                                                        else entry["status"] == status for entry in entries.values())
         assert "inspection-status" not in entries
-        assert (entries["xx-device-policy"]["status"]) == ("draft")
+        assert entries["xx-device-policy"]["status"] == "draft"
+        assert entries["asset-discovery"]["status"] == "published"
+        assert entries["asset-discovery"]["external_dependencies"] == ["ai-soc-master"]
         assert (entries["inspection-baseline"]["closure_digest"].startswith("sha256:"))
         assert re.search(r"^sha256:[0-9a-f]{64}$", entries["inspection-baseline"]["closure_digest"])
 
