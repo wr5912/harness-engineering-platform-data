@@ -233,6 +233,13 @@ export function create(soc: PolicySoc) {
           if (task.status === 'DRAFT') {
             const precheck = data(await call('ingest', 'precheck_admin_dispatch_task', { id: taskId }, true))
             if (precheckHard(precheck)) return { ...value, task, precheck, proceed: false, stage: 'precheck-blocked' }
+            if (guarded(config) && value.dispatchPreviewFingerprint?.startsWith('draft:')) {
+              const currentFingerprint = draftFingerprint(taskId, precheck, detail.changes)
+              if (currentFingerprint !== value.dispatchPreviewFingerprint) {
+                return { ...value, task, detail, precheck, proceed: false, stage: 'preview-confirmation-required',
+                  message: '原草稿当前预检已变化，按原任务重新预览，未提交审批', recovery: approvalRecovery }
+              }
+            }
             const reviewFingerprint = text(precheck.reviewFingerprint)
             const body: { reviewFingerprint?: string; riskAccepted?: boolean; riskReason?: string } = reviewFingerprint ? { reviewFingerprint } : {}
             if (precheckReview(precheck)) {
