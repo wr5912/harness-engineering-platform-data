@@ -58,7 +58,7 @@ const candidateRules = [
   { id: 'source-abnormal', title: '源端异常', support: [{ predicate: 'source-online', value: false }], confirm: [], refute: [{ predicate: 'source-online', value: true }] },
   { id: 'target-offline', title: '目标离线', support: [{ predicate: 'target-online', value: false }], confirm: [], refute: [{ predicate: 'target-online', value: true }] },
   { id: 'service-not-listening', title: '服务未监听', support: [{ predicate: 'listener-state', value: 'not-listening' }], confirm: [], refute: [{ predicate: 'listener-state', value: 'listening' }] },
-  { id: 'policy-block', title: '策略阻挡', support: [{ predicate: 'path-verdict', value: 'BLOCKED' }, { predicate: 'path-verdict', value: 'DENY' }], confirm: [], refute: [{ predicate: 'path-verdict', value: 'ALLOW' }, { predicate: 'path-verdict', value: 'REACHABLE' }] },
+  { id: 'policy-block', title: '策略阻挡', support: [{ predicate: 'path-verdict', value: 'BLOCKED' }, { predicate: 'path-verdict', value: 'DENY' }, { predicate: 'verified-path-event', value: 'DENY' }], confirm: [], refute: [{ predicate: 'path-verdict', value: 'ALLOW' }, { predicate: 'path-verdict', value: 'REACHABLE' }] },
   { id: 'link-abnormal', title: '链路异常', support: [{ predicate: 'path-verdict', value: 'UNREACHABLE' }], confirm: [], refute: [{ predicate: 'path-verdict', value: 'REACHABLE' }] },
   { id: 'authentication', title: '认证问题', support: [{ predicate: 'business-auth', value: 'failed' }], confirm: [], refute: [{ predicate: 'business-auth', value: 'passed' }] },
   { id: 'insufficient-evidence', title: '证据不足', support: [], confirm: [], refute: [] },
@@ -145,7 +145,35 @@ function store(context: Context, check: string, status: string, facts: Value, re
 }
 function reassess(context: Context, fact: Value) {
   const all = Object.values<Value>(context.shared.facts)
-  const atoms = all.flatMap(item => Array.isArray(item.atoms) ? item.atoms : [])
+  const atoms = all.flatMap(item => Array.isArray(item.atoms)
+    ? item.atoms.filter((atom: Value) => atom.predicate !== 'verified-path-event') : [])
+  const { input, scope, facts } = context.shared
+  const window = scope.time.query_window
+  if (window) {
+    const from = Math.max(Date.parse(window.from), Date.parse(scope.time.fault_started_at ?? window.from))
+    const to = Date.parse(window.to)
+    const completed = (item: Value, check: string, operation: string) => item?.check === check
+      && item.run_id === context.runId && item.execution_status === 'completed' && item.status === 'observed'
+      && item.protocol === input.protocol && item.port === input.port
+      && Array.isArray(item.evidence_sources) && item.evidence_sources.some((source: Value) => source?.name === operation)
+    for (const item of all) {
+      if (!completed(item, 'path-event-detail', pathEventRead.operation) || !item.event_ref || !item.event_detail?.ruleId) continue
+      const parent = facts[item.path_fact_id], traffic = parent?.path_traffic
+      if (!completed(parent, 'pathEvidence', pathTrafficRead.operation) || !traffic?.connectionMatches || !traffic.windowMatches
+        || traffic.requestedWindow?.startMs !== Date.parse(window.from) || traffic.requestedWindow?.endMs !== to
+        || !Array.isArray(traffic.observations) || !item.event_ref.index || !item.event_ref.id) continue
+      const sameRef = (row: Value) => row?.index === item.event_ref.index && row?.id === item.event_ref.id
+      if (!Array.isArray(item.detail_reads) || !item.detail_reads.some((row: Value) => row?.status === 'VERIFIED' && sameRef(row))) continue
+      const event = traffic.observations.find(sameRef), detail = item.event_detail
+      if (event?.match !== 'EXACT' || event.direction !== 'FORWARD' || event.action !== 'DENY'
+        || event.srcIp !== input.source.ip || event.dstIp !== input.target.ip || event.dstPort !== input.port || event.protocol !== input.protocol.toUpperCase()
+        || !event.observerIp || event.observerIp !== detail.observerIp || event.eventTimeMs !== detail.eventTimeMs
+        || !Number.isSafeInteger(event.eventTimeMs) || !(event.eventTimeMs >= from && event.eventTimeMs < to)) continue
+      // 仅支持候选；设备事件不是原客户端同次失败，也不产生确认原子。
+      atoms.push({ id: item.id, object_id: `pair:${input.source.ip}->${input.target.ip}`, predicate: 'verified-path-event',
+        value: 'DENY', observed_at: new Date(event.eventTimeMs).toISOString(), applicability: 'applicable', result: 'observed', provenance_verified: true })
+    }
+  }
   const permissionGaps = all.filter(item => /(?:401|403|forbidden|unauthorized|权限拒绝)/i.test(JSON.stringify(item.error ?? item.message ?? ''))).map(item => item.id)
   const causes = candidateRules.map(rule => {
     const objectId = rule.id === 'source-abnormal' ? `asset:${context.shared.assets.source?.assetId}`
