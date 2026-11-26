@@ -10,7 +10,7 @@ const require = createRequire(join(programRoot, 'platform/plugin/package.json'))
 const { build } = require('esbuild')
 const packageRoot = dirname(dirname(fileURLToPath(import.meta.url)))
 const compiled = await build({ absWorkingDir: packageRoot, entryPoints: ['src/index.ts'], bundle: true, format: 'esm', platform: 'node', write: false,
-  alias: { '@harness-platform/security-operations': join(programRoot, 'platform/mcp/security-operations/src') } })
+  alias: { '@harness-platform/security-operations': join(programRoot, 'platform/mcp/security-operations/src'), '@mcp-shared': join(packageRoot, '../../shared') } })
 const { create } = await import(`data:text/javascript;base64,${Buffer.from(compiled.outputFiles[0].text).toString('base64')}`)
 globalThis.fetch = () => { throw new Error('身份回归禁止上游网络与主动探测') }
 

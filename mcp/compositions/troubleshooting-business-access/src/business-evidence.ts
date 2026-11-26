@@ -242,8 +242,13 @@ const savedPath = (item: Value) => item.check === 'configuration-path' && object
 
 /** 报告顶层采用同 Run、已取得的投影；不累加可能相互重叠的日志窗。 */
 export function selectBusinessEvidence(report: Value) {
-  return { business_path: last(savedItems(report), savedPath)?.business_path ?? null,
-    flow_summary: last(observedItems(report), item => item.check === 'policyEvidence' && usableFlow(item.flow_summary))?.flow_summary ?? null }
+  const observed = observedItems(report)
+  const historical = last(observed, item => item.check === 'pathEvidence' && object(item.path_traffic))?.path_traffic ?? null
+  const actual = historical?.flowSummary
+  return { business_path: last(savedItems(report), savedPath)?.business_path ?? null, path_traffic: historical,
+    flow_summary: actual?.exact > 0 ? { count: actual.exact, passed_count: actual.allowed, failed_count: actual.denied }
+      : historical || report.input?.from || report.input?.to ? null
+        : last(observed, item => item.check === 'policyEvidence' && usableFlow(item.flow_summary))?.flow_summary ?? null }
 }
 
 const observedAtom = (item: Value, objectId: string, predicate: string, read: (value: unknown) => boolean) => records(item.atoms).some(atom =>
@@ -303,14 +308,19 @@ export function enrichBusinessConclusion(report: Value, previous: Value) {
   if (!text(input?.source?.ip) || !text(input?.target?.ip) || !text(input?.protocol) || !Number.isSafeInteger(input?.port)) return previous
   const items = savedItems(report), observed = observedItems(report), causes = assessBusinessSupport(report)
   const path = last(observed, item => item.check === 'configuration-path' && object(item.business_path))
-  const { flow_summary: flows } = selectBusinessEvidence(report)
+  const { flow_summary: flows, path_traffic: traffic } = selectBusinessEvidence(report)
+  const historicalFact = last(observed, item => item.check === 'pathEvidence' && item.path_traffic?.flowSummary?.exact > 0)
+  const exactObservations = records(traffic?.observations).filter(event => event.match === 'EXACT' && text(event.observerIp))
+  const observerIps = [...new Set(exactObservations.map(event => event.observerIp))]
+  const location = observerIps.length === 1 ? `；仅确认到观察设备 ${observerIps[0]}` : ''
   const offline = (['source', 'target'] as const).filter(side => observed.some(item => boundState(report, item, side, false))
     && !observed.some(item => boundState(report, item, side, true))).map(side => side === 'source' ? '源端' : '目标')
   const listenerClosed = observed.some(item => observedListener(input, item, 'not-listening')) && !observed.some(item => observedListener(input, item, 'listening'))
   const listenerNoRecord = last(observed, item => item.check === 'portEvidence')?.status_detail === 'NO_RECORD'
   const observations = [
-    ...(flows?.failed_count && flows?.passed_count ? ['SOC查询窗内同时有放行和阻断记录']
-      : flows?.failed_count ? ['SOC查询窗内有阻断记录'] : flows?.passed_count ? ['SOC查询窗内有放行记录'] : []),
+    ...(historicalFact ? [`明确历史查询窗内，SOC 已核日志 ${flows.count} 条（放行 ${flows.passed_count}、拒绝 ${flows.failed_count}）${location}；未证明报障会话失败或恢复`]
+      : flows?.failed_count && flows?.passed_count ? ['SOC查询窗内同时有放行和阻断记录']
+        : flows?.failed_count ? ['SOC查询窗内有阻断记录'] : flows?.passed_count ? ['SOC查询窗内有放行记录'] : []),
     ...(offline.length ? [`SOC最新记录${offline.join('、')}离线`] : []),
     ...(path && hasAbnormal(path, 'link_checks') ? ['SOC路径记录有链路异常'] : []),
     ...(path && hasPathBlock(input, path) ? ['SOC配置有策略阻断线索'] : []),
@@ -335,10 +345,18 @@ export function enrichBusinessConclusion(report: Value, previous: Value) {
   if (identityBlocked || primary?.recommendationId === 'endpoint-identity' || rootCause.statusCode === 'CONFIRMED') return projected
 
   const next: Value[] = []
-  const add = (title: string, owner: string, completionCriteria: string, evidence: Value[], verificationMethod = '只读核对同一对象、来源与观测时间，不在本次执行变更或主动探测') => {
-    next.push({ recommendationId: `R${next.length + 1}`, title, owner, completionCriteria, verificationMethod,
+  type EvidenceObjectKind = 'policy_checks' | 'candidate_policy_checks' | 'link_checks'
+  const add = (title: string, owner: string, completionCriteria: string, evidence: Value[], evidenceObjects?: { factId: string; kind: EvidenceObjectKind; object: string }[]) => {
+    next.push({ recommendationId: `R${next.length + 1}`, title, owner, completionCriteria,
+      verificationMethod: '只读核对同一对象、来源与观测时间，不在本次执行变更或主动探测',
       authorization: '只读核查', category: '核查建议(只读)', state: 'PENDING', stateLabel: 'PENDING(待处理)',
-      evidenceRefs: [...new Set(evidence.map(item => text(item.id)).filter(Boolean))] })
+      evidenceRefs: [...new Set(evidence.map(item => text(item.id)).filter(Boolean))],
+      ...(evidenceObjects?.length ? { evidenceObjects } : {}) })
+  }
+  const objectRefs = (item: Value, kind: EvidenceObjectKind, rows: Value[]) => rows.map(row => ({ factId: text(item.id), kind, object: text(row.object) }))
+  if (historicalFact && flows.passed_count > 0 && flows.failed_count === 0 && observerIps.length === 1) {
+    add(`核对目标 ${service(input)} 是否收到该连接或返回响应`, '目标主机或网络维护人员',
+      '从目标既有日志核对原连接同次入站或回包；仅有防火墙放行不能证明目标收到或故障已恢复。', [historicalFact])
   }
   const pending = last(items, item => item.check === 'portEvidence' && item.execution_status !== 'not_executed')
   if (pending && (!observedListener(input, pending, 'listening') || observedListener(input, pending, 'not-listening'))) {
@@ -347,21 +365,22 @@ export function enrichBusinessConclusion(report: Value, previous: Value) {
   }
   if (path) for (const check of records(path.policy_checks)) if (check.status !== 'normal' && text(check.object)) {
     add(`${check.status === 'abnormal' ? '核对可能的阻断策略' : '补齐策略数据'}：${check.object}`, '网络设备维护人员',
-      '取得该设备对冻结连接的匹配规则、默认动作及同会话处理结果，或注明缺失范围', [path])
+      '取得该设备对冻结连接的匹配规则、默认动作及同会话处理结果，或注明缺失范围', [path], objectRefs(path, 'policy_checks', [check]))
   }
   const related = last(observed, item => item.check === 'pathEvidence' && records(item.candidate_policy_checks).length > 0)
   const incomplete = records(related?.candidate_policy_checks).filter(check => check.count > 0 && text(check.object))
   if (incomplete.length && related) add(`核查未能解析的设备策略：${incomplete.map(check => check.object).join('、')}`, '网络设备维护人员',
-    '补齐相应规则的解析结果，并核对其与实际业务路径的关系', [related])
+    '补齐相应规则的解析结果，并核对其与实际业务路径的关系', [related], objectRefs(related, 'candidate_policy_checks', incomplete))
   const attemptedPath = last(items, item => item.check === 'configuration-path' && item.execution_status !== 'not_executed')
+  const route = last(observed, item => item.check === 'routeEvidence')
   if (attemptedPath && !path?.business_path.complete) add(path?.translated
     ? `核对 ${input.source.ip} → ${input.target.ip} 的NAT映射及转换前后设备路径与策略`
     : `补齐 ${input.source.ip} → ${input.target.ip} 的实际首跳、设备与接口路径`, '网络维护人员',
-    '按顺序核对实际经过的设备和相邻接口，并核实回程；有NAT时关联转换前后连接', [attemptedPath])
+    '按顺序核对实际经过的设备和相邻接口，并核实回程；有NAT时关联转换前后连接', route ? [attemptedPath, route] : [attemptedPath])
   else if (path) {
     const unclear = records(path.link_checks).filter(check => check.status !== 'normal' && text(check.object))
     if (unclear.length) add('核查已列路径中的相邻设备接口与链路状态', '网络维护人员',
-      `核对带来源的接口链路观察：${unclear.map(check => check.object).join('；')}`, [path])
+      '取得这些相邻接口各自带来源的链路状态，或注明缺失范围', [path], objectRefs(path, 'link_checks', unclear))
   }
   if (!next.length) return projected
   // 先修复已发生的 SOC 通道故障，而不是让业务侧误处置；其余具体建议仍保留。

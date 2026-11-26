@@ -14,6 +14,12 @@
 
 模板源属于 `business:security-operations-expert`。本包的[生成快照](../src/fault-template.generated.ts)记录固定业务提交、路径及摘要，供 LFX 随执行模块冻结，不是可编辑模板。更新时在业务仓修改模板，然后使用[同步脚本](../tools/sync-fault-template.mjs)从已选固定提交生成快照；使用 `--check` 验证来源。共享 MCP 报告渲染及诊断判据通过平台公开依赖使用；设备可用性组合使用登记的固定发布版本，不读其私有文件。
 
+## V1 阶段 A
+
+[工具池](../src/tool-pool-v1.ts)随组合执行包冻结。路径流量只在明确 `from/to` 时适用；`probeStartMs` 和 `probeEndMs` 是 UTC epoch 毫秒查询边界，不下发探测。未归属观察保持未归属；最新策略流或监听记录不代替故障时间证据。
+
+只有需核实接口、方向或规则原文时才传 `includeEventDetail: true`；手动装载时须为该回读提供 `event` 连接（工具池声明 `ai-soc-event`）。组合最多按索引和事件 ID 回读一条，原文失败与既有观察分别留证。日志拒绝不等于原客户端同次失败，也不直接确认根因。
+
 ## 验证
 
 先运行[离线合同回归](../tests/README.md)，再经平台保存、dry、发布并回读固定执行包。dry 无上游请求，不证明真实运行。装载与业务验收以目标实例新会话调用的版本、同 Run 明细和实际报告为准。

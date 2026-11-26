@@ -58,14 +58,14 @@ async function advance(f, choice) {
  f.loop.loopAppend({}, {},f.context);f.loop.loopCandidates({}, {},f.context)
  return f.loop.loopDecision({}, {},f.context)
 }
-test('fixture零上游：源状态时区未知不阻断独立目标、监听、策略、路径与路由；累计事实不覆盖',async()=>{
+test('fixture零上游：源状态时区未知不阻断独立目标、监听、策略和路由；无明确历史窗不查路径流量',async()=>{
  const f=independentFixture();f.loop.loopFirst({}, {},f.context)
  let choice=await advance(f)
  while(choice.route==='rule') choice=await advance(f,choice)
- assert.deepEqual(f.calls,['identity','sourceState','targetState','portEvidence','policyEvidence','pathEvidence','routeEvidence'])
+ assert.deepEqual(f.calls,['identity','sourceState','targetState','portEvidence','policyEvidence','routeEvidence'])
  assert.equal(choice.route,'proposal');assert.match((await f.loop.loopProposal({}, {},f.context)).reason,/无公开受控提议/)
- assert.equal(Object.keys(f.shared.facts).length,7);assert.equal(Object.keys(f.shared.receipts).length,7);assert.equal(f.shared.rounds.length,7)
- assert.equal(f.shared.fixture_progress.result.items.length,7)
+ assert.equal(Object.keys(f.shared.facts).length,6);assert.equal(Object.keys(f.shared.receipts).length,6);assert.equal(f.shared.rounds.length,6)
+ assert.equal(f.shared.fixture_progress.result.items.length,6)
  assert.equal(f.shared.scope.time.fault_started_at,null);assert.equal(f.shared.scope.time.query_window,null)
  assert.ok(Object.values(f.shared.facts).every(fact=>fact.atoms.length===0))
 })

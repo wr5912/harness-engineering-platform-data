@@ -1,4 +1,5 @@
 import { canonical } from '@harness-platform/security-operations/diagnostic-context.ts'
+import { eligiblePathTraffic, pathTrafficRead, policyFlowRead, targetPortRead } from './tool-pool-v1.ts'
 type Value = Record<string, any>
 export const loopConditions = Object.freeze({ sufficient: '证据充分→输出报告', rule: '规则有明确后继→校验并执行下一项', proposal: '无明确分支或存在冲突→受控提议并校验', stop: '无能力、无执行点或预算耗尽→明确停点' })
 
@@ -55,6 +56,11 @@ export function evidenceLoop(components: Value, policy: Value, reassess: (contex
   const blockerOf = (context: Value) => identityBlocker(endpointIdentities(Object.values<Value>(context.shared.facts)))
   const independentStatus = (check: string, context: Value) =>
     (check === 'sourceState' && Boolean(context.shared.assets.source)) || (check === 'targetState' && Boolean(context.shared.assets.target))
+  const historicalTrafficReady = (context: Value) => {
+    const identities = endpointIdentities(Object.values<Value>(context.shared.facts))
+    return eligiblePathTraffic(context.shared.scope.requested) && sides.every(side => identities?.[side]?.status === 'resolved'
+      || identities?.[side]?.status === 'not_found' && context.shared.scope.requested[side]?.assetId === undefined)
+  }
   // 每轮重算可用规则和区分价值；不是必执行清单，不等待所有分支汇总。
   function nextRule(context: Value) {
     const loop = state(context), assets = context.shared.assets, causes = context.shared.causes
@@ -63,9 +69,9 @@ export function evidenceLoop(components: Value, policy: Value, reassess: (contex
       { check: 'sourceState', ready: !!assets.source, value: 80, ids: ['source-abnormal'], reason: '源身份已唯一，当前状态可区分源端候选' },
       { check: 'targetState', ready: !!assets.target, value: 80, ids: ['target-offline'], reason: '目标身份已唯一，状态检查不依赖源状态结论或时间原子' },
       { check: 'path', ready: !!assets.source && !!assets.target, value: 75, ids: ['link-abnormal', 'policy-block'], reason: '两端已唯一，核对原连接的已有配置路径模型，不发起探测' },
-      { check: 'portEvidence', ready: !!assets.target && !!context.shared.scope.requested.port, value: 70, ids: ['service-not-listening'], reason: '原目标和服务已冻结，读取已有监听证据，不依赖源状态' },
-      { check: 'policyEvidence', ready: !!assets.source && !!assets.target, value: 65, ids: ['policy-block'], reason: '两端及五元组已冻结，读取已有策略证据' },
-      { check: 'pathEvidence', ready: !!assets.source && !!assets.target, value: 60, ids: ['link-abnormal', 'policy-block'], reason: '两端已唯一，读取已有路径证据，不发起探测' },
+      { check: 'portEvidence', ready: targetPortRead.phaseA && !!assets.target && !!context.shared.scope.requested.port, value: targetPortRead.priority, ids: ['service-not-listening'], reason: '原目标与服务已冻结，已有监听记录只适用于其观测时刻' },
+      { check: 'policyEvidence', ready: policyFlowRead.phaseA && !!assets.source && !!assets.target, value: policyFlowRead.priority, ids: ['policy-block'], reason: '读取独立的 SOC 策略流记录；其查询窗不替代历史窗' },
+      { check: 'pathEvidence', ready: historicalTrafficReady(context), value: pathTrafficRead.priority, ids: ['link-abnormal', 'policy-block'], reason: '以原连接和明确历史窗读取已有网络设备观察，不依赖客户端动作资格，也不发探测' },
       { check: 'routeEvidence', ready: !!assets.source && !!assets.target, value: 50, ids: ['link-abnormal'], reason: '两端已唯一，路由候选可补充尚未解释的链路缺口' },
       { check: 'sourceAlerts', ready: !!assets.source && !!context.shared.scope.time.query_window, value: 40, ids: ['source-abnormal'], reason: '已有明确历史窗，读取同源告警补充状态缺口' },
       { check: 'targetAlerts', ready: !!assets.target && !!context.shared.scope.time.query_window, value: 40, ids: ['target-offline', 'service-not-listening'], reason: '已有明确历史窗，读取同目标告警补充独立证据' },
@@ -84,7 +90,8 @@ export function evidenceLoop(components: Value, policy: Value, reassess: (contex
     const blocker = blockerOf(context)
     if (blocker && !independentStatus(value.check, context)) return stop(context, blocker.reason)
     // 非歧义的缺口不阻断仅依赖已核对象的独立检查。
-    const bothSides = ['path', 'policyEvidence', 'pathEvidence', 'routeEvidence', 'availability'].includes(value.check)
+    if (value.check === 'pathEvidence' && !historicalTrafficReady(context)) return stop(context, '历史窗或原连接身份未核对，未读取路径流量')
+    const bothSides = ['path', 'policyEvidence', 'routeEvidence', 'availability'].includes(value.check)
     if (value.check !== 'identity') {
       if (bothSides && (!context.shared.assets.source || !context.shared.assets.target)) return stop(context, '该检查需要两端对象唯一解析；缺一端时保留 unknown，不绕过')
       if (/^target/.test(value.check) && !context.shared.assets.target) return stop(context, '目标身份未唯一解析，无法执行目标侧检查')
@@ -143,7 +150,7 @@ export function evidenceLoop(components: Value, policy: Value, reassess: (contex
       const loop = state(context), causes = context.shared.causes
       if (loop.stop_reason) return stop(context, loop.stop_reason)
       const authPattern = /(?:\b401\b|\b403\b|API Key 无效|权限拒绝)/i
-      const authProblem = Object.values<Value>(context.shared.facts).flatMap(fact => {
+      const authProblem = Object.values<Value>(context.shared.facts).filter(fact => fact.check !== 'path-event-detail').flatMap(fact => {
         const endpointFailures = Object.values<Value>(fact.endpoint_identities ?? {}).filter(identity => identity.status === 'failed').map(identity => identity.reason)
         const message = [fact.message, fact.error, ...endpointFailures].find(reason => typeof reason === 'string' && authPattern.test(reason))
         return message ? [{ fact, message }] : []
@@ -160,7 +167,7 @@ export function evidenceLoop(components: Value, policy: Value, reassess: (contex
       }
       if (causes.some((cause: Value) => cause.status === 'confirmed') && !causes.some((cause: Value) => cause.status === 'conflict')) return snapshot(context, { route: 'sufficient' })
       if (context.shared.request_count >= policy.request_limit || loop.round >= loop.round_limit) return stop(context, '预算耗尽')
-      if (loop.last?.check === 'identity' && loop.last.result.ready !== true) return stop(context, '对象身份缺口或读取错误')
+      if (loop.last?.check === 'identity' && loop.last.result.ready !== true && !historicalTrafficReady(context)) return stop(context, '对象身份缺口或读取错误')
       const offline = causes.find((cause: Value) => ['source-abnormal', 'target-offline'].includes(cause.id) && cause.status === 'supported')
       if (offline && !loop.offline_reuse) loop.offline_reuse = {candidate_id:offline.id,status:'requested',evidence_ids:offline.support?.evidence_ids??[]}
       if (causes.some((cause: Value) => cause.status === 'conflict')) return snapshot(context, { route: 'proposal', reason: '证据冲突需区分性提议' })
@@ -182,7 +189,8 @@ export function evidenceLoop(components: Value, policy: Value, reassess: (contex
       if (typeof components.controlledProposal !== 'function') return stop(context, '无公开受控提议执行合同及实时能力Schema校验器；未调用LLM、未执行未核动作')
       if (!context.shared.assets.source || !context.shared.assets.target) return stop(context, '对象尚未唯一核验，拒绝提议')
       if (context.shared.request_count >= policy.request_limit || state(context).round >= state(context).round_limit) return stop(context, '预算耗尽')
-      const available_checks = Object.keys(checks).filter(name => name !== 'identity' && !state(context).attempts[fingerprint(name, context)] && (!/Alerts$/.test(name) || context.shared.scope.time.query_window))
+      const available_checks = Object.keys(checks).filter(name => name !== 'identity' && !state(context).attempts[fingerprint(name, context)]
+        && (name !== 'pathEvidence' || historicalTrafficReady(context)) && (!/Alerts$/.test(name) || context.shared.scope.time.query_window))
       try {
         const proposal = await components.controlledProposal({ available_checks }, config, context)
         if (!proposal?.check) return stop(context, proposal?.reason ?? '无合规的下一检查')
