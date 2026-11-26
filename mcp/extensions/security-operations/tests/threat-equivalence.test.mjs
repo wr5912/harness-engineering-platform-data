@@ -11,6 +11,7 @@ import { reportModuleBindings, THREAT_SOURCE_IMPORT } from '@harness-platform/mc
 import { readBusinessFixedSource } from '@harness-platform/mcp/fixed-source'
 
 const repository = process.env.HARNESS_ASSET_ROOT
+const program = process.env.HARNESS_PROGRAM_ROOT
 const plugin = process.cwd()
 const python = process.env.HEP_PYTHON || process.env.HARNESS_PYTHON || process.env.PYTHON || '/usr/bin/python3.10'
 const incidentId = 'INC-20261015-000001'
@@ -22,7 +23,10 @@ async function modules() {
     buildRoot = await mkdtemp(join(tmpdir(), 'threat-equivalence-build-'))
     const outfile = join(buildRoot, 'runtime.mjs')
     await build({ stdin: { contents: `export * from ${JSON.stringify(new URL('../src/threat/index.ts', import.meta.url).pathname)}; export { createThreatBridge } from ${JSON.stringify(new URL('../src/threat/bridge.ts', import.meta.url).pathname)}`, resolveDir: plugin },
-      outfile, bundle: true, platform: 'node', format: 'esm', logLevel: 'silent', alias: reportModuleBindings(repository).aliases })
+      outfile, bundle: true, platform: 'node', format: 'esm', logLevel: 'silent', alias: { ...reportModuleBindings(repository).aliases,
+        '@harness-platform/mcp/business-module': join(program, 'platform/extensions/business-module.mts'),
+        '@harness-platform/mcp/fixed-source': join(program, 'platform/extensions/fixed-source.mts'),
+      } })
     return import(`file://${outfile}`)
   })()
   return built

@@ -13,6 +13,11 @@ export function create(soc: Soc) {
         policyConfigKey: { type: 'string' }, targetExternalId: { type: 'string' }, payload: { type: 'object' },
       }, additionalProperties: false } },
     } },
+    outputSchema: { type: 'object', required: ['stop', 'stage'], properties: {
+      stop: { type: 'string', enum: ['preview', 'draft', 'apply'] }, stage: { type: 'string' },
+      taskId: { type: 'string' }, proceed: { type: 'boolean' }, riskReview: { type: 'object' },
+      items: { type: 'array', items: { type: 'object' } }, requestedChanges: { type: 'array', items: { type: 'object' } },
+    } },
     connections: (config: any) => Object.values<string>(config.connections),
     prepare: (input: any, config: any) => prepare(soc, input, config),
     components: {

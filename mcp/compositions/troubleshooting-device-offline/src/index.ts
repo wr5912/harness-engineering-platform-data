@@ -247,6 +247,10 @@ export function create(soc: Soc) {
   }
   const workflow = {
      inputSchema,
+     outputSchema: { type: 'object', required: ['kind', 'status', 'conclusion', 'items'], properties: {
+       kind: { type: 'string' }, status: { type: 'string' }, conclusion: { type: 'string' },
+       items: { type: 'array', items: { type: 'object' } }, unified_conclusion: { type: 'object' },
+     } },
     connections: (config: Value) => [...new Set<string>(Object.values(config.connections))],
     prepare(input: Value, config: Value) {
       input = structuredClone(input)

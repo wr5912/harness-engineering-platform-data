@@ -2,17 +2,17 @@ import assert from 'node:assert/strict'
 import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { execFileSync } from 'node:child_process'
 import { tmpdir } from 'node:os'
-import { basename, dirname, join } from 'node:path'
+import { basename, join, relative } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { createRequire } from 'node:module'
 import test, { after } from 'node:test'
 import { reportModuleBindings, REPORT_ADVICE_IMPORT } from '../../../extensions/business-module.mts'
 import { workflowImports } from '../../../plugin/src/mcp/workflow-imports.ts'
 
-const framework = dirname(dirname(fileURLToPath(import.meta.url)))
 const publicMcp = join(process.env.HARNESS_PROGRAM_ROOT, 'platform/plugin/src/mcp')
 const assets = process.env.HARNESS_ASSET_ROOT
 const root = join(assets, 'mcp')
+const buildScript = relative(assets, fileURLToPath(new URL('../build.mjs', import.meta.url)))
 const { modules: reportModules, unresolved, aliases } = reportModuleBindings(assets)
 if (unresolved.size) throw unresolved.values().next().value
 const alias = { ...workflowImports(process.env.HARNESS_PROGRAM_ROOT).aliases, ...aliases }
@@ -71,7 +71,7 @@ const signal = AbortSignal.timeout(600_000)
 function context(shared) { return { signal, shared, runId: 'test', nodeId: 'root', progress() {}, call: call => call(), map: (items, call) => Promise.all(items.map(call)) } }
 const inventory = () => ({ code: 200, rows: [asset], total: 1 })
 
-test('删除旧包及当前编排后仍可构建，剩余工作流正常登记', async t => {
+test('删除旧包及当前编排后仍可构建，剩余 LFX 合同从原冻结包装载', async t => {
   const fixture = await mkdtemp(join(tmpdir(), 'mcp-deleted-build-'))
   t.after(() => rm(fixture, { recursive: true, force: true }))
   await cp(root, join(fixture, 'mcp'), {recursive:true,filter: path => !['.local','node_modules'].includes(basename(path))})
@@ -81,18 +81,22 @@ test('删除旧包及当前编排后仍可构建，剩余工作流正常登记',
   state.catalog.compositions = state.catalog.compositions.filter(entry => entry.id !== 'inspection-deep')
   writeCompositions(file,state.catalog,state.revision,'inspection-deep')
   await rm(join(fixture,'mcp/compositions/security-asset-related-alerts-readonly'),{recursive:true,force:true})
-  const output = execFileSync(process.execPath,[join(framework,'build.mjs')],{encoding:'utf8',env:{...process.env,HARNESS_ASSET_ROOT:fixture}}).trim()
+  const output = execFileSync(process.execPath,[join(fixture,buildScript)],{encoding:'utf8',env:{...process.env,HARNESS_ASSET_ROOT:fixture}}).trim()
   const plugin = await import(pathToFileURL(join(output,'plugin.js')).href)
   const extension = {}, cleanup = []
   const previous = process.env.HARNESS_ASSET_ROOT
   process.env.HARNESS_ASSET_ROOT = fixture
   try {
     await plugin.apply({platformMcp:{compositionExtension:extension,servers:{get:()=>[]}},effect: fn => cleanup.push(fn())})
-    const expected = [...new Set(state.catalog.compositions.flatMap(entry => [entry.draft, entry.published, ...(entry.versions ?? []).map(version => version.config)])
-      .filter(config => config?.workflow).map(config => config.workflow))].sort()
-    assert.deepEqual(Object.keys(extension.workflows).sort(), expected)
+    assert.equal(typeof extension.lfxAdapter, 'function')
     assert.ok(!extension.workflows['inspection-deep'])
+    assert.ok(!extension.workflows['policy-change'])
     assert.equal(typeof extension.flow.assetArguments,'function')
+    const { resolveComposition } = await import(join(publicMcp, 'composition-version.ts'))
+    const { published } = state.catalog.compositions.find(entry => entry.id === 'policy-change')
+    const resolved = await resolveComposition(fixture, published, state.catalog, extension, { published: true })
+    assert.equal(resolved.sourceDigest, published.flowDigest)
+    assert.equal(typeof resolved.workflow.execute, 'function')
   } finally { cleanup.forEach(fn=>fn()); if(previous===undefined)delete process.env.HARNESS_ASSET_ROOT;else process.env.HARNESS_ASSET_ROOT=previous }
 })
 
@@ -111,7 +115,7 @@ test('实现摘要跟踪实际共享依赖，未引用的源码不改变工作�
   state.catalog.compositions.push({ id, draft: { kind: 'workflow', workflow: id, toolName: id, title: id, description: '' } })
   writeCompositions(file, state.catalog, state.revision)
   async function fingerprint() {
-    const output = execFileSync(process.execPath, [join(framework, 'build.mjs')], { encoding: 'utf8', env: {...process.env,HARNESS_ASSET_ROOT:fixture} }).trim()
+    const output = execFileSync(process.execPath, [join(fixture, buildScript)], { encoding: 'utf8', env: {...process.env,HARNESS_ASSET_ROOT:fixture} }).trim()
     const plugin = await import(pathToFileURL(join(output, 'plugin.js')).href), extension = {}
     const previous = process.env.HARNESS_ASSET_ROOT
     process.env.HARNESS_ASSET_ROOT = fixture

@@ -347,6 +347,10 @@ export function create(soc: Soc) {
   const finish = (name: string) => (_input: Value, _config: Value, context: Context) => report(context.shared.input, context, name)
   const workflow = {
     inputSchema,
+    outputSchema: { type: 'object', required: ['kind', 'status', 'conclusion', 'items'], properties: {
+      kind: { type: 'string' }, status: { type: 'string' }, conclusion: { type: 'string' },
+      items: { type: 'array', items: { type: 'object' } }, unified_conclusion: { type: 'object' },
+    } },
     connections: (config: Value) => [...new Set<string>(Object.values(config.connections))],
     prepare(input: Value, config: Value) {
       if (!isIP(input.source?.ip ?? '') || !isIP(input.target?.ip ?? '') || !['tcp', 'udp'].includes(input.protocol) || !Number.isSafeInteger(input.port) || input.port < 1 || input.port > 65535) throw new Error('必须提供已确认的源/目标IP、协议和单个端口；缺DNS不猜IP')

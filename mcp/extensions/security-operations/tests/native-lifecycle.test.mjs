@@ -10,8 +10,25 @@ import { Context } from '@deepseek-ai/cordis'
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client'
 import { build } from 'esbuild'
 import { ASSET_ALERTS_IMPORT, COMPOSITION_TEMPLATES_IMPORT, DIAGNOSTIC_PROPOSAL_PROMPT_IMPORT, REPORT_DOCUMENT_IMPORT, THREAT_REPLAY_IMPORT, THREAT_SOURCE_IMPORT, THREAT_STAGE_PROGRAM_IMPORT, THREAT_TOOL_RECEIPT_IMPORT, businessModule } from '../../../extensions/business-module.mts'
-import { writeMcpFixture } from '../../../testkit/mcp.mts'
+import { useFileMcpRegistries, writeMcpFixture } from '../../../testkit/mcp.mts'
 import { publishCompositionVersion, readCompositions, writeCompositions } from '../../../plugin/src/mcp/compositions.ts'
+import { lfxDigest } from '../../../plugin/src/mcp/lfx-assets.ts'
+
+async function installFrozenFixture(root) {
+  const id = 'asset-sample', entry = { id }
+  const flow = { data: { nodes: [{ id: 'result', position: { x: 0, y: 0 }, data: { id: 'result', type: 'Fixture', node: {
+    is_output: true, outputs: [{ name: 'result' }], template: { code: { value: 'raise RuntimeError("仅验证发现，不得执行")' } },
+  } } }], edges: [] } }
+  const contract = { schemaVersion: 1, inputSchema: { type: 'object' }, outputSchema: { type: 'object' }, responseMode: 'accepted' }
+  const bundle = { schemaVersion: 2, engine: 'lfx==1.13.1', flow, modules: {}, children: {}, contract }
+  const flowDigest = lfxDigest(bundle)
+  const folder = join(root, 'mcp/compositions', id, 'versions', flowDigest)
+  await mkdir(folder, { recursive: true })
+  await writeFile(join(folder, 'bundle.json'), JSON.stringify(bundle))
+  publishCompositionVersion(entry, { toolName: 'asset_sample', title: '固定台账样例', description: '',
+    kind: 'workflow', workflow: id, engine: 'lfx', flowDigest })
+  return entry
+}
 
 test('真实 Cordis 生命周期保持已发布服务身份，扩展前后原生分组只发现当前可执行工具', async t => {
   const program = process.env.HARNESS_PROGRAM_ROOT
@@ -35,9 +52,7 @@ test('真实 Cordis 生命周期保持已发布服务身份，扩展前后原生
   await mkdir(join(temporary, 'mcp'))
   const catalog = join(temporary, 'mcp/compositions.json')
   await writeFile(catalog, JSON.stringify({ schema_version: '2.0', compositions: [] }))
-  const assetSample = { id: 'asset-sample' }
-  publishCompositionVersion(assetSample, { toolName: 'asset_sample', title: '固定资产台账样例', description: '',
-    connectionId: 'fixture-assets', flow: 'soc-asset-alerts', alertsConnectionId: 'fixture-alerts' })
+  const assetSample = await installFrozenFixture(temporary)
   writeCompositions(catalog, { schema_version: '1.0', compositions: [assetSample] }, readCompositions(catalog).revision)
   const runId = 'run-11111111-1111-4111-8111-111111111111'
   const runs = join(temporary, 'mcp/.local/runs')
@@ -72,6 +87,7 @@ test('真实 Cordis 生命周期保持已发布服务身份，扩展前后原生
   const config = { servers: [], groups: [{ id: 'saved-group', members: [{ serverId: 'platform-compositions', names: ['asset_sample', 'get_composition_run'] }] }], sharedToken: token }
   const configuration = join(temporary, 'mcp/manager.json')
   writeMcpFixture(configuration, config)
+  useFileMcpRegistries(t)
   const managerFiber = await context.plugin(manager, config)
   t.after(() => managerFiber.dispose())
   assert.ok(context.platformMcp, '平台必须先成功提供服务，扩展才可通过原生注入装载')

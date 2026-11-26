@@ -110,6 +110,10 @@ export function create(soc: Soc) {
   return {
     responseMode: 'complete' as const,
     inputSchema,
+    outputSchema: { type: 'object', required: ['source', 'stop', 'stage', 'submitted', 'request'], properties: {
+      source: { type: 'string' }, stop: { type: 'string' }, stage: { type: 'string' }, submitted: { type: 'boolean' },
+      request: { type: 'object' }, deviceEffectVerified: { type: 'boolean' }, upstreamCalls: { type: 'array' },
+    } },
     connections: (config: Config = {}) => Object.values(config.connections ?? {}),
     prepare(input: unknown, config: Config = {}): RunState {
       inputOf(input)

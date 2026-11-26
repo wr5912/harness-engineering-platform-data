@@ -7,6 +7,7 @@ import { build } from 'esbuild'
 import { reportModuleBindings } from '../../../extensions/business-module.mts'
 
 const repository = process.env.HARNESS_ASSET_ROOT
+const program = process.env.HARNESS_PROGRAM_ROOT
 const python = process.env.HEP_PYTHON || process.env.HARNESS_PYTHON || process.env.PYTHON || '/usr/bin/python3.10'
 const bindings = { socConnectionId: 'fixture-soc', reportConnectionId: 'fixture-report', model: { provider: 'fixture', model: 'fixture-model' } }
 let modulePromise, moduleRoot
@@ -15,7 +16,10 @@ async function runtimeModule() {
     moduleRoot = await mkdtemp(join(tmpdir(), 'threat-build-'))
     const outfile = join(moduleRoot, 'runtime.mjs')
     await build({ entryPoints: [new URL('../src/threat/index.ts', import.meta.url).pathname], outfile, bundle: true,
-      platform: 'node', format: 'esm', logLevel: 'silent', alias: reportModuleBindings(repository).aliases })
+      platform: 'node', format: 'esm', logLevel: 'silent', alias: { ...reportModuleBindings(repository).aliases,
+        '@harness-platform/mcp/business-module': join(program, 'platform/extensions/business-module.mts'),
+        '@harness-platform/mcp/fixed-source': join(program, 'platform/extensions/fixed-source.mts'),
+      } })
     return import(`file://${outfile}`)
   })()
   return modulePromise

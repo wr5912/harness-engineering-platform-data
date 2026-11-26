@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { existsSync, realpathSync } from 'node:fs'
+import { realpathSync } from 'node:fs'
 import { access, mkdir, readFile, readdir, symlink, writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { dirname, join, relative, resolve } from 'node:path'
@@ -78,9 +78,10 @@ async function digest(paths) {
 }
 const { catalog } = readCompositions(join(data, 'compositions.json'))
 const workflowEntry = id => join(data, 'compositions', id, 'src', 'index.ts')
-// 有现行源码的工作流仍可建立草稿。仅有冻结包时按归档装载。
-const ids = [...new Set(catalog.compositions.flatMap(entry => [entry.draft, entry.published, ...(entry.versions ?? []).map(version => version.config)])
-  .filter(config => config?.workflow && (!config.flowDigest || existsSync(workflowEntry(config.workflow)))).map(config => config.workflow))].sort()
+// LFX 工厂由各自的制品装载；扩展只编译仍使用非 LFX 执行入口的工厂。
+const ids = [...new Set(catalog.compositions.flatMap(entry => [entry.draft, entry.published,
+  ...(entry.versions ?? []).filter(version => version.legacyContract).map(version => version.config)])
+  .filter(config => config?.workflow && config.engine !== 'lfx').map(config => config.workflow))].sort()
 const { build } = programRequire('esbuild')
 const workflowDigests = Object.fromEntries(await Promise.all(ids.map(async id => {
   const own = workflowSourceDirectory(data, id)
@@ -99,8 +100,9 @@ const workflowDigests = Object.fromEntries(await Promise.all(ids.map(async id =>
     [...paths, ...workflowCompilerInputs, join(programRoot, 'platform/plugin/src/mcp/soc.ts'), fileURLToPath(import.meta.url)])]
 })))
 const frameworkInputs = ['pnpm-lock.yaml', 'src/mcp/source-digest.ts', 'src/mcp/workflow-graph.ts',
-  'src/mcp/compositions.ts', 'src/mcp/definition.ts', 'src/mcp/extension.ts', 'src/mcp/lfx-assets.ts',
-  'src/mcp/lfx-runtime.ts', 'src/mcp/lfx-source-lock.ts', 'src/evaluation/model-attempts.ts']
+  'src/mcp/composition-contract.ts', 'src/mcp/json-canonical.ts', 'src/mcp/compositions.ts',
+  'src/mcp/definition.ts', 'src/mcp/extension.ts', 'src/mcp/soc.ts', 'src/mcp/diagnostic-proposal-service.ts',
+  'src/evaluation/model-attempts.ts']
 const sourceDigest = await digest([...fixedSources.keys(), join(programRoot, 'platform/extensions/business-module.mts'), join(directory, 'src'), join(programRoot, 'platform/extensions/fixed-source.mts'), ...ids.map(id => join(data, `compositions/${id}/src`)), fileURLToPath(import.meta.url), ...workflowCompilerInputs, join(directory, 'package.json'), ...frameworkInputs.map(path => join(programRoot, 'platform/plugin', path))])
 const output = join(data, '.local/build-cache', sourceDigest)
 const pluginFile = join(output, 'plugin.js')

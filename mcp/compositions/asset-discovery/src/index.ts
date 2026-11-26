@@ -183,6 +183,9 @@ export function create(soc: Soc) {
   }
   return {
     inputSchema: { type: 'object', properties: { ranges: { type: 'string', minLength: 1 }, excluded_ranges: { type: 'string' } }, required: ['ranges'], additionalProperties: false },
+    outputSchema: { type: 'object', required: ['ranges', 'outcome', 'facts'], properties: {
+      ranges: { type: 'string' }, outcome: { type: 'string' }, facts: { type: 'object' }, reason: { type: 'string' },
+    } },
     connections: (config: Dict) => [connection(config)],
     prepare(input: Input, config: Dict, signal: AbortSignal) {
       signal.throwIfAborted()

@@ -156,6 +156,10 @@ export function create(soc: Soc) {
   return {
     responseMode: 'complete' as const,
     inputSchema,
+    outputSchema: { type: 'object', required: ['success', 'stop', 'stage', 'target', 'differences'], properties: {
+      success: { type: 'boolean' }, stop: { type: 'string' }, stage: { type: 'string' }, target: { type: 'object' },
+      differences: { type: 'array' }, realWriteAttempted: { type: 'boolean' }, upstreamCalls: { type: 'array' },
+    } },
     connections: (config: Config = {}) => Object.values(config.connections ?? {}),
     prepare(input: unknown, config: Config = {}): RunState {
       inputOf(input)

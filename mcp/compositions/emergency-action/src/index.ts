@@ -36,6 +36,10 @@ export function create(soc: Soc) {
       params: { type: 'object' }, stop: { type: 'string', enum: ['prepare', 'preview', 'create-task', 'execute'] },
       requestId: { type: 'string', pattern: '^[A-Za-z0-9._:-]{1,64}$' },
     } },
+    outputSchema: { type: 'object', required: ['actionKey', 'stop', 'stage'], properties: {
+      actionKey: { type: 'string' }, stop: { type: 'string' }, stage: { type: 'string' },
+      requestId: { type: 'string' }, proceed: { type: 'boolean' }, selection: { type: 'object' },
+    } },
     connections: (config: any) => Object.values<string>(config.connections),
     prepare: (input: any, config: any) => prepare(soc, input, config),
     components: {
