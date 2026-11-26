@@ -382,6 +382,36 @@
         "flowDigest": "9854b5c13240c92c3a09ea690627377d4daf0c6aa804b834a00c73526acb9f92"
       },
       "implementationDigest": "78dad92110bb4c39cc097e6d71f74ff0384986a8b1001179b4a2af3fd72e399e"
+    },
+    {
+      "versionId": "39265fcdb51a1db62f8257fa5ad5949fcec111112a9c3d73f4ee2428f43e1bbe",
+      "publishedAt": "2026-11-25T10:08:28.765Z",
+      "config": {
+        "toolName": "diagnose_business_access",
+        "title": "业务访问故障排查",
+        "description": "使用既有 SOC 记录逐轮只读排查业务访问。按资产归属归并同设备条目；有多个设备时返回端点候选与未执行检查。原 Run 留存已核实事实、根因依据、缺口与可复核建议。不主动探测、不写配置、不处置。",
+        "connectionId": "platform-compositions",
+        "readonly": true,
+        "implementation": "84f1c2432394ecca9d798552014e9531a8e1f9c70025173362a52ef52f5c107c",
+        "workflow": "troubleshooting-business-access",
+        "connections": {
+          "detect": "ai-soc-detect",
+          "graph": "ai-soc-graph",
+          "master": "ai-soc-master"
+        },
+        "options": {
+          "fixedDependencies": [
+            {
+              "compositionId": "troubleshooting-device-offline",
+              "versionId": "c8620964da27766c8596a46e76751bb558200eef19b52443b3d405ed21e78ad3"
+            }
+          ]
+        },
+        "kind": "workflow",
+        "engine": "lfx",
+        "flowDigest": "6bd2eb928ea182a5a06074efccd351071a96fb93b5048589bf459b8437b756e9"
+      },
+      "implementationDigest": "84f1c2432394ecca9d798552014e9531a8e1f9c70025173362a52ef52f5c107c"
     }
   ],
   "published": {
