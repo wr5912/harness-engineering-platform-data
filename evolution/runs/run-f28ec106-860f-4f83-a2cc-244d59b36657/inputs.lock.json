@@ -1,0 +1,5439 @@
+{
+  "schema_version": "2.0",
+  "run_id": "run-f28ec106-860f-4f83-a2cc-244d59b36657",
+  "source_id": "business:security-operations-expert",
+  "source_kind": "business",
+  "baseline_ref": "none:first-business-run",
+  "candidate_sha256": "c8872b22b99b4d8d3bac3cdada6ad331eb3bcb460f7802c2ad3f014a3e78ea60",
+  "created_at": "2026-11-26T01:45:42Z",
+  "harness_trees": {
+    "workspace": {
+      "tree_sha256": "sha256:e58123b71672d63133bbadc2b3a6bd3f39708cd0da211c2a4dfc355a3f7a8146",
+      "directory_sha256": "sha256:3c7590f9e8d9476086bffdec86da4d3871414214e4feaac931777687d8452adb",
+      "file_count": 24,
+      "total_bytes": 400244,
+      "files": [
+        {
+          "mode": "0664",
+          "path": ".agents/skills/asset-onboarding/SKILL.md",
+          "sha256": "64be606ac25f474d01b8d6f4419e4e908d22f730713ce96af2715c10e61fd8ed",
+          "size": 27337
+        },
+        {
+          "mode": "0664",
+          "path": ".agents/skills/asset-onboarding/assets/asset-table.html",
+          "sha256": "78e9fd7c33aca7291732b59a2734ac666e3c7077c3fa61933bca46c04e2cba1e",
+          "size": 24043
+        },
+        {
+          "mode": "0664",
+          "path": ".agents/skills/emergency-action/SKILL.md",
+          "sha256": "90722263330eb1b79398afd7e9fb0f0c414dbc0bcece3d0946ec1ba9efa535cc",
+          "size": 12781
+        },
+        {
+          "mode": "0664",
+          "path": ".agents/skills/emergency-action/references/discovery-validation.md",
+          "sha256": "82b6ed1f0734d3d03f3eda4c42edbdde647ddd50f1ad6bdc8ade9124aed48a28",
+          "size": 4191
+        },
+        {
+          "mode": "0664",
+          "path": ".agents/skills/emergency-action/references/scan-trigger.md",
+          "sha256": "e0c2b39d973e1b302983071aed58bd6812536b04dc2e87f562e45850e0592e26",
+          "size": 8281
+        },
+        {
+          "mode": "0664",
+          "path": ".agents/skills/emergency-action/references/source-tcp-probe.md",
+          "sha256": "19f5c457ab6cef6c80a92522ef9a41941befbf008d08268569cba6c834c8ef68",
+          "size": 8862
+        },
+        {
+          "mode": "0664",
+          "path": ".agents/skills/fault-analysis/SKILL.md",
+          "sha256": "e8c723e77bbdaf38a6ee6729028b44e4e68b3a5fa7a9d80663ac313334dcf93f",
+          "size": 24807
+        },
+        {
+          "mode": "0664",
+          "path": ".agents/skills/fault-analysis/assets/fault-diagnosis.html",
+          "sha256": "c64ac082fa4867a749e22081ba3b7cb5598803cd501be48fb0b4ff20de1fb25f",
+          "size": 86403
+        },
+        {
+          "mode": "0664",
+          "path": ".agents/skills/host-command/SKILL.md",
+          "sha256": "58d68d4dfea3e972b979b63eba182a24819dffe07ffdc894e23aa60ae4594d27",
+          "size": 4359
+        },
+        {
+          "mode": "0664",
+          "path": ".agents/skills/host-policy/SKILL.md",
+          "sha256": "c7c8d11d9a97676c1556b87f1b2834fff9291be1d0d7a258d19f7996c62a743a",
+          "size": 7823
+        },
+        {
+          "mode": "0664",
+          "path": ".agents/skills/playbook-impact-assessment/SKILL.md",
+          "sha256": "9293f326283bbf5b9f6c7a0105a73d218f906ebfdcad01f7834a6effbfb004cb",
+          "size": 568
+        },
+        {
+          "mode": "0664",
+          "path": ".agents/skills/policy-configuration/SKILL.md",
+          "sha256": "171910381299033bcc1c7c67d511d6faf7311ab2554453e92952023d75c01552",
+          "size": 19161
+        },
+        {
+          "mode": "0664",
+          "path": ".agents/skills/policy-configuration/references/acl-match.md",
+          "sha256": "0fed98342e94f2cca632839d1ee3eb0c083dda68f5f2936ec4d4a0726e979c9c",
+          "size": 4267
+        },
+        {
+          "mode": "0664",
+          "path": ".agents/skills/response-planning/SKILL.md",
+          "sha256": "76d84e82fd9c3edc85ec693a50b6881e54271eb89da77335ac11142998a056a4",
+          "size": 1443
+        },
+        {
+          "mode": "0664",
+          "path": ".agents/skills/security-inspection/SKILL.md",
+          "sha256": "ee4add93cb930b410104f9fa3163d27aea9043e0b81e2f1de943367e23e0dc0d",
+          "size": 13460
+        },
+        {
+          "mode": "0664",
+          "path": ".agents/skills/security-inspection/assets/security-inspection.html",
+          "sha256": "c0ff11c48799ae605e4ff342c19d665ce2e49ec6610ff09c7c16a37f835af65b",
+          "size": 89941
+        },
+        {
+          "mode": "0664",
+          "path": ".agents/skills/security-inspection/references/device-status.md",
+          "sha256": "a292137f816cbef4fb8e74dc125350d7e739b7d989e9f8ed4250a4b5fea4bd2b",
+          "size": 2058
+        },
+        {
+          "mode": "0664",
+          "path": ".agents/skills/security-inspection/references/reporting.md",
+          "sha256": "ab4ded392fddf0d0bf36f9d3b2534ff962253711508862bbd82c2a60a6c88a44",
+          "size": 11267
+        },
+        {
+          "mode": "0664",
+          "path": ".agents/skills/security-inspection/references/workflows.md",
+          "sha256": "57750ec43c5b533e6359b8a3522939fe7be1901e9564fa0bc8581dde954b83a6",
+          "size": 4008
+        },
+        {
+          "mode": "0664",
+          "path": ".agents/skills/security-investigation/SKILL.md",
+          "sha256": "625b442986802be00e8c1c2efd42a64eddcbbc0acaa9cf1fb810553fafaf4e03",
+          "size": 1552
+        },
+        {
+          "mode": "0664",
+          "path": ".agents/skills/threat-analysis/SKILL.md",
+          "sha256": "e4326ec83e3409c7642e7c777b6d300b5c46c4f99ea859bed92578bf90c141bb",
+          "size": 5792
+        },
+        {
+          "mode": "0664",
+          "path": "AGENTS.md",
+          "sha256": "960d8e31cfd2d059ae715da7b7507a583aef360cb1914b255f98a7e479801e3e",
+          "size": 32104
+        },
+        {
+          "mode": "0664",
+          "path": "deployment.env.example",
+          "sha256": "2d83970e440666c3e980b531703f3dbc278e4dc890cae81a56108136d3b8f711",
+          "size": 736
+        },
+        {
+          "mode": "0664",
+          "path": "docs/主机接口字段映射.md",
+          "sha256": "ae31951295fcd8fcce211e3dec416f01dca57d5ffe9386f6bbb4d028de036747",
+          "size": 5000
+        }
+      ],
+      "directories": [
+        {
+          "path": ".",
+          "mode": "0775"
+        },
+        {
+          "path": ".agents",
+          "mode": "0775"
+        },
+        {
+          "path": ".agents/skills",
+          "mode": "0775"
+        },
+        {
+          "path": ".agents/skills/asset-onboarding",
+          "mode": "0775"
+        },
+        {
+          "path": ".agents/skills/asset-onboarding/assets",
+          "mode": "0775"
+        },
+        {
+          "path": ".agents/skills/emergency-action",
+          "mode": "0775"
+        },
+        {
+          "path": ".agents/skills/emergency-action/references",
+          "mode": "0775"
+        },
+        {
+          "path": ".agents/skills/fault-analysis",
+          "mode": "0775"
+        },
+        {
+          "path": ".agents/skills/fault-analysis/assets",
+          "mode": "0775"
+        },
+        {
+          "path": ".agents/skills/host-command",
+          "mode": "0775"
+        },
+        {
+          "path": ".agents/skills/host-policy",
+          "mode": "0775"
+        },
+        {
+          "path": ".agents/skills/playbook-impact-assessment",
+          "mode": "0775"
+        },
+        {
+          "path": ".agents/skills/policy-configuration",
+          "mode": "0775"
+        },
+        {
+          "path": ".agents/skills/policy-configuration/references",
+          "mode": "0775"
+        },
+        {
+          "path": ".agents/skills/response-planning",
+          "mode": "0775"
+        },
+        {
+          "path": ".agents/skills/security-inspection",
+          "mode": "0775"
+        },
+        {
+          "path": ".agents/skills/security-inspection/assets",
+          "mode": "0775"
+        },
+        {
+          "path": ".agents/skills/security-inspection/references",
+          "mode": "0775"
+        },
+        {
+          "path": ".agents/skills/security-investigation",
+          "mode": "0775"
+        },
+        {
+          "path": ".agents/skills/threat-analysis",
+          "mode": "0775"
+        },
+        {
+          "path": "docs",
+          "mode": "0775"
+        }
+      ]
+    },
+    "presets": {
+      "tree_sha256": "sha256:39e7495622b148ab78fb6248cd9524da13c246af150d03595fa2d4dcffcba642",
+      "directory_sha256": "sha256:0979056484e6b8466d4c8678528299f9d38dbd4c57346f31827f7fea8645471b",
+      "file_count": 5,
+      "total_bytes": 8616,
+      "files": [
+        {
+          "mode": "0664",
+          "path": "security-operations-expert/agent.cordis.yml",
+          "sha256": "38fdf9a3329711e68bddfa3c85cf0823ccba9494d5572cc323cad1363579a797",
+          "size": 6205
+        },
+        {
+          "mode": "0664",
+          "path": "security-operations-expert/preset.yml",
+          "sha256": "129215f47b4ebad9d9e00dec9ff6f4b6a9e6f9671d09e283c4fcb22a315367c6",
+          "size": 184
+        },
+        {
+          "mode": "0664",
+          "path": "security-operations-fault-analysis/agent.cordis.yml",
+          "sha256": "179342d4b535fdf7fac58b4c676fcf3162e88d784e6b84ea4c459064df175104",
+          "size": 1036
+        },
+        {
+          "mode": "0664",
+          "path": "security-operations-response-planning/agent.cordis.yml",
+          "sha256": "18214d4048bcf2ef65cfb083446cee67846c082748ae15eea68350d94f6fc2a7",
+          "size": 533
+        },
+        {
+          "mode": "0664",
+          "path": "security-operations-threat-analysis/agent.cordis.yml",
+          "sha256": "8073eebce834880b989dd7a09df44a421ac65cbb16794b3a8f70e860f115a29b",
+          "size": 658
+        }
+      ],
+      "directories": [
+        {
+          "path": ".",
+          "mode": "0775"
+        },
+        {
+          "path": "security-operations-expert",
+          "mode": "0775"
+        },
+        {
+          "path": "security-operations-fault-analysis",
+          "mode": "0775"
+        },
+        {
+          "path": "security-operations-response-planning",
+          "mode": "0775"
+        },
+        {
+          "path": "security-operations-threat-analysis",
+          "mode": "0775"
+        }
+      ]
+    },
+    "managed": {
+      "tree_sha256": "sha256:26b1507672c8709273d0c7ed0613af608c03a9be6c82f7554abde62d37c0a4c9",
+      "directory_sha256": "sha256:4faec59256500619084f304aab954a329a4268456c14d081b8742654c65196ed",
+      "file_count": 330,
+      "total_bytes": 30006216,
+      "files": [
+        {
+          "mode": "0664",
+          "path": "asset-onboarding-presentation.d.mts",
+          "sha256": "3b1a1526c1c9ece2b6125da078c1416b3680740abc94d38e071ac081b962f117",
+          "size": 297
+        },
+        {
+          "mode": "0664",
+          "path": "asset-onboarding-presentation.mjs",
+          "sha256": "478efd3b7808b7e6ec822679fa142ec4913176bee5ad383761e5498082b0c8a8",
+          "size": 1177
+        },
+        {
+          "mode": "0664",
+          "path": "asset-onboarding-runtime.mjs",
+          "sha256": "5be99b7f62b349a26b943d975459dfa5c4852d7b49ab19b6bb78eefeee3acd2c",
+          "size": 365434
+        },
+        {
+          "mode": "0664",
+          "path": "asset-onboarding-runtime.ts",
+          "sha256": "848ebaa86e8b3ec161206a976223705759699e15c85acdebb6421d511843e31a",
+          "size": 257741
+        },
+        {
+          "mode": "0664",
+          "path": "asset-workbook.d.mts",
+          "sha256": "c32d658aeb5d00f3dc0a2885b21da3f93973ae45ec9e1e53863008b5561c6ae8",
+          "size": 2668
+        },
+        {
+          "mode": "0664",
+          "path": "asset-workbook.mjs",
+          "sha256": "09c55bca7fbd573fcb11a94f0be951e174becbb80d314dc9a9065c2fcac8c53c",
+          "size": 50389
+        },
+        {
+          "mode": "0664",
+          "path": "attachment-reader/README.md",
+          "sha256": "67110846f8cbb1aade68671f71a4cd10b2c95eab37e6e14f3e77ad58acd4949e",
+          "size": 2135
+        },
+        {
+          "mode": "0664",
+          "path": "attachment-reader/asset-xls.py",
+          "sha256": "632a2cd956784b73cfbbbee02a8635542d8bf40bb6decc80a474c734fb5a161d",
+          "size": 6907
+        },
+        {
+          "mode": "0664",
+          "path": "attachment-reader/attachment-read.mjs",
+          "sha256": "93c6496f3475c1796090433daffe5346d3595b6b37c8a43a4300ce5b04abada6",
+          "size": 1944
+        },
+        {
+          "mode": "0664",
+          "path": "attachment-reader/index.mjs",
+          "sha256": "c6e040fe0ac19ca0899d9404c307af48b5d45ff152d3c7dd4fd628fa859bdcad",
+          "size": 6116
+        },
+        {
+          "mode": "0664",
+          "path": "attachment-reader/policy-fields.mjs",
+          "sha256": "1ea4e95b939bc1fe2c89ce2d3d6672b9e539a2c209b96037518b82b4b095a75f",
+          "size": 4666
+        },
+        {
+          "mode": "0664",
+          "path": "attachment-reader/policy-headers.mjs",
+          "sha256": "54288447a015046b2df2e1dad1684960cbe540a1aa289fd7e67cec03ce59b30e",
+          "size": 2881
+        },
+        {
+          "mode": "0664",
+          "path": "attachment-reader/session-attachments.mjs",
+          "sha256": "03f8c06c4373714bd1614bcd628a564c33aa2de5e6ba1e7c2e37c1e14add86cf",
+          "size": 1802
+        },
+        {
+          "mode": "0664",
+          "path": "attachment-reader/xlrd-2.0.2-py2.py3-none-any.whl",
+          "sha256": "ea762c3d29f4cca48d82df517b6d89fbce4db3107f9d78713e48cd321d5c9aa9",
+          "size": 96555
+        },
+        {
+          "mode": "0664",
+          "path": "attachment-reader/xlsx-extract.mjs",
+          "sha256": "cc42b0995351cb64566f68a10b8dd517c08e0dd26a9f1e1f9740527f439db3c3",
+          "size": 5408
+        },
+        {
+          "mode": "0664",
+          "path": "attachment-reader/xlsx-xml.mjs",
+          "sha256": "1ca7f90ec93e6bd0634cc8d03bc869fff9c077ea19311f25ff071ddf99bc5fb3",
+          "size": 2283
+        },
+        {
+          "mode": "0664",
+          "path": "attachment-reader/zip-reader.mjs",
+          "sha256": "f8142165ac9dfda80d052151a09de762156dc37178e982c8742439caf4218dff",
+          "size": 5006
+        },
+        {
+          "mode": "0664",
+          "path": "business-html.mjs",
+          "sha256": "9f2c1d7cb80b9f04700925667d1a86a4f76abf508519b3e6799faedbc4100dbf",
+          "size": 1597
+        },
+        {
+          "mode": "0664",
+          "path": "control-boundary.yaml",
+          "sha256": "cbed618ac998319334fa647dc8272772528040d52d7e97eb3737f68ca1513f84",
+          "size": 2104
+        },
+        {
+          "mode": "0664",
+          "path": "cross-module-evidence.d.mts",
+          "sha256": "358ea0b085623a210a3c29d6e5d5546ebc3ccbacb90f0df54ea6cc895f75c575",
+          "size": 1727
+        },
+        {
+          "mode": "0664",
+          "path": "cross-module-evidence.mjs",
+          "sha256": "258cfcc9ee02b81e5f29a588b87d13db1b73d7b968f5bf8bdd102f6308276fc9",
+          "size": 32411
+        },
+        {
+          "mode": "0664",
+          "path": "device-status-runtime.mjs",
+          "sha256": "8cbffc60400c9a9f6e4f39ff21006f02d7f591067cd9cfecba40fc628982a7dc",
+          "size": 11990
+        },
+        {
+          "mode": "0664",
+          "path": "diagnosis-runtime.mjs",
+          "sha256": "abd8d0316e0fa64717c93b7b692232f86df1a2370a033a97e9cda101f425760e",
+          "size": 14777
+        },
+        {
+          "mode": "0664",
+          "path": "diagnosis-runtime.ts",
+          "sha256": "95a3920c14b308dd65cfc076ad692840be043d4146b7322015236f0542d12204",
+          "size": 14314
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-decision-engine-integration.md",
+          "sha256": "ee9d24a7d99c9c9c5d4c925cad2d196f9c29ae00ea081ded59f4a530f1ac17b9",
+          "size": 7110
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-decision-engine/LICENSE",
+          "sha256": "5ed998a7ea4b40df59c4b4849bdde7739bffc1870900ab67c4d3f8c6bee53e1e",
+          "size": 1063
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-decision-engine/PROVENANCE.md",
+          "sha256": "8e8e6f07035a28994948217137ecfe1391f98a81f35ff27f0f7938be7442ce36",
+          "size": 10615
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-decision-engine/README.md",
+          "sha256": "b5cf9331268bc3937c767ec24ac822ad8271092fbb4a3e0429aadd766c345033",
+          "size": 3299
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-decision-engine/config.example.yml",
+          "sha256": "28597197255683ca8f941dccdb382eedfb6f1bf5032a5b89ba8529283ce24dde",
+          "size": 1162
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-decision-engine/cordis.patch.yml",
+          "sha256": "4d10b2cae606a6fc2ea0b2127d041f61ce99690eab78fd53c07b1ee14d644076",
+          "size": 644
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-decision-engine/icon.svg",
+          "sha256": "bf8a477072418b9dd0983445ebd083d54a670d3cdee8badaeedcbeda5236c50a",
+          "size": 918
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-decision-engine/lib/adapters/agent.js",
+          "sha256": "1fed69f6677d1f7c1348b1963e9f6fca36d58ae159eccc92c23f963615028a20",
+          "size": 11602
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-decision-engine/lib/adapters/route.js",
+          "sha256": "1b40edae4273580780c4770e7b23df40ea81688c9f7e67eb40066a031dece175",
+          "size": 5985
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-decision-engine/lib/adapters/tools.js",
+          "sha256": "f3d97a25403b375d7760a6c6012ee100890219ad814e1de7b386c96fd0cf7bb3",
+          "size": 7431
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-decision-engine/lib/adapters/translate.js",
+          "sha256": "c1f07854f6b20faf354ec3da1f00899d009902f47abb0909771edc50929dd7b7",
+          "size": 5404
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-decision-engine/lib/config-file.js",
+          "sha256": "87aebd383f4c3e7285b4e5b47688e6d8c83a002e06b2528eb9e1c8fc51be089b",
+          "size": 5401
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-decision-engine/lib/decision-cache.js",
+          "sha256": "fcd13f9f6fd32ecd9549769af57e5c008b0de08240b60bac5f0f2031d3514689",
+          "size": 6704
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-decision-engine/lib/decision-points.js",
+          "sha256": "a1360f7f30f140d16bde962b8e43724f977b7f34502e6d313d715d0729bbd4bc",
+          "size": 7983
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-decision-engine/lib/endpoint-fallback.js",
+          "sha256": "cfdc743e7393bbe962d67c12f63d3607331f4af8e045ae07352bf462bbd7a9a4",
+          "size": 5950
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-decision-engine/lib/engine.js",
+          "sha256": "005d156fbdeff49790de44a5902d57d66baec21726b8f7234eac67c5dd9ddbdd",
+          "size": 7877
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-decision-engine/lib/home-paths.js",
+          "sha256": "d59f30d75f7803c847a26711d661abab599deb05e816b37c1b7ad0960bdbf251",
+          "size": 3817
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-decision-engine/lib/index.js",
+          "sha256": "8f2e333e3d4601f397d2b9e99902e52fbc1561b3d87b02a039876b9717d10342",
+          "size": 66352
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-decision-engine/lib/managed-client-policy.js",
+          "sha256": "f527b878aab7a8b63cb2efee5bd9598bd8990955515d06b75192b2f9ea340d55",
+          "size": 4080
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-decision-engine/lib/managed-deployment.js",
+          "sha256": "15e5f64d2160711c135c2e66637a2b94177b42fb002783ecd15e2e0f70a97354",
+          "size": 3637
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-decision-engine/lib/outcomes.js",
+          "sha256": "b2f625778d5300645b3eef00c34f60b6a4436b83587a6e72a7098e1ffd22b7db",
+          "size": 6108
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-decision-engine/lib/points/spec.js",
+          "sha256": "83007b24529756dd179bb89cd374f21e94bf0e89f5d6ca20d5efcca0a4a79478",
+          "size": 24618
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-decision-engine/lib/providers.js",
+          "sha256": "4982d80e1223e92461893e2bacbeba833737853d776d6fb5534546f0da06ecc6",
+          "size": 32469
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-decision-engine/lib/stats-store.js",
+          "sha256": "96da513f0e7d2c804a6e42d35a4e4f6c1385b06ea787c677b9db6b309473e22a",
+          "size": 37632
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-decision-engine/lib/stats.js",
+          "sha256": "d492258078aa5e272bbd61a02e4944d99ff7c0a6ddb014a708e8c01e34181f58",
+          "size": 38936
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-decision-engine/lib/telemetry.js",
+          "sha256": "5977b5509e3848b046a7b02228142eb978c87eadb57844b2f4aa1ed63d9cb5c4",
+          "size": 18387
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-decision-engine/lib/tokenizer.js",
+          "sha256": "5b68c5abb246be1b7b00bd07a8ee31bd7d11d3b1bfd0abbf7b7358b729bf1c20",
+          "size": 5408
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-decision-engine/locale/en.json",
+          "sha256": "1e7093316db41f96b5568819bbbc60959997890e43886375050f328d79a0d647",
+          "size": 518
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-decision-engine/locale/zh.json",
+          "sha256": "6f9ea5fec0f5ce11d42cc94986ceee10d5f15b984d96008ace0a6198c3a7556d",
+          "size": 469
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-decision-engine/package.json",
+          "sha256": "b68019c4f41be8b1c26b8ac2023272d2ca9a52eb23cb02c32da46cfc9190d211",
+          "size": 2553
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-decision-engine/scripts/migrate-profile.mjs",
+          "sha256": "f40e0389df36afd7e65fc26d3fb1a264ca535ce3fbf92319a2cbcc4dfff0f391",
+          "size": 3840
+        },
+        {
+          "mode": "0644",
+          "path": "dsh-think-zh/LICENSE",
+          "sha256": "ef89552745394ea39fe2597c7090bac2a454e5e3561ce53f5421f5d3bdaa8850",
+          "size": 1064
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-think-zh/PROVENANCE.md",
+          "sha256": "717eb41830ac48925616f29be33de10c5444c96d66307e920112baafa9eb06a8",
+          "size": 734
+        },
+        {
+          "mode": "0644",
+          "path": "dsh-think-zh/client.js",
+          "sha256": "1dba36f98d6d1d9d9f666a22b8bbcaf82fa27d07812b05afee5cb077f9db013d",
+          "size": 15043
+        },
+        {
+          "mode": "0644",
+          "path": "dsh-think-zh/cordis.patch.yml",
+          "sha256": "28b718c8c720cc20d4b9b173e9d9e445e1f6399cdeec68a93374f42d5ff3be29",
+          "size": 508
+        },
+        {
+          "mode": "0644",
+          "path": "dsh-think-zh/lib/config.d.ts",
+          "sha256": "9d6530aac4ee57a48816e3cf08e16e3b7489fa248ecb46adb94e816ccfeca598",
+          "size": 4011
+        },
+        {
+          "mode": "0644",
+          "path": "dsh-think-zh/lib/config.js",
+          "sha256": "dfaeb3ea3ef6f9623c216115b1add275ee50539e4cff717a41514e2a5964de2f",
+          "size": 5517
+        },
+        {
+          "mode": "0644",
+          "path": "dsh-think-zh/lib/index.d.ts",
+          "sha256": "e8dd60954c44b4d9de4f9a20c72cb51d58231c988d8e0410055e45d53f3e1cb0",
+          "size": 882
+        },
+        {
+          "mode": "0644",
+          "path": "dsh-think-zh/lib/index.js",
+          "sha256": "e0b9132ddc014be7bca83f6e9e51340799f210b772702c16077879f7c8d17b66",
+          "size": 2921
+        },
+        {
+          "mode": "0644",
+          "path": "dsh-think-zh/lib/injector.d.ts",
+          "sha256": "800700cd929dc28d1408b7f28520302b7c134b96a3febca82c6a12cb7a0cde36",
+          "size": 1602
+        },
+        {
+          "mode": "0644",
+          "path": "dsh-think-zh/lib/injector.js",
+          "sha256": "97f203fb5972369ceca48d48eb635d68a419e6938e275ade52c507575f0a9d96",
+          "size": 3917
+        },
+        {
+          "mode": "0644",
+          "path": "dsh-think-zh/lib/preturn.d.ts",
+          "sha256": "723e2d0c38edcf17b62f5f4197bfda4cad147d4f7796d2d3cb98bf8e3fd1e25b",
+          "size": 1664
+        },
+        {
+          "mode": "0644",
+          "path": "dsh-think-zh/lib/preturn.js",
+          "sha256": "00cbf5fa88031e2b17d599d2805e936831aa38f181e5436cd5c3c69cd252d0f0",
+          "size": 3292
+        },
+        {
+          "mode": "0644",
+          "path": "dsh-think-zh/lib/runtime.d.ts",
+          "sha256": "a4ac4a33c7db941c60b473656630064d8b4e1f3f8ed06d889ad8bf4ac0b7f5d6",
+          "size": 634
+        },
+        {
+          "mode": "0644",
+          "path": "dsh-think-zh/lib/runtime.js",
+          "sha256": "0fa6bc56134dc9b03db14f5c01388444c4de27b46593aad65c794e92642c4361",
+          "size": 759
+        },
+        {
+          "mode": "0644",
+          "path": "dsh-think-zh/lib/types.d.ts",
+          "sha256": "ff2263edbcf87a16d5a25e8a347d415960ec33de91e1746a3c904a5c0695972d",
+          "size": 2443
+        },
+        {
+          "mode": "0644",
+          "path": "dsh-think-zh/lib/types.js",
+          "sha256": "f6d6dc081abc2209e8281da3242d1dd99a84d73984fdb3de38d1f618c864f484",
+          "size": 180
+        },
+        {
+          "mode": "0644",
+          "path": "dsh-think-zh/package.json",
+          "sha256": "958964a9b4ef39bb91f2d736f361fde8c49a5cc35271a78ca28a04c2aff821ac",
+          "size": 2098
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-ui-html/LICENSE",
+          "sha256": "8e66f4e41e5833600fac03dc3c915c44da612c97416281c0ed011d0e8813125c",
+          "size": 1066
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-ui-html/PROVENANCE.md",
+          "sha256": "9335d1f336abbb3cfa5bdd45c0e8e58ddce315dfb15f1e9988a50137cb0bf5ba",
+          "size": 7665
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-ui-html/README.md",
+          "sha256": "f8ff0d2dbf3d7512be1098bfc8bf2a2c8be83486b15f62c58db6253188af5c89",
+          "size": 6347
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-ui-html/cordis.patch.yml",
+          "sha256": "d6795b1fc19162703e6a78e917ff7f7fadf3bf5235220902f4f8c740130cc93c",
+          "size": 1431
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-ui-html/icon.svg",
+          "sha256": "a9141195c8c6fa9ee97a31fce1598e1564c1111f64621970c591e4ba6ef9b8b3",
+          "size": 707
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-ui-html/lib/bridge.js",
+          "sha256": "6df55279cce1ffe6820cae235ef0be3e32594057958718de82e27e814f505ddd",
+          "size": 24404
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-ui-html/lib/client.js",
+          "sha256": "72c9d7258bf7c0396d808c73eb8fbdb97c781d2bf461474c4085e8de58a80762",
+          "size": 80974
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-ui-html/lib/config.js",
+          "sha256": "20b7a7d8d809fb5003a484afb48e17d2cfc667dc178e3e4deb23aebc2f67125c",
+          "size": 5473
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-ui-html/lib/index.js",
+          "sha256": "1bb1eb0efb37a1260e10433586802b56bc7ed126308a6d35f845b3e12d143fd4",
+          "size": 7118
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-ui-html/lib/protocol.js",
+          "sha256": "6f986c25ad3b78c9a469b1e0ddf37bbe7e5d713c748cc61990829ced64f8c657",
+          "size": 12511
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-ui-html/lib/tool.js",
+          "sha256": "0c0fa84caf038f40bb75d9938092f66fc8ec7db07051a3dd4a3aa20a80139120",
+          "size": 12710
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-ui-html/locale/en.json",
+          "sha256": "2aaa664f0b4fdc60e0e3bac619dae11665adfdbbc85b3bbaa44aed15fa5b64b7",
+          "size": 262
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-ui-html/locale/zh.json",
+          "sha256": "319d3d46781f4f8e769a8fad4cce9e07de6b397d1c96d9d437d3c2c49127f74f",
+          "size": 235
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-ui-html/package.json",
+          "sha256": "3760d8cca3ed02e71618af818f140ce585fb6541b07e538f5d9b197aab5bb345",
+          "size": 1478
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-voice-hub/LICENSE",
+          "sha256": "b03f61710dbaad309c46c443f56586fa0c9026371cb3948ab64208ca6a904f91",
+          "size": 1185
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-voice-hub/README.md",
+          "sha256": "7c264492965c6aeb8ea69069c5d6c889d2c61e6e0361a8a17a620e8205868da8",
+          "size": 16122
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-voice-hub/assets/architecture.svg",
+          "sha256": "1dff425d6d17a8c675ff8feaeab6eac8e9c4410881bc6501efc936e9fa988668",
+          "size": 5898
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-voice-hub/assets/demo-voice-flow.gif",
+          "sha256": "1e4d5dd7f2a29e502a83da5e3ad271fa2d8cd707a2cdd983b2db0d93b93ee9bb",
+          "size": 124519
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-voice-hub/assets/duplex-banner.png",
+          "sha256": "f60f3f6f84c34673bcfa6debf02dd362e21ae09558f2fa2af6094a289a09ad23",
+          "size": 771758
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-voice-hub/assets/hero-banner-v2.png",
+          "sha256": "2954973e13613e529469c9dd55a6306938d76be929019ff2ac3edd4ecc591c47",
+          "size": 970366
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-voice-hub/assets/kws/LICENSE.sherpa-onnx",
+          "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+          "size": 11358
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-voice-hub/assets/kws/SHA256SUMS",
+          "sha256": "0625e97b0324610026d48548aa962fb9344710499c1a5dbf324f08bf326bb4cc",
+          "size": 451
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-voice-hub/assets/kws/THIRD-PARTY-NOTICES.md",
+          "sha256": "6b048a6b908de1c199a8e417609e888058aa1035817cd6a27df934dd0f748b6d",
+          "size": 1891
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-voice-hub/assets/kws/kws-capture-worklet.js",
+          "sha256": "b80355c9eafd2d51bf8675e9cf8fb4a047663a71070d5a48d18f560bcb00f9f1",
+          "size": 1281
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-voice-hub/assets/kws/kws-worker.js",
+          "sha256": "a5e079357b30c0ca46cb0f7772f6322c5be625e44f895dae990bfc0997e1361a",
+          "size": 3582
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-voice-hub/assets/kws/sherpa-onnx-kws.js",
+          "sha256": "03b44e372795fd907e84eecd29419e1d052dc6704ac06935c9bf9fe19b3e3434",
+          "size": 9925
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-voice-hub/assets/kws/sherpa-onnx-wasm-kws-main.data",
+          "sha256": "3ec799f46247746484601b8f67f12d36369e9700fd191038f0f4f646ac9a5089",
+          "size": 5027388
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-voice-hub/assets/kws/sherpa-onnx-wasm-kws-main.js",
+          "sha256": "aeea5586a77af01bbac882d81f2a57a61d81d766aafafc829c573dfacd9b8d6b",
+          "size": 81800
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-voice-hub/assets/kws/sherpa-onnx-wasm-kws-main.wasm",
+          "sha256": "952abe4768fbb12117e46259159b7c29c052703edea5fbe77dea5cdc7e58ee0d",
+          "size": 12752155
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-voice-hub/assets/kws/tokens.txt",
+          "sha256": "72316508d9119696145abc6f1f8cdc46287535c34e5ce7e595f845cb1499cf2e",
+          "size": 1627
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-voice-hub/assets/settings-actions.png",
+          "sha256": "229e17bb565467eaacdcf14f6eeadfb4c579b17c1ddc6f1944169d3609132c79",
+          "size": 126447
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-voice-hub/assets/settings-panel.png",
+          "sha256": "2b60499c5283e5ad862bb524f19373523b2e461e78f9b8c42878ba5dc1902f77",
+          "size": 134873
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-voice-hub/assets/social-preview-card-1280x640.png",
+          "sha256": "ac27550c4a5816c918ff07ce9ce516a94eb6e0b39803abc14a8747b163476a98",
+          "size": 581579
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-voice-hub/assets/social-preview.png",
+          "sha256": "e557824ab2ef47f3b45eecb859d99105424e5ca0415bb0fa52817ed69f8e1120",
+          "size": 1372153
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-voice-hub/build.mjs",
+          "sha256": "3fa8f6244a702f60a747497e712ae5595d4c4f3141623ec87465ee53f5c593b5",
+          "size": 7162
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-voice-hub/cordis.patch.yml",
+          "sha256": "9acbba5194a4175bca79cd0b0295d33a972cb7d7fa6135b93006e4793f7f62cb",
+          "size": 229
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-voice-hub/lib/client.js",
+          "sha256": "5fe7a13c6940b661abd47f42b32f1eef31d69ece128ee310b19f860203064187",
+          "size": 1548469
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-voice-hub/lib/index.js",
+          "sha256": "4da400941d10c8aeca2a2936c8c9ea3bff1a9470eb2c13a05fbc7fb9d1b40796",
+          "size": 913999
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-voice-hub/lib/msedge-tts.cjs",
+          "sha256": "07a3ecd3c6aaf993618c16ed6ad9a99e410c80ff131e6ef6e8d5e0fe2310258c",
+          "size": 769930
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-voice-hub/lib/sense-worker.mjs",
+          "sha256": "09227ecbc3729f142a3a488b40463499391813b7b8a8160ff9ab463b1cd9ff73",
+          "size": 3531
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-voice-hub/lib/tts-vits-worker.cjs",
+          "sha256": "6d38dd5bd766c12fd73faa4868719c1ca0497184d7e9dea0b9bd8bdc72028e67",
+          "size": 5113
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-voice-hub/lib/typert.host.d.ts",
+          "sha256": "5e2d26ee86d0fe170dac8cd3f5854e67bdea334c57f40a5766ace57b8304c17d",
+          "size": 123
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-voice-hub/lib/typert.host.js",
+          "sha256": "a33e48a739e163385038498cee2b30b045d60a2ba3ab57c825fb76e830536b54",
+          "size": 2511
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-voice-hub/lib/typert.remote-client.d.ts",
+          "sha256": "41f1434ae66c8fe0187974cbd094f7fc097a64ac674684f186d1d8a18d1bd610",
+          "size": 869
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-voice-hub/lib/typert.remote-client.js",
+          "sha256": "1655473bec7bc2957dbd92a400d6a2bf0ff17d9d2ac90b64feec4df21477197b",
+          "size": 2451
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-voice-hub/package-lock.json",
+          "sha256": "9bab558eacb0ef152b0096fc79cf4c81b5588b1fa2194924ffe0bfa17ff05d1e",
+          "size": 62297
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-voice-hub/package.json",
+          "sha256": "3c3d41217610e881ecac211edd0cfaf92932f7f242cb048b5e8851e0605d6ed8",
+          "size": 6234
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-voice-hub/scripts/analyze-fixture.mjs",
+          "sha256": "638088753dddf62ff5c27449db5dce24968b399e2c9d30fd7bad93d1f09225ab",
+          "size": 16684
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-voice-hub/scripts/bench-asr.mjs",
+          "sha256": "d28ad890c6c1454beb9955ffeaca9e319f9f2ceba86e3c2d904521dfcc31a666",
+          "size": 9954
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-voice-hub/scripts/bench-echo-gate.mjs",
+          "sha256": "0c7ddb3e09d4e6e16951d3ff6637232caf63cc26b74440881474cb34e17136d9",
+          "size": 13306
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-voice-hub/scripts/check-anchors.mjs",
+          "sha256": "328217921f4460df19c98ddf625610dc0e5ee0c97fb76106ac6a93d72cfcf9bb",
+          "size": 4045
+        },
+        {
+          "mode": "0775",
+          "path": "dsh-voice-hub/scripts/ensure-core.sh",
+          "sha256": "03da4106cb112d599efffdab3b2e30df0ebd84919c6110ed5ca97811851990ea",
+          "size": 2826
+        },
+        {
+          "mode": "0775",
+          "path": "dsh-voice-hub/scripts/full-e2e.sh",
+          "sha256": "a9e70969a039dcbd527c246c08e4b19a37f6408057c05348bdc6ced1297b253c",
+          "size": 10690
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-voice-hub/scripts/list-voices.mjs",
+          "sha256": "83221eb37dcbf3c90b9b704eb6bbfc3c0b8fa14a7cf221428e7097dfc5a39ae3",
+          "size": 1213
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-voice-hub/scripts/prefetch.mjs",
+          "sha256": "24af43ad30b4b0b149abc1afc8c3f9613605e2e6489dc341c2bd4444e1a1b526",
+          "size": 12251
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-voice-hub/scripts/smoke-client.mjs",
+          "sha256": "26db2950d655c868c092cb9342ba3c23b87e67eecea45a03e3e5cf5b138ebab7",
+          "size": 7559
+        },
+        {
+          "mode": "0775",
+          "path": "dsh-voice-hub/scripts/smoke-runtime.sh",
+          "sha256": "094fbb13916d5b1f910726f740c5b20d0d2d3cfd4c6b17ce5dc6a8607b66f92c",
+          "size": 5562
+        },
+        {
+          "mode": "0775",
+          "path": "dsh-voice-hub/scripts/typecheck-dual.sh",
+          "sha256": "8a1265a86bf1c85c1be6b01dd3945042e0e1f1d08178f47044f35f78dadbfeca",
+          "size": 3601
+        },
+        {
+          "mode": "0775",
+          "path": "dsh-voice-hub/scripts/verify-dual.sh",
+          "sha256": "e00685ec3e43436e491e3c336c7e286bb17ff4856b359c64a115b614c044d438",
+          "size": 3791
+        },
+        {
+          "mode": "0775",
+          "path": "dsh-voice-hub/scripts/verify-product.sh",
+          "sha256": "ca3889f2c4aae061850fd763b0b3d70fad7a31e28d1adff58de55abdb7ab8f84",
+          "size": 4127
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-voice-hub/scripts/verify.mjs",
+          "sha256": "780701e75d9a556773cd275d9397367b2158ae5d1e15a7dc49cc228654325c7e",
+          "size": 1561
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-voice-hub/src/aec.ts",
+          "sha256": "c62fc25c1f1a0292358be06fddbf1324527e283dc87619ae7efc6456f84c0618",
+          "size": 7871
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-voice-hub/src/ambient.d.ts",
+          "sha256": "502c0cbdf44c7a878e480da3a9bcc096f01ab1af030d25384f773cf64aeb5a74",
+          "size": 197
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-voice-hub/src/asr-host.ts",
+          "sha256": "9c3afb0ca234cdd0b1b79bf0e989acba67826f5542e03e11a78eb9663c8c1bad",
+          "size": 46627
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-voice-hub/src/asr-remote.ts",
+          "sha256": "8491a9090690f320d5f70fa63c53b3f61da93a4332d9991e086e560c3d5f3ece",
+          "size": 8597
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-voice-hub/src/asr.ts",
+          "sha256": "8d37aa04f40d65f6a751aa11004bffd01ee3ca58d2dc45788dcc85961fab5d95",
+          "size": 59896
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-voice-hub/src/audio-worklet.ts",
+          "sha256": "f18ab1ce02c9110c7ed6b55f3093b7a6d5b617399b8eb3f7d54445bcf518720a",
+          "size": 3240
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-voice-hub/src/client.tsx",
+          "sha256": "c6c79c44733327bd5ac227f0f31d97c971b658c624ecf12df283ad35cd8643ce",
+          "size": 149958
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-voice-hub/src/emotion.ts",
+          "sha256": "92c51af23c3e60d9dfc45c0215acf07fdb03c88424f783a0f52a295cd802de7b",
+          "size": 5128
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-voice-hub/src/fixture-recorder.ts",
+          "sha256": "bd97e293f65ed71ffa250d24179e968a259a0c09375190565b76d9d3522d3afc",
+          "size": 13195
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-voice-hub/src/index.ts",
+          "sha256": "c702e491d9fb47dabc00f3c4aef77be28fca2144b255b54face98efb49a02728",
+          "size": 76693
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-voice-hub/src/kws/audio-capture.ts",
+          "sha256": "1de352a789ee15c337c6278239d06c27a559a5b0e85c0c4d3a41898068b09812",
+          "size": 2651
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-voice-hub/src/kws/keyword-tokens.ts",
+          "sha256": "79c2ac58cd19935f4582dac14366b008dd36e3498923e05a3178e159bbf09aee",
+          "size": 4035
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-voice-hub/src/kws/model-tokens.ts",
+          "sha256": "8ef84cb654acf710ba799e0df15dbe45ab87fa7b9468f0cb098342406050f482",
+          "size": 1346
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-voice-hub/src/kws/sherpa-kws-engine.ts",
+          "sha256": "11838c71b877562222f7c2d7b41fbdf6b0362676a2c20c2bec11438e91a3bc7e",
+          "size": 10125
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-voice-hub/src/kws/types.ts",
+          "sha256": "7dc2283095f4cd59a96322376653ab152422d5ed18a2241d4b5be88889b015e3",
+          "size": 476
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-voice-hub/src/models.ts",
+          "sha256": "9cc19cd2a04e235a0253c48ccc034ecfcd575223731cd0d8a1826b4ccd0b6df0",
+          "size": 11770
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-voice-hub/src/msedge-tts-compat.ts",
+          "sha256": "516795559a6177b5f59f0bab51397da979347152198761bb7dc8883de6274554",
+          "size": 391
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-voice-hub/src/resample.ts",
+          "sha256": "b8f6c96e9b7c5b6bb98ed9b8079d3927976f5dee71624091fe9bfedfe31dc8bc",
+          "size": 986
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-voice-hub/src/security.ts",
+          "sha256": "d911cf66eaad5bce96a0760e38c0ce075972e5ca60a171ab5743b41dc770eccb",
+          "size": 3069
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-voice-hub/src/segmenter.ts",
+          "sha256": "152eb1854993a596e7451a35dc736d20f85cae9ce07c6bc87787b636e4592ff5",
+          "size": 4560
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-voice-hub/src/send-command.ts",
+          "sha256": "cecac7d35c80db2bdc8bef96d75dd02eb6387cb2386e4456a3822f8e9e807d9b",
+          "size": 632
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-voice-hub/src/sense-worker.ts",
+          "sha256": "427bf0fb3b05df18c19a5852b0e4eeac6b8b06aa7abe94aec7093bd193cffbc9",
+          "size": 7497
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-voice-hub/src/service-check.ts",
+          "sha256": "0c4ce239ad84c4e83db00f0e855ac6ee0f80f99ca1e9c1aedcfed7db9fc9aa58",
+          "size": 4573
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-voice-hub/src/service-config.ts",
+          "sha256": "d95d5fc2e5127acd1df69bf9c269bc65f594dd214af73c8640781fd402b266d3",
+          "size": 7427
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-voice-hub/src/service-settings.tsx",
+          "sha256": "3724689922a1360174c3d0cd147aa2ee1c9e31ded6bef827eb86c125359384ee",
+          "size": 12739
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-voice-hub/src/settings-form.tsx",
+          "sha256": "5da02ed6e8a8df97303bc47e560e1dc87c646e2ff056b25c0400f7ee3c56aca1",
+          "size": 52885
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-voice-hub/src/sherpa-onnx-node.d.ts",
+          "sha256": "5cdc1373849218404c3245d654598fa78452e51e63b4e2b7dc4cbded352a118d",
+          "size": 499
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-voice-hub/src/speech-summary.ts",
+          "sha256": "8e6c2eb24873cbf03b3e6e3c8f00f542273929e0802d0f61e9c93ea523580558",
+          "size": 9168
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-voice-hub/src/strings.ts",
+          "sha256": "eb5deb3abf1b7f338c1354627bb0de54c918c70f4ecf06a35005fa89a6dcb2cb",
+          "size": 12905
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-voice-hub/src/tts-local.ts",
+          "sha256": "5d64603064d2b9a443a931b1f08f54867b5143244a16b6c088080ed4a5be558d",
+          "size": 24353
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-voice-hub/src/tts-queue.ts",
+          "sha256": "dc10c422f1c5cbcd783f4a5a444300d906c75603d9f7573f7f03ed3e20cfef9e",
+          "size": 15070
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-voice-hub/src/tts-remote.ts",
+          "sha256": "fbc41bb397c49eb53b41a8e520fd54a010c93d1c72342381e59ebe676b420adf",
+          "size": 4892
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-voice-hub/src/tts-vits-worker.ts",
+          "sha256": "85d67a347bc1da2bb8fc03c7f3189dcc4004a7b20a7b7f04754fc677657dbd1b",
+          "size": 6155
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-voice-hub/src/voice-remote.ts",
+          "sha256": "74b12026be1a83a4d579e1f4a78cbd7edda8eabf3f1b45287765021b755a279d",
+          "size": 2370
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-voice-hub/src/wakeword.ts",
+          "sha256": "365211f346a7ff6fb3804425f842ec069946ce068bdca4042bdbc20019623b25",
+          "size": 5995
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-voice-hub/test/aec.test.mjs",
+          "sha256": "66bb38cd1b988904a68cb54fc9a5fd2b6a8cdb594cb7a90cd833867d283149ec",
+          "size": 9585
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-voice-hub/test/asr-host-rebuild.test.mjs",
+          "sha256": "1d0503a8b683c24a8dc0c11b9e6019f5d8ae57c9ad24f657a3d3d71acfcb6df5",
+          "size": 7123
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-voice-hub/test/backchannel.test.mjs",
+          "sha256": "903026988bc4a362d0a403707cc8ccddde72129463f28bffc76716e6841bc979",
+          "size": 6121
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-voice-hub/test/barge-in-detect.test.mjs",
+          "sha256": "20dd600cca894edb752b0d47ce190a1ef9110cad3550a8730f5033f98b5f7238",
+          "size": 7944
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-voice-hub/test/barge-in-manual.test.mjs",
+          "sha256": "0af94466d81cdde7e11e963ee53770527cebd6ca3910fee3c74f09a60ddc85fd",
+          "size": 6946
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-voice-hub/test/browser-switch-sync.integration.mjs",
+          "sha256": "823ea1a029dfa7ed8541beca06d7e65c954419214b6c9507410e53ba7f6893ca",
+          "size": 5650
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-voice-hub/test/browser-voice.integration.mjs",
+          "sha256": "3b7bfa62b051d4491d9f4b66b30dabc6892a81672578e1ff046d9149ea3e1549",
+          "size": 14321
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-voice-hub/test/browser-wake-send.integration.mjs",
+          "sha256": "1c919a7b6c78f5c3a837f41dbf39b01b5b0044d6b72e6e6749b039416c8d9784",
+          "size": 7752
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-voice-hub/test/caption-a11y.test.mjs",
+          "sha256": "4bfbc765deb7ae082c16dfe57a8a8a1b8c55344e553b582935aa02e615446c45",
+          "size": 8688
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-voice-hub/test/deepseek-summary-bench.mjs",
+          "sha256": "7fcf46eb56261857376635f898084a5e445a5de6125813ef2781fa05b5221b38",
+          "size": 5920
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-voice-hub/test/detect-route.test.mjs",
+          "sha256": "0141a8ad9ef4f85051621115cc49b8b8b8163dcf5c8ea6fcd43507d97ce952fa",
+          "size": 4952
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-voice-hub/test/download.test.mjs",
+          "sha256": "5e2661b1a3b94771a96ca048d324303f95c231e631d07fdcebb2d7064857e23c",
+          "size": 2222
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-voice-hub/test/emotion-integration.test.mjs",
+          "sha256": "832d9f4647e4310a535c9f6626363371ac49e09896ec4d6c1bce89990eeabc51",
+          "size": 8137
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-voice-hub/test/emotion-tts-local.test.mjs",
+          "sha256": "f12ef1fe0f3b93b70776c898975fc7b389b338a65447257cd3f3cacd250ea01a",
+          "size": 13644
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-voice-hub/test/emotion.test.mjs",
+          "sha256": "720ea79401259b7f3862e81b2a00b15f84c7491201f5bdb67c1763bf97f3aa3d",
+          "size": 7067
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-voice-hub/test/endpoint-short.test.mjs",
+          "sha256": "3ae9c3309f64a01851e91e5ecd7c2cf35ff31ee22053e5d4503390e70daf22b4",
+          "size": 6800
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-voice-hub/test/endpoint.test.mjs",
+          "sha256": "e2776c61043c123903d40af21aa790e2f7f80b7b54261fa82a45e8d3ed90fb58",
+          "size": 2029
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-voice-hub/test/hold-clear.test.mjs",
+          "sha256": "eeb80eef8a3eca36051f69ce9398adb01566b453264d209c071daf8297082f69",
+          "size": 4252
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-voice-hub/test/integration-fork.mjs",
+          "sha256": "9bd002ae0d2000374f0d07c0e20d3886b1ab0a4a206678643f90129d0aa57dbc",
+          "size": 9759
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-voice-hub/test/matchBackchannel.test.mjs",
+          "sha256": "2d414ae426cb1a1c90fa2336fea41697985169831df2881ffa5a7796d05c2e0e",
+          "size": 15368
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-voice-hub/test/preview-error.test.mjs",
+          "sha256": "de4b07609fb42c73218c7c8b332dd41180151a60493f48fe828a81ea68da3e44",
+          "size": 8788
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-voice-hub/test/reasoning-wire-probe.mjs",
+          "sha256": "8c9bedb52845848257f4e1c0efc65a4ff59d0baad440cdfc4c08beb8b6fa0bb7",
+          "size": 4205
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-voice-hub/test/remote-endpoints.test.mjs",
+          "sha256": "73112d4ea9ee84c45c6f34e6bd2adefa40edbddf1241ded62888d07a42ad6f7c",
+          "size": 4132
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-voice-hub/test/remote-services.integration.mjs",
+          "sha256": "d6897d60f99d10abb7f698a0267f9a1f85ed21fea3a716a4c231251a890e49f7",
+          "size": 2461
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-voice-hub/test/resample.test.mjs",
+          "sha256": "e38ee9b601279ab9dc80eef44d0897a4bc583a07c9e50374755df432125807a0",
+          "size": 1692
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-voice-hub/test/runtime-summary-browser.ts",
+          "sha256": "b0133731b9e0a7e2200c290cb1449b6163281574a5ff3849aa5c330be1bf246a",
+          "size": 15609
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-voice-hub/test/runtime-summary-probe.ts",
+          "sha256": "e0ef856b4131f5d4026019d033dc2ba50bddd24816cc3c7e2ec88a7fe2da4b0c",
+          "size": 5543
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-voice-hub/test/segmenter.test.mjs",
+          "sha256": "daafb701f649fd2b44220c58927d29a72859602d0e3d735626b0726b734e7301",
+          "size": 4861
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-voice-hub/test/send-command.test.mjs",
+          "sha256": "3bf4a280993973d5b936a4d028a25aa073d5668441098d1b7ef719a0b3f440e4",
+          "size": 6026
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-voice-hub/test/sense-lang.test.mjs",
+          "sha256": "ff3ad158fc4fa85e869c1471e02f96015061e81b0896572514260d24410575fc",
+          "size": 3252
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-voice-hub/test/sense-worker.test.mjs",
+          "sha256": "bb3da6ae0d88305dd32ae0ff57f93026cee43f0f8bd9bff39d1ae5fb72bc5702",
+          "size": 4236
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-voice-hub/test/settings-load.test.mjs",
+          "sha256": "e67a4a4b175f0b72e5d7d08961c7beaff8144362a7b5c5ec9ccd05b4be34b5f4",
+          "size": 8119
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-voice-hub/test/speech-latency.test.mjs",
+          "sha256": "c55b9dd3af834713be310db4b0996b2dbb467e3e9d2ecace1a175ab692f10b37",
+          "size": 14046
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-voice-hub/test/speech-summary.test.mjs",
+          "sha256": "8638b397defd8098d9577749d3e2237db30f9f3f4aaee71aa167a315c2f7cea0",
+          "size": 4264
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-voice-hub/test/strings-coverage.test.mjs",
+          "sha256": "d0d632a36e696d9a0ba4144c935852cc486ba68ae3a848edfd808ad021fa63e5",
+          "size": 17338
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-voice-hub/test/summary-delivery.test.mjs",
+          "sha256": "cfaaa32574f273ac96d0942cf6370c8b51a63963984b29ba209f0f4c97e5a90d",
+          "size": 8190
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-voice-hub/test/tts-playback.test.mjs",
+          "sha256": "efb41615884c2903a1ca5ce29376f0dd5696916917c11821085534c7aa5524cd",
+          "size": 6384
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-voice-hub/test/verify-bazong-path.mjs",
+          "sha256": "b95cd08556e361d5e3528a5e72f33d39f55c3fee714bcfe80ae99f6e0aecf7b6",
+          "size": 3614
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-voice-hub/test/verify-client.mjs",
+          "sha256": "43de477f2fc0a169218eb844ed700c77e880d6ae26d4e4af27f0d07043fa64b8",
+          "size": 14344
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-voice-hub/test/verify-kokoro.mjs",
+          "sha256": "07db889b3864619ebccdda901c9b6f1e6781de9b2ec03ada212df688e6f464cd",
+          "size": 2093
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-voice-hub/test/verify-preview-loop.mjs",
+          "sha256": "c63a9b6424772f6fa1349d2a09a5739f9328b65abfd0658e6e5d0df684cefd6c",
+          "size": 2855
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-voice-hub/test/verify-speaker-gender.mjs",
+          "sha256": "f6c0bd169daee3b05df45f79ee2696c4ea6f750f015960f5a00e90b2e1fdbbbc",
+          "size": 2171
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-voice-hub/test/wake-flow.test.mjs",
+          "sha256": "9e4bf61ff11ddde4363720fa3a85225b430d4c1e43582dd52f1c3dd492b91832",
+          "size": 18649
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-voice-hub/test/wake-standby.test.mjs",
+          "sha256": "3bb74bbe45d816329779003987dbaca924f967a2ccc8eb874e465b3c3abe8c0c",
+          "size": 10212
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-voice-hub/test/wakeword.test.mjs",
+          "sha256": "64c06ca271952bcc88b6f9951686a515006eb44f228f5bc1b101a799befdbc19",
+          "size": 9592
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-voice-hub/test/yield-ms-wiring.test.mjs",
+          "sha256": "8d16f422a56b4cee76fe93e20c7bef1de08a525c86a48ede2099b643aaf3564f",
+          "size": 19353
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-voice-hub/tsconfig.client.json",
+          "sha256": "d724c7d711d45ca22f5d27e1cc9a3980ad0b75a9a73c1e02a9ba923cc190a216",
+          "size": 709
+        },
+        {
+          "mode": "0664",
+          "path": "dsh-voice-hub/tsconfig.json",
+          "sha256": "6855e124934052391cce455e89551f65fa80b10a7c3f2c0d30687df6f64d4a28",
+          "size": 598
+        },
+        {
+          "mode": "0664",
+          "path": "emergency-action-guard.mjs",
+          "sha256": "b7e8d011055f5e18721a40014c8ca44d93f9b11a4631a006a4e4c8aa9df7dabf",
+          "size": 5353
+        },
+        {
+          "mode": "0664",
+          "path": "emergency-confirmation-runtime.mjs",
+          "sha256": "4931476a63f7779a1073eeafa6bf04984615bb7a2b09223073fbacbffe214931",
+          "size": 15953
+        },
+        {
+          "mode": "0664",
+          "path": "inspection-preparation-runtime.mjs",
+          "sha256": "991684e6d88126d81f2348fd855ac340fa31ba53a33a8d6dfe74f8f646fe2316",
+          "size": 35825
+        },
+        {
+          "mode": "0664",
+          "path": "inspection-preparation-runtime.ts",
+          "sha256": "c5c6a9733f392daf0bb61851ca82d82176248400d0f713a4be09d9815328a193",
+          "size": 33439
+        },
+        {
+          "mode": "0664",
+          "path": "inspection-report-card/advice.mjs",
+          "sha256": "ea49a8f92493a0724ad59244a3df5b5df0a9f96b01c3ab96fe7df6c29cdf9421",
+          "size": 11662
+        },
+        {
+          "mode": "0664",
+          "path": "inspection-report-card/client.entry.js",
+          "sha256": "e4a979e3092fdfec7a79516fb15bf453850fb0d2c3906ca95c48bae40790ba80",
+          "size": 15851
+        },
+        {
+          "mode": "0664",
+          "path": "inspection-report-card/client.js",
+          "sha256": "326cd1ac7c77d7d6fd837b9f35c4cfde6afeade94123151438d2ffd2b888c86a",
+          "size": 55399
+        },
+        {
+          "mode": "0664",
+          "path": "inspection-report-card/index.mjs",
+          "sha256": "a36c9e840818ca0bf72be91fdb57f0ca6adad4aed19afaf72ffd60a3aca5c2ef",
+          "size": 154
+        },
+        {
+          "mode": "0664",
+          "path": "inspection-report-card/model.mjs",
+          "sha256": "54a642632192b0532b364911ad6969e901c12a2072f0c4b960b3d5e29e23563c",
+          "size": 20104
+        },
+        {
+          "mode": "0664",
+          "path": "inspection-report-card/package.json",
+          "sha256": "3a30b8cc6fbc3fe3920fc001c6037425f22fdb7bdb9fa1a1c6d721713c6b504c",
+          "size": 590
+        },
+        {
+          "mode": "0664",
+          "path": "inspection-report-card/presentation.mjs",
+          "sha256": "47aa28e7f5909233b2bb95b6d6e41b471af9b2a1666c3743e6adf2bf7ae59bb9",
+          "size": 7903
+        },
+        {
+          "mode": "0664",
+          "path": "inspection-report-card/template.mjs",
+          "sha256": "926e9384de6376f1dabdddd25b3692969d6f337f7f1d636b05e48b362b8d14d5",
+          "size": 1608
+        },
+        {
+          "mode": "0664",
+          "path": "inspection-report-card/test/model.test.mjs",
+          "sha256": "48e222c3bd2cac80e32f8bebcaf8a6819ccb141e0b184a00cde8b753b0a84f3f",
+          "size": 16443
+        },
+        {
+          "mode": "0664",
+          "path": "inspection-report-card/test/progress.test.mjs",
+          "sha256": "2b94bfcd6d8673febde63a24863e69a89b3b982183f8024b4e70fb0b89049703",
+          "size": 4970
+        },
+        {
+          "mode": "0664",
+          "path": "mcp-tool-identity.mjs",
+          "sha256": "af03fc3f57b1422fd02c0ef147d1fc328a8c6ac0624de4130d78534e5035e5a8",
+          "size": 700
+        },
+        {
+          "mode": "0664",
+          "path": "model-output-budget.mjs",
+          "sha256": "e874cf6706427d6c16d9755b3a6883e06476619a6220fa56db6d9780488d22aa",
+          "size": 3822
+        },
+        {
+          "mode": "0664",
+          "path": "native-operation-question.mjs",
+          "sha256": "6f1c40e87989b4877a57aecaca2e619d8ec1b87bdd7dc5dd79bb89e4cf9e4b79",
+          "size": 2362
+        },
+        {
+          "mode": "0664",
+          "path": "operation-result-delivery.mjs",
+          "sha256": "b721598a95814f811731f0499230603ecd40b3466cf65c93220ee1b18ad1c507",
+          "size": 19445
+        },
+        {
+          "mode": "0600",
+          "path": "policy-candidate-runtime.mjs",
+          "sha256": "502cee869fa4b309cf72a2a6ed17249a1a318c0ede659bee3d7255e641361a0f",
+          "size": 14877
+        },
+        {
+          "mode": "0664",
+          "path": "policy-dispatch-question.mjs",
+          "sha256": "05b62cb8d6102b1a9e72bec11eebd68b15066095d27dec93264783ac6ae4a26d",
+          "size": 1981
+        },
+        {
+          "mode": "0664",
+          "path": "policy-preview-failure.mjs",
+          "sha256": "e272bb0caf41ddb0b234873a847ea75ef6a5a623ea329f03cb276c04de9ad5ce",
+          "size": 12807
+        },
+        {
+          "mode": "0664",
+          "path": "role-tool-matrix.yaml",
+          "sha256": "0368cabe778d5117131868f689ffd2a5412c0137128c6aad8e8e9d071e73b5af",
+          "size": 5640
+        },
+        {
+          "mode": "0664",
+          "path": "runtime-require.d.mts",
+          "sha256": "8be7c25b2f091a160eb1202d2c7aabb989e747c801069b07a8704a6ed2aca334",
+          "size": 194
+        },
+        {
+          "mode": "0664",
+          "path": "runtime-require.mjs",
+          "sha256": "32a1475016b9fa2abbba93ac326e02afcb94b95cda1a2f3852f92034a98d5665",
+          "size": 549
+        },
+        {
+          "mode": "0664",
+          "path": "schemas/response-plan-input.schema.json",
+          "sha256": "d5835c248c2e624c39a50c44cd5fc9dd734700d23e8f2ef580c565cb1bd861ce",
+          "size": 4119
+        },
+        {
+          "mode": "0664",
+          "path": "schemas/response-plan-output.schema.json",
+          "sha256": "c3d46e77f133bfee9ad8f6fd30b951f931013f4fee7e1381707d88d12e86c33d",
+          "size": 4750
+        },
+        {
+          "mode": "0664",
+          "path": "security-operations-child-guard.mjs",
+          "sha256": "3b9d32c63b0f944cc5f1920eca41c514c1bc131b5b788c44c4d462ef8edec48c",
+          "size": 1489
+        },
+        {
+          "mode": "0664",
+          "path": "security-operations-expert.development.patch.yml",
+          "sha256": "712f21d9ca27f818eb1a430529361975e295afb00851f2b258951c2cdeb75b72",
+          "size": 1648
+        },
+        {
+          "mode": "0664",
+          "path": "security-operations-expert.patch.yml",
+          "sha256": "2f7be6c8aeb006d705b6be2e15539f96422c5c6cfdb6f82a57ee748fdcee626a",
+          "size": 7808
+        },
+        {
+          "mode": "0664",
+          "path": "security-operations-guard.mjs",
+          "sha256": "d3e667a8719b827d33c4b7627336015965e4bb2a289d888d03d9113895a87dba",
+          "size": 46726
+        },
+        {
+          "mode": "0664",
+          "path": "security-operations-ui/README.md",
+          "sha256": "c62c991a508196f70dc62e3341027317f5855cc0b24255d6d4f27db4d7a445e2",
+          "size": 7286
+        },
+        {
+          "mode": "0664",
+          "path": "security-operations-ui/assets.d.ts",
+          "sha256": "f86856eaaf8dfe002a19ae60815b36121bc7b0ec802dee637d3cb7ee58b5462d",
+          "size": 207
+        },
+        {
+          "mode": "0664",
+          "path": "security-operations-ui/assets/agent-avatar.png",
+          "sha256": "08174fb6cbd5eecc13abaa36b9d6b4771b47287483d4b56d5242674d0a691d0b",
+          "size": 168063
+        },
+        {
+          "mode": "0664",
+          "path": "security-operations-ui/assets/live-chatbot.gif",
+          "sha256": "62c92e1cd212435d0c06dd1dffb5f7acbac835e3c502a6a6f24584f00e7afb70",
+          "size": 224658
+        },
+        {
+          "mode": "0664",
+          "path": "security-operations-ui/assets/logo-v1.webp",
+          "sha256": "9bda9587c8b99fc488b93009d62c106625279ddef0d89fc2b4648f5c089627a7",
+          "size": 28846
+        },
+        {
+          "mode": "0664",
+          "path": "security-operations-ui/client.js",
+          "sha256": "06e63a8371b51f380e8e25cf67ede9b926e1c3f1c04f6a01aefe36306f9f432d",
+          "size": 422905
+        },
+        {
+          "mode": "0664",
+          "path": "security-operations-ui/client.tsx",
+          "sha256": "f48b53651a5ba2ee7331fc43bc963fe26b8bdba811452b00ce83b8b97b74c747",
+          "size": 70354
+        },
+        {
+          "mode": "0664",
+          "path": "security-operations-ui/delegation.js",
+          "sha256": "532f15640c5b154399c64a0793ee4320cded4ae9c3ac555685bc5b99af4f05bd",
+          "size": 1152
+        },
+        {
+          "mode": "0664",
+          "path": "security-operations-ui/delegation.ts",
+          "sha256": "316c082724a0005e6c087f1a6f989e6ff0348f3b27d50b8a657693737f19444f",
+          "size": 1093
+        },
+        {
+          "mode": "0664",
+          "path": "security-operations-ui/incident-state.mjs",
+          "sha256": "a181e89bbd048961ef33fa3450fccb0862e85eac6a15001f75579ec5c1e2121b",
+          "size": 4477
+        },
+        {
+          "mode": "0664",
+          "path": "security-operations-ui/index.js",
+          "sha256": "8b7ec6251ffeabe8382d2b5b4a580104b285e7b7293a88a22c01f6b242cce96f",
+          "size": 31515
+        },
+        {
+          "mode": "0664",
+          "path": "security-operations-ui/notification-actions.ts",
+          "sha256": "1c578f544cd57c44d35674b6ea2fd8082dd5474e7f03b617ed08ce0224bf9c7a",
+          "size": 5954
+        },
+        {
+          "mode": "0664",
+          "path": "security-operations-ui/notification-feed.js",
+          "sha256": "71201b0977731e8035f140c6680e98934a3d8ca2d861385f0be9f341b20f57f3",
+          "size": 2700
+        },
+        {
+          "mode": "0664",
+          "path": "security-operations-ui/notification-feed.ts",
+          "sha256": "eee87a8d67d16734d71365effab5caaa5fb2ce1c77ead4b97d4674c9bcd5d575",
+          "size": 3155
+        },
+        {
+          "mode": "0664",
+          "path": "security-operations-ui/package-lock.json",
+          "sha256": "da12c308ffb5808fcd5550b5ac846e7d606ec445a4422e8d597e364163ae3800",
+          "size": 15805
+        },
+        {
+          "mode": "0664",
+          "path": "security-operations-ui/package.json",
+          "sha256": "0a26eb4f7073a2967bd965bc3a5223ce12aa5825bbf1cf90dd066a63f81f2227",
+          "size": 1458
+        },
+        {
+          "mode": "0664",
+          "path": "security-operations-ui/test-notification-actions.mjs",
+          "sha256": "cf053d18829336b8f8d2deeb4016326162c6e125b7ad2300a96e99605dbac021",
+          "size": 6629
+        },
+        {
+          "mode": "0664",
+          "path": "security-operations-ui/test-notification-feed.mjs",
+          "sha256": "786bec9fde94900ed4996145afade93eba08ffbbfd347068850dec638abe0b8e",
+          "size": 4605
+        },
+        {
+          "mode": "0664",
+          "path": "security-operations-ui/test-overview.mjs",
+          "sha256": "0185326dc125ffd5009c30f9a5b5fd8a61809f742d61f08d2b79e6f07b09cb3a",
+          "size": 15321
+        },
+        {
+          "mode": "0664",
+          "path": "security-operations-ui/test-ui.mjs",
+          "sha256": "d5a14199bfb38fd9dd5f80c242abfbedd52b06f348a9a9525a44982669d147e8",
+          "size": 33163
+        },
+        {
+          "mode": "0664",
+          "path": "security-operations-ui/tsconfig.json",
+          "sha256": "1af6ae4c5fafffd115534f4a02a3bb3bcfb3103a403be7956ba5d139b2d958d8",
+          "size": 321
+        },
+        {
+          "mode": "0664",
+          "path": "security-report-download/LICENSE",
+          "sha256": "1d907e7ba9c5876c6c6b64f502fd6ac346b7a12d7a583705d8963e89e56548c7",
+          "size": 1094
+        },
+        {
+          "mode": "0664",
+          "path": "security-report-download/client.js",
+          "sha256": "3f87981252864601bcbac8c4fba886f805cd83b5f57de6d03b656e21cec18023",
+          "size": 34307
+        },
+        {
+          "mode": "0664",
+          "path": "security-report-download/icon.svg",
+          "sha256": "b80ee3b7db17ae024780e0e738e513611b4457129eeff382b8ef223ec5d3a276",
+          "size": 350
+        },
+        {
+          "mode": "0664",
+          "path": "security-report-download/index.mjs",
+          "sha256": "ff0564de39cd560ac040b8d7efe3acf0e6f13dff404e155025ca7d58484f1966",
+          "size": 172
+        },
+        {
+          "mode": "0664",
+          "path": "security-report-download/locale/en.json",
+          "sha256": "474c9403323aefb4b3c0704c24df70c1cff865b6f3810b94dd90100d7f5d80bd",
+          "size": 198
+        },
+        {
+          "mode": "0664",
+          "path": "security-report-download/locale/zh.json",
+          "sha256": "1f73951ebb8e0656ada297e0688a9efa15679e086382132ac6660832ae147091",
+          "size": 192
+        },
+        {
+          "mode": "0664",
+          "path": "security-report-download/package.json",
+          "sha256": "87b023b6b9f96fe1ffc181d4defe4ba5c0629fe14487284d2a6d48ecc4c54055",
+          "size": 879
+        },
+        {
+          "mode": "0664",
+          "path": "security-report-runtime.mjs",
+          "sha256": "a27872e4ce562dfde0976e38ec00948ff7e6341555124a334374524c236cceb4",
+          "size": 72205
+        },
+        {
+          "mode": "0664",
+          "path": "security-report-runtime.ts",
+          "sha256": "6aa8a6d22fb14b2da43e64c5bf4816405aff0fe6b0eae2a87baf777d4329fcf9",
+          "size": 66430
+        },
+        {
+          "mode": "0664",
+          "path": "security-report-source.d.mts",
+          "sha256": "e58f258f8aba5561e101c29e3503fa72843461810243fc5dcc594f255d14e213",
+          "size": 6359
+        },
+        {
+          "mode": "0664",
+          "path": "security-report-source.mjs",
+          "sha256": "9ece44f9612b5684ecdaa4f0156605ceebf7e709a45082db1db9d94398f58172",
+          "size": 54577
+        },
+        {
+          "mode": "0664",
+          "path": "security-run-summary.mjs",
+          "sha256": "389926051e623e7fd928e2fd71f3b62d4f86e9d0381865c84bc3eca7aade90ff",
+          "size": 7311
+        },
+        {
+          "mode": "0664",
+          "path": "source-tcp-runtime.mjs",
+          "sha256": "5c0f2ac256eca40b456820bc2fded3f6f162e75974835914ab950f6d9072cd41",
+          "size": 12783
+        },
+        {
+          "mode": "0664",
+          "path": "test-source-tcp-runtime.mjs",
+          "sha256": "c575ce0ca727f2a1a1d7ca905318510a7489c711a357b9e071f69619b01763b0",
+          "size": 3637
+        },
+        {
+          "mode": "0664",
+          "path": "test-threat-mcp-preflight.mjs",
+          "sha256": "dce22f3b0ec0b84ddf71f7fd172d5e8d654f918a5462d3bcb255d63f224cb6d9",
+          "size": 8066
+        },
+        {
+          "mode": "0664",
+          "path": "test-threat-python-runtime.mjs",
+          "sha256": "b5b25013f3d9e0d1b9e50114803569b60c422cdd69a066eece985a1347fa7891",
+          "size": 1418
+        },
+        {
+          "mode": "0664",
+          "path": "test-threat-report-download.mjs",
+          "sha256": "23243c3f0839adbd036034e5337c85b37b2b2fb6b2a2397b1064efdac9f94cf2",
+          "size": 6034
+        },
+        {
+          "mode": "0664",
+          "path": "test-threat-task-delivery.mjs",
+          "sha256": "7c9a5a5e961c84e38a088ea0e7ade76ad96531a1a4b4889930d27359f5afc6a9",
+          "size": 15823
+        },
+        {
+          "mode": "0664",
+          "path": "threat-analysis.mjs",
+          "sha256": "311d7fa6dc795226bf76933e10c7c6cb90e73c84b8fec2b3cfb5df151e8a1dc6",
+          "size": 33573
+        },
+        {
+          "mode": "0664",
+          "path": "threat-analysis/build.mjs",
+          "sha256": "c2c67fe9c2be7ee94946403c188b353576c1a6ff1b8088694d1a2f67f5781a64",
+          "size": 1205
+        },
+        {
+          "mode": "0664",
+          "path": "threat-analysis/catalog/.current-ai_soc_correlate-tools.local.json",
+          "sha256": "70bb3ddde32fd931ede5a7d5970400de754534305bad7559393e40c6f607cb4f",
+          "size": 9681
+        },
+        {
+          "mode": "0664",
+          "path": "threat-analysis/catalog/.current-ai_soc_detect-tools.local.json",
+          "sha256": "543cd68ab5e583c2421303729b84fc911b8ce1d50075537f449f95e28aab46be",
+          "size": 1774
+        },
+        {
+          "mode": "0664",
+          "path": "threat-analysis/catalog/.current-ai_soc_event-tools.local.json",
+          "sha256": "fea69791041ed82767b392c18a0928ee35e2486164d89a59375e319cf90b0652",
+          "size": 7905
+        },
+        {
+          "mode": "0664",
+          "path": "threat-analysis/catalog/.current-ai_soc_graph-tools.local.json",
+          "sha256": "9d9e3dcc77931aaf40653445a19140bd306448381e234ffd0b72380b899ae1e5",
+          "size": 2446
+        },
+        {
+          "mode": "0664",
+          "path": "threat-analysis/catalog/.current-ai_soc_ingest-tools.local.json",
+          "sha256": "4b3621e38e257daaecacdeddadeef36ffa275715e133955d65aa2021372465bc",
+          "size": 530
+        },
+        {
+          "mode": "0664",
+          "path": "threat-analysis/catalog/.current-ai_soc_master-tools.local.json",
+          "sha256": "194e737dbd3e75df28192f732da1d5704604b96ae83e00738e11eab53c15480c",
+          "size": 2006
+        },
+        {
+          "mode": "0664",
+          "path": "threat-analysis/catalog/.current-resources.local.json",
+          "sha256": "5f28892988662d3d5d4cab1db23cace82b17d3c6ebfbbd9fb8833dd7d9dce9c8",
+          "size": 591
+        },
+        {
+          "mode": "0664",
+          "path": "threat-analysis/domain_projection.py",
+          "sha256": "e8a8c278df9b483837f1bacd08ced25810a3f58a2a820dd1334ed318f324818b",
+          "size": 35252
+        },
+        {
+          "mode": "0664",
+          "path": "threat-analysis/dsh_runner.py",
+          "sha256": "d287a3e90ed8f380a7ed71ffdd8818ffe17f47def466fe1189d6a5a4b3a58624",
+          "size": 36597
+        },
+        {
+          "mode": "0664",
+          "path": "threat-analysis/entity_references.py",
+          "sha256": "a41b7655b2600781c7777d552f6bbb3dfbec762c4ba7ab3eb88117662494612f",
+          "size": 5092
+        },
+        {
+          "mode": "0664",
+          "path": "threat-analysis/evidence_collection.py",
+          "sha256": "c57b921f3ff67981e9418f876b3a7f121c79413072e645099b5291a497d42bc6",
+          "size": 48433
+        },
+        {
+          "mode": "0664",
+          "path": "threat-analysis/fact_attributes.py",
+          "sha256": "cdb126834267cc017bcce8928080cf87509194f336b59aec107ea257b8435826",
+          "size": 4652
+        },
+        {
+          "mode": "0664",
+          "path": "threat-analysis/fast_classification.py",
+          "sha256": "02fb220e67468d312723b7608d9ac41ff812cd9e2a3fca43fb1e2b72580aed8f",
+          "size": 15437
+        },
+        {
+          "mode": "0664",
+          "path": "threat-analysis/forced_output_contract.py",
+          "sha256": "63f75630c8cbbd6dc98bf6364bf1de5864cdc4fb6eff81b6bd5d47927bd1bdfc",
+          "size": 30225
+        },
+        {
+          "mode": "0664",
+          "path": "threat-analysis/fusion_contract.py",
+          "sha256": "8f7ec6ad564a60d3fe20b7d7ed1ec2bb1b3dab1c54ef63a7128c7b8c38c9e399",
+          "size": 9395
+        },
+        {
+          "mode": "0664",
+          "path": "threat-analysis/fusion_pipeline.py",
+          "sha256": "eaa006930bb8734cbdd850737411290522fc380a3162a24216b3ac59ca9e8843",
+          "size": 12749
+        },
+        {
+          "mode": "0664",
+          "path": "threat-analysis/incident_scope.py",
+          "sha256": "a3009d3dbf4e9b3e4a05c7f6bb094565a71fbb5aab51b431a6d75dc4fcc488c0",
+          "size": 31074
+        },
+        {
+          "mode": "0664",
+          "path": "threat-analysis/mcp-group-bridge.mjs",
+          "sha256": "6c4a2850b8b87f02a2f3d5db67ab7f79a762eb162585544990ffc9130d5e6c2d",
+          "size": 20925
+        },
+        {
+          "mode": "0664",
+          "path": "threat-analysis/mcp-group-bridge.ts",
+          "sha256": "905e5089a96fe5d28add296c43dea9d2a35fb6a434070c9d8e273032ab07d313",
+          "size": 21181
+        },
+        {
+          "mode": "0664",
+          "path": "threat-analysis/mcp_gateway.py",
+          "sha256": "d7fa628c1e5fdf41d41bfdecc22a284f2e5ab9e47346280154dca9bcd4018b01",
+          "size": 7867
+        },
+        {
+          "mode": "0664",
+          "path": "threat-analysis/model_inference.py",
+          "sha256": "cec2fe553b3b1ed7a7493538592aad6533b691a21d00f61329f9e1a6afb991f6",
+          "size": 12815
+        },
+        {
+          "mode": "0664",
+          "path": "threat-analysis/model_input_compaction.py",
+          "sha256": "0854d14a7ea6b6fe177e4c20420e07bdbb4417cdb659e2d95baef77c97558f19",
+          "size": 25308
+        },
+        {
+          "mode": "0664",
+          "path": "threat-analysis/package.json",
+          "sha256": "c1e692052d14b53c032bf97142b31641bc2b838f6a72736240dce2a1d9ee0bd4",
+          "size": 155
+        },
+        {
+          "mode": "0664",
+          "path": "threat-analysis/prompts/threat-analysis-system.txt",
+          "sha256": "1b8fdcb80ae58332392fdc4e1a0e6fdbab449f7eaff6290c44f08ab42abd10a1",
+          "size": 12540
+        },
+        {
+          "mode": "0664",
+          "path": "threat-analysis/python-runtime.mjs",
+          "sha256": "9de20dae643baaadb77174e44620212d3e8d81ac182861057e349f426399085c",
+          "size": 921
+        },
+        {
+          "mode": "0664",
+          "path": "threat-analysis/report.css",
+          "sha256": "29e4f72e137d72091275d7fc7a5e9f03f3c096832421072652026d81b8d64bb8",
+          "size": 4397
+        },
+        {
+          "mode": "0664",
+          "path": "threat-analysis/result_delivery.py",
+          "sha256": "bc20e9de7baed4d95c31719b84ffd1551c32096cf80ded58743738095e00fb9e",
+          "size": 22488
+        },
+        {
+          "mode": "0664",
+          "path": "threat-analysis/result_storage.py",
+          "sha256": "164df893effe25bc2c11825c760d43d984c46596a295aa6e5253384936ba96c3",
+          "size": 9760
+        },
+        {
+          "mode": "0664",
+          "path": "threat-analysis/rule-review-policy.json",
+          "sha256": "4bfc94de6966ad47e36d4997934c8862885674e1065c135e32961fc044755091",
+          "size": 39
+        },
+        {
+          "mode": "0664",
+          "path": "threat-analysis/rule_gate.py",
+          "sha256": "85d01ac4426b675bfad26f48a8ce5ac644786c6e56b8fc74ad9b22be8404bac9",
+          "size": 3487
+        },
+        {
+          "mode": "0664",
+          "path": "threat-analysis/rule_optimization.py",
+          "sha256": "f8cc19f35f5b1946b168ab152d62ea2cffdcad3ec4c146fa98290e91de8d02c8",
+          "size": 18945
+        },
+        {
+          "mode": "0664",
+          "path": "threat-analysis/rule_report.py",
+          "sha256": "7cb23629a6992adc17ddd96b38603962faf0a8f9aa7dc2aeec2576292f56b2da",
+          "size": 4883
+        },
+        {
+          "mode": "0664",
+          "path": "threat-analysis/rule_response.py",
+          "sha256": "30ebccc7b7067dc4d4fd315537dfe6ff91d0d00923a62372a9d0d0db3337511e",
+          "size": 3591
+        },
+        {
+          "mode": "0664",
+          "path": "threat-analysis/rule_validation.py",
+          "sha256": "b149ae4e670fa2d77a74eb9c552ccf848bdb8a6c10907cf3cd2323e44c8626b9",
+          "size": 11954
+        },
+        {
+          "mode": "0664",
+          "path": "threat-report-download.mjs",
+          "sha256": "c866c033bc293efe48fd7e5e969fe06e3d589cce9f0da29e5aae79e93f1849e1",
+          "size": 8873
+        },
+        {
+          "mode": "0664",
+          "path": "threat-task-delivery.mjs",
+          "sha256": "b32d4d3a7f79c6c6da4ad16f2c0ab3253c224d0f04c842d5b786fdb8472d7edf",
+          "size": 11100
+        },
+        {
+          "mode": "0664",
+          "path": "web-profile.package.json",
+          "sha256": "c8eec6d2ef18c68c6cc1a314be987f086151a62b7acaaa8168bb38fe853482c0",
+          "size": 414
+        },
+        {
+          "mode": "0664",
+          "path": "web-profile.seed.patch.yml",
+          "sha256": "41668a740b36d1b3c23cddec67d6643cf90b57b758bbe12d67e866337f9506e4",
+          "size": 3850
+        },
+        {
+          "mode": "0664",
+          "path": "xx-device-command-map.json",
+          "sha256": "ad8566d21f4d8fe4c2077489ad0007a304088d73e44ad82dd5763678752d8e2c",
+          "size": 631
+        },
+        {
+          "mode": "0664",
+          "path": "xx-device-control-fixtures.json",
+          "sha256": "1d74feb1885d1f1352734d5beea972f9a31b81c7de4f9045c3b6bbc2e99fa0de",
+          "size": 200
+        },
+        {
+          "mode": "0664",
+          "path": "xx-device-control-mock.mjs",
+          "sha256": "24e3cf735db0ab48cc71ec11b77586b8a024de8fe8cfd0f454ee92edb2ec9890",
+          "size": 10693
+        },
+        {
+          "mode": "0664",
+          "path": "xx-device-policy-fixtures.json",
+          "sha256": "c1213f8a43b8005b14d265fc0f822180d88e14d368ddea47e4fc174c9927a400",
+          "size": 817
+        },
+        {
+          "mode": "0664",
+          "path": "xx-device-policy-mock.mjs",
+          "sha256": "78e56ad6bccff89dcd6c8331d24380660a4aa85a0144cf34bf2c2bc79e524a40",
+          "size": 12108
+        }
+      ],
+      "directories": [
+        {
+          "path": ".",
+          "mode": "0775"
+        },
+        {
+          "path": "attachment-reader",
+          "mode": "0775"
+        },
+        {
+          "path": "dsh-decision-engine",
+          "mode": "0775"
+        },
+        {
+          "path": "dsh-decision-engine/lib",
+          "mode": "0775"
+        },
+        {
+          "path": "dsh-decision-engine/lib/adapters",
+          "mode": "0775"
+        },
+        {
+          "path": "dsh-decision-engine/lib/points",
+          "mode": "0775"
+        },
+        {
+          "path": "dsh-decision-engine/locale",
+          "mode": "0775"
+        },
+        {
+          "path": "dsh-decision-engine/scripts",
+          "mode": "0775"
+        },
+        {
+          "path": "dsh-think-zh",
+          "mode": "0755"
+        },
+        {
+          "path": "dsh-think-zh/lib",
+          "mode": "0755"
+        },
+        {
+          "path": "dsh-ui-html",
+          "mode": "0775"
+        },
+        {
+          "path": "dsh-ui-html/lib",
+          "mode": "0775"
+        },
+        {
+          "path": "dsh-ui-html/locale",
+          "mode": "0775"
+        },
+        {
+          "path": "dsh-voice-hub",
+          "mode": "0775"
+        },
+        {
+          "path": "dsh-voice-hub/assets",
+          "mode": "0775"
+        },
+        {
+          "path": "dsh-voice-hub/assets/kws",
+          "mode": "0775"
+        },
+        {
+          "path": "dsh-voice-hub/lib",
+          "mode": "0775"
+        },
+        {
+          "path": "dsh-voice-hub/scripts",
+          "mode": "0775"
+        },
+        {
+          "path": "dsh-voice-hub/src",
+          "mode": "0775"
+        },
+        {
+          "path": "dsh-voice-hub/src/kws",
+          "mode": "0775"
+        },
+        {
+          "path": "dsh-voice-hub/test",
+          "mode": "0775"
+        },
+        {
+          "path": "inspection-report-card",
+          "mode": "0775"
+        },
+        {
+          "path": "inspection-report-card/test",
+          "mode": "0775"
+        },
+        {
+          "path": "schemas",
+          "mode": "0775"
+        },
+        {
+          "path": "security-operations-ui",
+          "mode": "0775"
+        },
+        {
+          "path": "security-operations-ui/assets",
+          "mode": "0775"
+        },
+        {
+          "path": "security-report-download",
+          "mode": "0775"
+        },
+        {
+          "path": "security-report-download/locale",
+          "mode": "0775"
+        },
+        {
+          "path": "threat-analysis",
+          "mode": "0775"
+        },
+        {
+          "path": "threat-analysis/catalog",
+          "mode": "0775"
+        },
+        {
+          "path": "threat-analysis/prompts",
+          "mode": "0775"
+        }
+      ]
+    }
+  },
+  "reference_tree": {
+    "tree_sha256": "sha256:3b2738dbcef3ab4ed71d7f3104640c1158eccb70ef0c1b7eb9b4771a22c5b396",
+    "directory_sha256": "sha256:08e645df5c2c0b079311a5dd55e169f6c8a000d8a97996a8d4db0e8e6a07f33f",
+    "file_count": 403,
+    "total_bytes": 31095823,
+    "files": [
+      {
+        "mode": "0664",
+        "path": "docs/AISOC策略审批与下发改造.md",
+        "sha256": "972abf1c2ea0e013ad49d9c0e330267b43805fc8619a3234ada818274b711efe",
+        "size": 4469
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/asset-onboarding-presentation.d.mts",
+        "sha256": "3b1a1526c1c9ece2b6125da078c1416b3680740abc94d38e071ac081b962f117",
+        "size": 297
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/asset-onboarding-presentation.mjs",
+        "sha256": "478efd3b7808b7e6ec822679fa142ec4913176bee5ad383761e5498082b0c8a8",
+        "size": 1177
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/asset-onboarding-runtime.mjs",
+        "sha256": "5be99b7f62b349a26b943d975459dfa5c4852d7b49ab19b6bb78eefeee3acd2c",
+        "size": 365434
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/asset-onboarding-runtime.ts",
+        "sha256": "848ebaa86e8b3ec161206a976223705759699e15c85acdebb6421d511843e31a",
+        "size": 257741
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/asset-workbook.d.mts",
+        "sha256": "c32d658aeb5d00f3dc0a2885b21da3f93973ae45ec9e1e53863008b5561c6ae8",
+        "size": 2668
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/asset-workbook.mjs",
+        "sha256": "09c55bca7fbd573fcb11a94f0be951e174becbb80d314dc9a9065c2fcac8c53c",
+        "size": 50389
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/attachment-reader/README.md",
+        "sha256": "67110846f8cbb1aade68671f71a4cd10b2c95eab37e6e14f3e77ad58acd4949e",
+        "size": 2135
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/attachment-reader/asset-xls.py",
+        "sha256": "632a2cd956784b73cfbbbee02a8635542d8bf40bb6decc80a474c734fb5a161d",
+        "size": 6907
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/attachment-reader/attachment-read.mjs",
+        "sha256": "93c6496f3475c1796090433daffe5346d3595b6b37c8a43a4300ce5b04abada6",
+        "size": 1944
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/attachment-reader/index.mjs",
+        "sha256": "c6e040fe0ac19ca0899d9404c307af48b5d45ff152d3c7dd4fd628fa859bdcad",
+        "size": 6116
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/attachment-reader/policy-fields.mjs",
+        "sha256": "1ea4e95b939bc1fe2c89ce2d3d6672b9e539a2c209b96037518b82b4b095a75f",
+        "size": 4666
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/attachment-reader/policy-headers.mjs",
+        "sha256": "54288447a015046b2df2e1dad1684960cbe540a1aa289fd7e67cec03ce59b30e",
+        "size": 2881
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/attachment-reader/session-attachments.mjs",
+        "sha256": "03f8c06c4373714bd1614bcd628a564c33aa2de5e6ba1e7c2e37c1e14add86cf",
+        "size": 1802
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/attachment-reader/xlrd-2.0.2-py2.py3-none-any.whl",
+        "sha256": "ea762c3d29f4cca48d82df517b6d89fbce4db3107f9d78713e48cd321d5c9aa9",
+        "size": 96555
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/attachment-reader/xlsx-extract.mjs",
+        "sha256": "cc42b0995351cb64566f68a10b8dd517c08e0dd26a9f1e1f9740527f439db3c3",
+        "size": 5408
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/attachment-reader/xlsx-xml.mjs",
+        "sha256": "1ca7f90ec93e6bd0634cc8d03bc869fff9c077ea19311f25ff071ddf99bc5fb3",
+        "size": 2283
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/attachment-reader/zip-reader.mjs",
+        "sha256": "f8142165ac9dfda80d052151a09de762156dc37178e982c8742439caf4218dff",
+        "size": 5006
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/business-html.mjs",
+        "sha256": "9f2c1d7cb80b9f04700925667d1a86a4f76abf508519b3e6799faedbc4100dbf",
+        "size": 1597
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/control-boundary.yaml",
+        "sha256": "cbed618ac998319334fa647dc8272772528040d52d7e97eb3737f68ca1513f84",
+        "size": 2104
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/cross-module-evidence.d.mts",
+        "sha256": "358ea0b085623a210a3c29d6e5d5546ebc3ccbacb90f0df54ea6cc895f75c575",
+        "size": 1727
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/cross-module-evidence.mjs",
+        "sha256": "258cfcc9ee02b81e5f29a588b87d13db1b73d7b968f5bf8bdd102f6308276fc9",
+        "size": 32411
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/device-status-runtime.mjs",
+        "sha256": "8cbffc60400c9a9f6e4f39ff21006f02d7f591067cd9cfecba40fc628982a7dc",
+        "size": 11990
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/diagnosis-runtime.mjs",
+        "sha256": "abd8d0316e0fa64717c93b7b692232f86df1a2370a033a97e9cda101f425760e",
+        "size": 14777
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/diagnosis-runtime.ts",
+        "sha256": "95a3920c14b308dd65cfc076ad692840be043d4146b7322015236f0542d12204",
+        "size": 14314
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-decision-engine-integration.md",
+        "sha256": "ee9d24a7d99c9c9c5d4c925cad2d196f9c29ae00ea081ded59f4a530f1ac17b9",
+        "size": 7110
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-decision-engine/LICENSE",
+        "sha256": "5ed998a7ea4b40df59c4b4849bdde7739bffc1870900ab67c4d3f8c6bee53e1e",
+        "size": 1063
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-decision-engine/PROVENANCE.md",
+        "sha256": "8e8e6f07035a28994948217137ecfe1391f98a81f35ff27f0f7938be7442ce36",
+        "size": 10615
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-decision-engine/README.md",
+        "sha256": "b5cf9331268bc3937c767ec24ac822ad8271092fbb4a3e0429aadd766c345033",
+        "size": 3299
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-decision-engine/config.example.yml",
+        "sha256": "28597197255683ca8f941dccdb382eedfb6f1bf5032a5b89ba8529283ce24dde",
+        "size": 1162
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-decision-engine/cordis.patch.yml",
+        "sha256": "4d10b2cae606a6fc2ea0b2127d041f61ce99690eab78fd53c07b1ee14d644076",
+        "size": 644
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-decision-engine/icon.svg",
+        "sha256": "bf8a477072418b9dd0983445ebd083d54a670d3cdee8badaeedcbeda5236c50a",
+        "size": 918
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-decision-engine/lib/adapters/agent.js",
+        "sha256": "1fed69f6677d1f7c1348b1963e9f6fca36d58ae159eccc92c23f963615028a20",
+        "size": 11602
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-decision-engine/lib/adapters/route.js",
+        "sha256": "1b40edae4273580780c4770e7b23df40ea81688c9f7e67eb40066a031dece175",
+        "size": 5985
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-decision-engine/lib/adapters/tools.js",
+        "sha256": "f3d97a25403b375d7760a6c6012ee100890219ad814e1de7b386c96fd0cf7bb3",
+        "size": 7431
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-decision-engine/lib/adapters/translate.js",
+        "sha256": "c1f07854f6b20faf354ec3da1f00899d009902f47abb0909771edc50929dd7b7",
+        "size": 5404
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-decision-engine/lib/config-file.js",
+        "sha256": "87aebd383f4c3e7285b4e5b47688e6d8c83a002e06b2528eb9e1c8fc51be089b",
+        "size": 5401
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-decision-engine/lib/decision-cache.js",
+        "sha256": "fcd13f9f6fd32ecd9549769af57e5c008b0de08240b60bac5f0f2031d3514689",
+        "size": 6704
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-decision-engine/lib/decision-points.js",
+        "sha256": "a1360f7f30f140d16bde962b8e43724f977b7f34502e6d313d715d0729bbd4bc",
+        "size": 7983
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-decision-engine/lib/endpoint-fallback.js",
+        "sha256": "cfdc743e7393bbe962d67c12f63d3607331f4af8e045ae07352bf462bbd7a9a4",
+        "size": 5950
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-decision-engine/lib/engine.js",
+        "sha256": "005d156fbdeff49790de44a5902d57d66baec21726b8f7234eac67c5dd9ddbdd",
+        "size": 7877
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-decision-engine/lib/home-paths.js",
+        "sha256": "d59f30d75f7803c847a26711d661abab599deb05e816b37c1b7ad0960bdbf251",
+        "size": 3817
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-decision-engine/lib/index.js",
+        "sha256": "8f2e333e3d4601f397d2b9e99902e52fbc1561b3d87b02a039876b9717d10342",
+        "size": 66352
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-decision-engine/lib/managed-client-policy.js",
+        "sha256": "f527b878aab7a8b63cb2efee5bd9598bd8990955515d06b75192b2f9ea340d55",
+        "size": 4080
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-decision-engine/lib/managed-deployment.js",
+        "sha256": "15e5f64d2160711c135c2e66637a2b94177b42fb002783ecd15e2e0f70a97354",
+        "size": 3637
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-decision-engine/lib/outcomes.js",
+        "sha256": "b2f625778d5300645b3eef00c34f60b6a4436b83587a6e72a7098e1ffd22b7db",
+        "size": 6108
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-decision-engine/lib/points/spec.js",
+        "sha256": "83007b24529756dd179bb89cd374f21e94bf0e89f5d6ca20d5efcca0a4a79478",
+        "size": 24618
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-decision-engine/lib/providers.js",
+        "sha256": "4982d80e1223e92461893e2bacbeba833737853d776d6fb5534546f0da06ecc6",
+        "size": 32469
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-decision-engine/lib/stats-store.js",
+        "sha256": "96da513f0e7d2c804a6e42d35a4e4f6c1385b06ea787c677b9db6b309473e22a",
+        "size": 37632
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-decision-engine/lib/stats.js",
+        "sha256": "d492258078aa5e272bbd61a02e4944d99ff7c0a6ddb014a708e8c01e34181f58",
+        "size": 38936
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-decision-engine/lib/telemetry.js",
+        "sha256": "5977b5509e3848b046a7b02228142eb978c87eadb57844b2f4aa1ed63d9cb5c4",
+        "size": 18387
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-decision-engine/lib/tokenizer.js",
+        "sha256": "5b68c5abb246be1b7b00bd07a8ee31bd7d11d3b1bfd0abbf7b7358b729bf1c20",
+        "size": 5408
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-decision-engine/locale/en.json",
+        "sha256": "1e7093316db41f96b5568819bbbc60959997890e43886375050f328d79a0d647",
+        "size": 518
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-decision-engine/locale/zh.json",
+        "sha256": "6f9ea5fec0f5ce11d42cc94986ceee10d5f15b984d96008ace0a6198c3a7556d",
+        "size": 469
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-decision-engine/package.json",
+        "sha256": "b68019c4f41be8b1c26b8ac2023272d2ca9a52eb23cb02c32da46cfc9190d211",
+        "size": 2553
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-decision-engine/scripts/migrate-profile.mjs",
+        "sha256": "f40e0389df36afd7e65fc26d3fb1a264ca535ce3fbf92319a2cbcc4dfff0f391",
+        "size": 3840
+      },
+      {
+        "mode": "0644",
+        "path": "dsh/managed/dsh-think-zh/LICENSE",
+        "sha256": "ef89552745394ea39fe2597c7090bac2a454e5e3561ce53f5421f5d3bdaa8850",
+        "size": 1064
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-think-zh/PROVENANCE.md",
+        "sha256": "717eb41830ac48925616f29be33de10c5444c96d66307e920112baafa9eb06a8",
+        "size": 734
+      },
+      {
+        "mode": "0644",
+        "path": "dsh/managed/dsh-think-zh/client.js",
+        "sha256": "1dba36f98d6d1d9d9f666a22b8bbcaf82fa27d07812b05afee5cb077f9db013d",
+        "size": 15043
+      },
+      {
+        "mode": "0644",
+        "path": "dsh/managed/dsh-think-zh/cordis.patch.yml",
+        "sha256": "28b718c8c720cc20d4b9b173e9d9e445e1f6399cdeec68a93374f42d5ff3be29",
+        "size": 508
+      },
+      {
+        "mode": "0644",
+        "path": "dsh/managed/dsh-think-zh/lib/config.d.ts",
+        "sha256": "9d6530aac4ee57a48816e3cf08e16e3b7489fa248ecb46adb94e816ccfeca598",
+        "size": 4011
+      },
+      {
+        "mode": "0644",
+        "path": "dsh/managed/dsh-think-zh/lib/config.js",
+        "sha256": "dfaeb3ea3ef6f9623c216115b1add275ee50539e4cff717a41514e2a5964de2f",
+        "size": 5517
+      },
+      {
+        "mode": "0644",
+        "path": "dsh/managed/dsh-think-zh/lib/index.d.ts",
+        "sha256": "e8dd60954c44b4d9de4f9a20c72cb51d58231c988d8e0410055e45d53f3e1cb0",
+        "size": 882
+      },
+      {
+        "mode": "0644",
+        "path": "dsh/managed/dsh-think-zh/lib/index.js",
+        "sha256": "e0b9132ddc014be7bca83f6e9e51340799f210b772702c16077879f7c8d17b66",
+        "size": 2921
+      },
+      {
+        "mode": "0644",
+        "path": "dsh/managed/dsh-think-zh/lib/injector.d.ts",
+        "sha256": "800700cd929dc28d1408b7f28520302b7c134b96a3febca82c6a12cb7a0cde36",
+        "size": 1602
+      },
+      {
+        "mode": "0644",
+        "path": "dsh/managed/dsh-think-zh/lib/injector.js",
+        "sha256": "97f203fb5972369ceca48d48eb635d68a419e6938e275ade52c507575f0a9d96",
+        "size": 3917
+      },
+      {
+        "mode": "0644",
+        "path": "dsh/managed/dsh-think-zh/lib/preturn.d.ts",
+        "sha256": "723e2d0c38edcf17b62f5f4197bfda4cad147d4f7796d2d3cb98bf8e3fd1e25b",
+        "size": 1664
+      },
+      {
+        "mode": "0644",
+        "path": "dsh/managed/dsh-think-zh/lib/preturn.js",
+        "sha256": "00cbf5fa88031e2b17d599d2805e936831aa38f181e5436cd5c3c69cd252d0f0",
+        "size": 3292
+      },
+      {
+        "mode": "0644",
+        "path": "dsh/managed/dsh-think-zh/lib/runtime.d.ts",
+        "sha256": "a4ac4a33c7db941c60b473656630064d8b4e1f3f8ed06d889ad8bf4ac0b7f5d6",
+        "size": 634
+      },
+      {
+        "mode": "0644",
+        "path": "dsh/managed/dsh-think-zh/lib/runtime.js",
+        "sha256": "0fa6bc56134dc9b03db14f5c01388444c4de27b46593aad65c794e92642c4361",
+        "size": 759
+      },
+      {
+        "mode": "0644",
+        "path": "dsh/managed/dsh-think-zh/lib/types.d.ts",
+        "sha256": "ff2263edbcf87a16d5a25e8a347d415960ec33de91e1746a3c904a5c0695972d",
+        "size": 2443
+      },
+      {
+        "mode": "0644",
+        "path": "dsh/managed/dsh-think-zh/lib/types.js",
+        "sha256": "f6d6dc081abc2209e8281da3242d1dd99a84d73984fdb3de38d1f618c864f484",
+        "size": 180
+      },
+      {
+        "mode": "0644",
+        "path": "dsh/managed/dsh-think-zh/package.json",
+        "sha256": "958964a9b4ef39bb91f2d736f361fde8c49a5cc35271a78ca28a04c2aff821ac",
+        "size": 2098
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-ui-html/LICENSE",
+        "sha256": "8e66f4e41e5833600fac03dc3c915c44da612c97416281c0ed011d0e8813125c",
+        "size": 1066
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-ui-html/PROVENANCE.md",
+        "sha256": "9335d1f336abbb3cfa5bdd45c0e8e58ddce315dfb15f1e9988a50137cb0bf5ba",
+        "size": 7665
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-ui-html/README.md",
+        "sha256": "f8ff0d2dbf3d7512be1098bfc8bf2a2c8be83486b15f62c58db6253188af5c89",
+        "size": 6347
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-ui-html/cordis.patch.yml",
+        "sha256": "d6795b1fc19162703e6a78e917ff7f7fadf3bf5235220902f4f8c740130cc93c",
+        "size": 1431
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-ui-html/icon.svg",
+        "sha256": "a9141195c8c6fa9ee97a31fce1598e1564c1111f64621970c591e4ba6ef9b8b3",
+        "size": 707
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-ui-html/lib/bridge.js",
+        "sha256": "6df55279cce1ffe6820cae235ef0be3e32594057958718de82e27e814f505ddd",
+        "size": 24404
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-ui-html/lib/client.js",
+        "sha256": "72c9d7258bf7c0396d808c73eb8fbdb97c781d2bf461474c4085e8de58a80762",
+        "size": 80974
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-ui-html/lib/config.js",
+        "sha256": "20b7a7d8d809fb5003a484afb48e17d2cfc667dc178e3e4deb23aebc2f67125c",
+        "size": 5473
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-ui-html/lib/index.js",
+        "sha256": "1bb1eb0efb37a1260e10433586802b56bc7ed126308a6d35f845b3e12d143fd4",
+        "size": 7118
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-ui-html/lib/protocol.js",
+        "sha256": "6f986c25ad3b78c9a469b1e0ddf37bbe7e5d713c748cc61990829ced64f8c657",
+        "size": 12511
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-ui-html/lib/tool.js",
+        "sha256": "0c0fa84caf038f40bb75d9938092f66fc8ec7db07051a3dd4a3aa20a80139120",
+        "size": 12710
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-ui-html/locale/en.json",
+        "sha256": "2aaa664f0b4fdc60e0e3bac619dae11665adfdbbc85b3bbaa44aed15fa5b64b7",
+        "size": 262
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-ui-html/locale/zh.json",
+        "sha256": "319d3d46781f4f8e769a8fad4cce9e07de6b397d1c96d9d437d3c2c49127f74f",
+        "size": 235
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-ui-html/package.json",
+        "sha256": "3760d8cca3ed02e71618af818f140ce585fb6541b07e538f5d9b197aab5bb345",
+        "size": 1478
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-voice-hub/LICENSE",
+        "sha256": "b03f61710dbaad309c46c443f56586fa0c9026371cb3948ab64208ca6a904f91",
+        "size": 1185
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-voice-hub/README.md",
+        "sha256": "7c264492965c6aeb8ea69069c5d6c889d2c61e6e0361a8a17a620e8205868da8",
+        "size": 16122
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-voice-hub/assets/architecture.svg",
+        "sha256": "1dff425d6d17a8c675ff8feaeab6eac8e9c4410881bc6501efc936e9fa988668",
+        "size": 5898
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-voice-hub/assets/demo-voice-flow.gif",
+        "sha256": "1e4d5dd7f2a29e502a83da5e3ad271fa2d8cd707a2cdd983b2db0d93b93ee9bb",
+        "size": 124519
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-voice-hub/assets/duplex-banner.png",
+        "sha256": "f60f3f6f84c34673bcfa6debf02dd362e21ae09558f2fa2af6094a289a09ad23",
+        "size": 771758
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-voice-hub/assets/hero-banner-v2.png",
+        "sha256": "2954973e13613e529469c9dd55a6306938d76be929019ff2ac3edd4ecc591c47",
+        "size": 970366
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-voice-hub/assets/kws/LICENSE.sherpa-onnx",
+        "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+        "size": 11358
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-voice-hub/assets/kws/SHA256SUMS",
+        "sha256": "0625e97b0324610026d48548aa962fb9344710499c1a5dbf324f08bf326bb4cc",
+        "size": 451
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-voice-hub/assets/kws/THIRD-PARTY-NOTICES.md",
+        "sha256": "6b048a6b908de1c199a8e417609e888058aa1035817cd6a27df934dd0f748b6d",
+        "size": 1891
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-voice-hub/assets/kws/kws-capture-worklet.js",
+        "sha256": "b80355c9eafd2d51bf8675e9cf8fb4a047663a71070d5a48d18f560bcb00f9f1",
+        "size": 1281
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-voice-hub/assets/kws/kws-worker.js",
+        "sha256": "a5e079357b30c0ca46cb0f7772f6322c5be625e44f895dae990bfc0997e1361a",
+        "size": 3582
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-voice-hub/assets/kws/sherpa-onnx-kws.js",
+        "sha256": "03b44e372795fd907e84eecd29419e1d052dc6704ac06935c9bf9fe19b3e3434",
+        "size": 9925
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-voice-hub/assets/kws/sherpa-onnx-wasm-kws-main.data",
+        "sha256": "3ec799f46247746484601b8f67f12d36369e9700fd191038f0f4f646ac9a5089",
+        "size": 5027388
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-voice-hub/assets/kws/sherpa-onnx-wasm-kws-main.js",
+        "sha256": "aeea5586a77af01bbac882d81f2a57a61d81d766aafafc829c573dfacd9b8d6b",
+        "size": 81800
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-voice-hub/assets/kws/sherpa-onnx-wasm-kws-main.wasm",
+        "sha256": "952abe4768fbb12117e46259159b7c29c052703edea5fbe77dea5cdc7e58ee0d",
+        "size": 12752155
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-voice-hub/assets/kws/tokens.txt",
+        "sha256": "72316508d9119696145abc6f1f8cdc46287535c34e5ce7e595f845cb1499cf2e",
+        "size": 1627
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-voice-hub/assets/settings-actions.png",
+        "sha256": "229e17bb565467eaacdcf14f6eeadfb4c579b17c1ddc6f1944169d3609132c79",
+        "size": 126447
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-voice-hub/assets/settings-panel.png",
+        "sha256": "2b60499c5283e5ad862bb524f19373523b2e461e78f9b8c42878ba5dc1902f77",
+        "size": 134873
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-voice-hub/assets/social-preview-card-1280x640.png",
+        "sha256": "ac27550c4a5816c918ff07ce9ce516a94eb6e0b39803abc14a8747b163476a98",
+        "size": 581579
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-voice-hub/assets/social-preview.png",
+        "sha256": "e557824ab2ef47f3b45eecb859d99105424e5ca0415bb0fa52817ed69f8e1120",
+        "size": 1372153
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-voice-hub/build.mjs",
+        "sha256": "3fa8f6244a702f60a747497e712ae5595d4c4f3141623ec87465ee53f5c593b5",
+        "size": 7162
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-voice-hub/cordis.patch.yml",
+        "sha256": "9acbba5194a4175bca79cd0b0295d33a972cb7d7fa6135b93006e4793f7f62cb",
+        "size": 229
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-voice-hub/lib/client.js",
+        "sha256": "5fe7a13c6940b661abd47f42b32f1eef31d69ece128ee310b19f860203064187",
+        "size": 1548469
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-voice-hub/lib/index.js",
+        "sha256": "4da400941d10c8aeca2a2936c8c9ea3bff1a9470eb2c13a05fbc7fb9d1b40796",
+        "size": 913999
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-voice-hub/lib/msedge-tts.cjs",
+        "sha256": "07a3ecd3c6aaf993618c16ed6ad9a99e410c80ff131e6ef6e8d5e0fe2310258c",
+        "size": 769930
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-voice-hub/lib/sense-worker.mjs",
+        "sha256": "09227ecbc3729f142a3a488b40463499391813b7b8a8160ff9ab463b1cd9ff73",
+        "size": 3531
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-voice-hub/lib/tts-vits-worker.cjs",
+        "sha256": "6d38dd5bd766c12fd73faa4868719c1ca0497184d7e9dea0b9bd8bdc72028e67",
+        "size": 5113
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-voice-hub/lib/typert.host.d.ts",
+        "sha256": "5e2d26ee86d0fe170dac8cd3f5854e67bdea334c57f40a5766ace57b8304c17d",
+        "size": 123
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-voice-hub/lib/typert.host.js",
+        "sha256": "a33e48a739e163385038498cee2b30b045d60a2ba3ab57c825fb76e830536b54",
+        "size": 2511
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-voice-hub/lib/typert.remote-client.d.ts",
+        "sha256": "41f1434ae66c8fe0187974cbd094f7fc097a64ac674684f186d1d8a18d1bd610",
+        "size": 869
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-voice-hub/lib/typert.remote-client.js",
+        "sha256": "1655473bec7bc2957dbd92a400d6a2bf0ff17d9d2ac90b64feec4df21477197b",
+        "size": 2451
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-voice-hub/package-lock.json",
+        "sha256": "9bab558eacb0ef152b0096fc79cf4c81b5588b1fa2194924ffe0bfa17ff05d1e",
+        "size": 62297
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-voice-hub/package.json",
+        "sha256": "3c3d41217610e881ecac211edd0cfaf92932f7f242cb048b5e8851e0605d6ed8",
+        "size": 6234
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-voice-hub/scripts/analyze-fixture.mjs",
+        "sha256": "638088753dddf62ff5c27449db5dce24968b399e2c9d30fd7bad93d1f09225ab",
+        "size": 16684
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-voice-hub/scripts/bench-asr.mjs",
+        "sha256": "d28ad890c6c1454beb9955ffeaca9e319f9f2ceba86e3c2d904521dfcc31a666",
+        "size": 9954
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-voice-hub/scripts/bench-echo-gate.mjs",
+        "sha256": "0c7ddb3e09d4e6e16951d3ff6637232caf63cc26b74440881474cb34e17136d9",
+        "size": 13306
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-voice-hub/scripts/check-anchors.mjs",
+        "sha256": "328217921f4460df19c98ddf625610dc0e5ee0c97fb76106ac6a93d72cfcf9bb",
+        "size": 4045
+      },
+      {
+        "mode": "0775",
+        "path": "dsh/managed/dsh-voice-hub/scripts/ensure-core.sh",
+        "sha256": "03da4106cb112d599efffdab3b2e30df0ebd84919c6110ed5ca97811851990ea",
+        "size": 2826
+      },
+      {
+        "mode": "0775",
+        "path": "dsh/managed/dsh-voice-hub/scripts/full-e2e.sh",
+        "sha256": "a9e70969a039dcbd527c246c08e4b19a37f6408057c05348bdc6ced1297b253c",
+        "size": 10690
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-voice-hub/scripts/list-voices.mjs",
+        "sha256": "83221eb37dcbf3c90b9b704eb6bbfc3c0b8fa14a7cf221428e7097dfc5a39ae3",
+        "size": 1213
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-voice-hub/scripts/prefetch.mjs",
+        "sha256": "24af43ad30b4b0b149abc1afc8c3f9613605e2e6489dc341c2bd4444e1a1b526",
+        "size": 12251
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-voice-hub/scripts/smoke-client.mjs",
+        "sha256": "26db2950d655c868c092cb9342ba3c23b87e67eecea45a03e3e5cf5b138ebab7",
+        "size": 7559
+      },
+      {
+        "mode": "0775",
+        "path": "dsh/managed/dsh-voice-hub/scripts/smoke-runtime.sh",
+        "sha256": "094fbb13916d5b1f910726f740c5b20d0d2d3cfd4c6b17ce5dc6a8607b66f92c",
+        "size": 5562
+      },
+      {
+        "mode": "0775",
+        "path": "dsh/managed/dsh-voice-hub/scripts/typecheck-dual.sh",
+        "sha256": "8a1265a86bf1c85c1be6b01dd3945042e0e1f1d08178f47044f35f78dadbfeca",
+        "size": 3601
+      },
+      {
+        "mode": "0775",
+        "path": "dsh/managed/dsh-voice-hub/scripts/verify-dual.sh",
+        "sha256": "e00685ec3e43436e491e3c336c7e286bb17ff4856b359c64a115b614c044d438",
+        "size": 3791
+      },
+      {
+        "mode": "0775",
+        "path": "dsh/managed/dsh-voice-hub/scripts/verify-product.sh",
+        "sha256": "ca3889f2c4aae061850fd763b0b3d70fad7a31e28d1adff58de55abdb7ab8f84",
+        "size": 4127
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-voice-hub/scripts/verify.mjs",
+        "sha256": "780701e75d9a556773cd275d9397367b2158ae5d1e15a7dc49cc228654325c7e",
+        "size": 1561
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-voice-hub/src/aec.ts",
+        "sha256": "c62fc25c1f1a0292358be06fddbf1324527e283dc87619ae7efc6456f84c0618",
+        "size": 7871
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-voice-hub/src/ambient.d.ts",
+        "sha256": "502c0cbdf44c7a878e480da3a9bcc096f01ab1af030d25384f773cf64aeb5a74",
+        "size": 197
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-voice-hub/src/asr-host.ts",
+        "sha256": "9c3afb0ca234cdd0b1b79bf0e989acba67826f5542e03e11a78eb9663c8c1bad",
+        "size": 46627
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-voice-hub/src/asr-remote.ts",
+        "sha256": "8491a9090690f320d5f70fa63c53b3f61da93a4332d9991e086e560c3d5f3ece",
+        "size": 8597
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-voice-hub/src/asr.ts",
+        "sha256": "8d37aa04f40d65f6a751aa11004bffd01ee3ca58d2dc45788dcc85961fab5d95",
+        "size": 59896
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-voice-hub/src/audio-worklet.ts",
+        "sha256": "f18ab1ce02c9110c7ed6b55f3093b7a6d5b617399b8eb3f7d54445bcf518720a",
+        "size": 3240
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-voice-hub/src/client.tsx",
+        "sha256": "c6c79c44733327bd5ac227f0f31d97c971b658c624ecf12df283ad35cd8643ce",
+        "size": 149958
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-voice-hub/src/emotion.ts",
+        "sha256": "92c51af23c3e60d9dfc45c0215acf07fdb03c88424f783a0f52a295cd802de7b",
+        "size": 5128
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-voice-hub/src/fixture-recorder.ts",
+        "sha256": "bd97e293f65ed71ffa250d24179e968a259a0c09375190565b76d9d3522d3afc",
+        "size": 13195
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-voice-hub/src/index.ts",
+        "sha256": "c702e491d9fb47dabc00f3c4aef77be28fca2144b255b54face98efb49a02728",
+        "size": 76693
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-voice-hub/src/kws/audio-capture.ts",
+        "sha256": "1de352a789ee15c337c6278239d06c27a559a5b0e85c0c4d3a41898068b09812",
+        "size": 2651
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-voice-hub/src/kws/keyword-tokens.ts",
+        "sha256": "79c2ac58cd19935f4582dac14366b008dd36e3498923e05a3178e159bbf09aee",
+        "size": 4035
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-voice-hub/src/kws/model-tokens.ts",
+        "sha256": "8ef84cb654acf710ba799e0df15dbe45ab87fa7b9468f0cb098342406050f482",
+        "size": 1346
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-voice-hub/src/kws/sherpa-kws-engine.ts",
+        "sha256": "11838c71b877562222f7c2d7b41fbdf6b0362676a2c20c2bec11438e91a3bc7e",
+        "size": 10125
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-voice-hub/src/kws/types.ts",
+        "sha256": "7dc2283095f4cd59a96322376653ab152422d5ed18a2241d4b5be88889b015e3",
+        "size": 476
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-voice-hub/src/models.ts",
+        "sha256": "9cc19cd2a04e235a0253c48ccc034ecfcd575223731cd0d8a1826b4ccd0b6df0",
+        "size": 11770
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-voice-hub/src/msedge-tts-compat.ts",
+        "sha256": "516795559a6177b5f59f0bab51397da979347152198761bb7dc8883de6274554",
+        "size": 391
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-voice-hub/src/resample.ts",
+        "sha256": "b8f6c96e9b7c5b6bb98ed9b8079d3927976f5dee71624091fe9bfedfe31dc8bc",
+        "size": 986
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-voice-hub/src/security.ts",
+        "sha256": "d911cf66eaad5bce96a0760e38c0ce075972e5ca60a171ab5743b41dc770eccb",
+        "size": 3069
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-voice-hub/src/segmenter.ts",
+        "sha256": "152eb1854993a596e7451a35dc736d20f85cae9ce07c6bc87787b636e4592ff5",
+        "size": 4560
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-voice-hub/src/send-command.ts",
+        "sha256": "cecac7d35c80db2bdc8bef96d75dd02eb6387cb2386e4456a3822f8e9e807d9b",
+        "size": 632
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-voice-hub/src/sense-worker.ts",
+        "sha256": "427bf0fb3b05df18c19a5852b0e4eeac6b8b06aa7abe94aec7093bd193cffbc9",
+        "size": 7497
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-voice-hub/src/service-check.ts",
+        "sha256": "0c4ce239ad84c4e83db00f0e855ac6ee0f80f99ca1e9c1aedcfed7db9fc9aa58",
+        "size": 4573
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-voice-hub/src/service-config.ts",
+        "sha256": "d95d5fc2e5127acd1df69bf9c269bc65f594dd214af73c8640781fd402b266d3",
+        "size": 7427
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-voice-hub/src/service-settings.tsx",
+        "sha256": "3724689922a1360174c3d0cd147aa2ee1c9e31ded6bef827eb86c125359384ee",
+        "size": 12739
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-voice-hub/src/settings-form.tsx",
+        "sha256": "5da02ed6e8a8df97303bc47e560e1dc87c646e2ff056b25c0400f7ee3c56aca1",
+        "size": 52885
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-voice-hub/src/sherpa-onnx-node.d.ts",
+        "sha256": "5cdc1373849218404c3245d654598fa78452e51e63b4e2b7dc4cbded352a118d",
+        "size": 499
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-voice-hub/src/speech-summary.ts",
+        "sha256": "8e6c2eb24873cbf03b3e6e3c8f00f542273929e0802d0f61e9c93ea523580558",
+        "size": 9168
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-voice-hub/src/strings.ts",
+        "sha256": "eb5deb3abf1b7f338c1354627bb0de54c918c70f4ecf06a35005fa89a6dcb2cb",
+        "size": 12905
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-voice-hub/src/tts-local.ts",
+        "sha256": "5d64603064d2b9a443a931b1f08f54867b5143244a16b6c088080ed4a5be558d",
+        "size": 24353
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-voice-hub/src/tts-queue.ts",
+        "sha256": "dc10c422f1c5cbcd783f4a5a444300d906c75603d9f7573f7f03ed3e20cfef9e",
+        "size": 15070
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-voice-hub/src/tts-remote.ts",
+        "sha256": "fbc41bb397c49eb53b41a8e520fd54a010c93d1c72342381e59ebe676b420adf",
+        "size": 4892
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-voice-hub/src/tts-vits-worker.ts",
+        "sha256": "85d67a347bc1da2bb8fc03c7f3189dcc4004a7b20a7b7f04754fc677657dbd1b",
+        "size": 6155
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-voice-hub/src/voice-remote.ts",
+        "sha256": "74b12026be1a83a4d579e1f4a78cbd7edda8eabf3f1b45287765021b755a279d",
+        "size": 2370
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-voice-hub/src/wakeword.ts",
+        "sha256": "365211f346a7ff6fb3804425f842ec069946ce068bdca4042bdbc20019623b25",
+        "size": 5995
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-voice-hub/test/aec.test.mjs",
+        "sha256": "66bb38cd1b988904a68cb54fc9a5fd2b6a8cdb594cb7a90cd833867d283149ec",
+        "size": 9585
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-voice-hub/test/asr-host-rebuild.test.mjs",
+        "sha256": "1d0503a8b683c24a8dc0c11b9e6019f5d8ae57c9ad24f657a3d3d71acfcb6df5",
+        "size": 7123
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-voice-hub/test/backchannel.test.mjs",
+        "sha256": "903026988bc4a362d0a403707cc8ccddde72129463f28bffc76716e6841bc979",
+        "size": 6121
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-voice-hub/test/barge-in-detect.test.mjs",
+        "sha256": "20dd600cca894edb752b0d47ce190a1ef9110cad3550a8730f5033f98b5f7238",
+        "size": 7944
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-voice-hub/test/barge-in-manual.test.mjs",
+        "sha256": "0af94466d81cdde7e11e963ee53770527cebd6ca3910fee3c74f09a60ddc85fd",
+        "size": 6946
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-voice-hub/test/browser-switch-sync.integration.mjs",
+        "sha256": "823ea1a029dfa7ed8541beca06d7e65c954419214b6c9507410e53ba7f6893ca",
+        "size": 5650
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-voice-hub/test/browser-voice.integration.mjs",
+        "sha256": "3b7bfa62b051d4491d9f4b66b30dabc6892a81672578e1ff046d9149ea3e1549",
+        "size": 14321
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-voice-hub/test/browser-wake-send.integration.mjs",
+        "sha256": "1c919a7b6c78f5c3a837f41dbf39b01b5b0044d6b72e6e6749b039416c8d9784",
+        "size": 7752
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-voice-hub/test/caption-a11y.test.mjs",
+        "sha256": "4bfbc765deb7ae082c16dfe57a8a8a1b8c55344e553b582935aa02e615446c45",
+        "size": 8688
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-voice-hub/test/deepseek-summary-bench.mjs",
+        "sha256": "7fcf46eb56261857376635f898084a5e445a5de6125813ef2781fa05b5221b38",
+        "size": 5920
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-voice-hub/test/detect-route.test.mjs",
+        "sha256": "0141a8ad9ef4f85051621115cc49b8b8b8163dcf5c8ea6fcd43507d97ce952fa",
+        "size": 4952
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-voice-hub/test/download.test.mjs",
+        "sha256": "5e2661b1a3b94771a96ca048d324303f95c231e631d07fdcebb2d7064857e23c",
+        "size": 2222
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-voice-hub/test/emotion-integration.test.mjs",
+        "sha256": "832d9f4647e4310a535c9f6626363371ac49e09896ec4d6c1bce89990eeabc51",
+        "size": 8137
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-voice-hub/test/emotion-tts-local.test.mjs",
+        "sha256": "f12ef1fe0f3b93b70776c898975fc7b389b338a65447257cd3f3cacd250ea01a",
+        "size": 13644
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-voice-hub/test/emotion.test.mjs",
+        "sha256": "720ea79401259b7f3862e81b2a00b15f84c7491201f5bdb67c1763bf97f3aa3d",
+        "size": 7067
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-voice-hub/test/endpoint-short.test.mjs",
+        "sha256": "3ae9c3309f64a01851e91e5ecd7c2cf35ff31ee22053e5d4503390e70daf22b4",
+        "size": 6800
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-voice-hub/test/endpoint.test.mjs",
+        "sha256": "e2776c61043c123903d40af21aa790e2f7f80b7b54261fa82a45e8d3ed90fb58",
+        "size": 2029
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-voice-hub/test/hold-clear.test.mjs",
+        "sha256": "eeb80eef8a3eca36051f69ce9398adb01566b453264d209c071daf8297082f69",
+        "size": 4252
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-voice-hub/test/integration-fork.mjs",
+        "sha256": "9bd002ae0d2000374f0d07c0e20d3886b1ab0a4a206678643f90129d0aa57dbc",
+        "size": 9759
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-voice-hub/test/matchBackchannel.test.mjs",
+        "sha256": "2d414ae426cb1a1c90fa2336fea41697985169831df2881ffa5a7796d05c2e0e",
+        "size": 15368
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-voice-hub/test/preview-error.test.mjs",
+        "sha256": "de4b07609fb42c73218c7c8b332dd41180151a60493f48fe828a81ea68da3e44",
+        "size": 8788
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-voice-hub/test/reasoning-wire-probe.mjs",
+        "sha256": "8c9bedb52845848257f4e1c0efc65a4ff59d0baad440cdfc4c08beb8b6fa0bb7",
+        "size": 4205
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-voice-hub/test/remote-endpoints.test.mjs",
+        "sha256": "73112d4ea9ee84c45c6f34e6bd2adefa40edbddf1241ded62888d07a42ad6f7c",
+        "size": 4132
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-voice-hub/test/remote-services.integration.mjs",
+        "sha256": "d6897d60f99d10abb7f698a0267f9a1f85ed21fea3a716a4c231251a890e49f7",
+        "size": 2461
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-voice-hub/test/resample.test.mjs",
+        "sha256": "e38ee9b601279ab9dc80eef44d0897a4bc583a07c9e50374755df432125807a0",
+        "size": 1692
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-voice-hub/test/runtime-summary-browser.ts",
+        "sha256": "b0133731b9e0a7e2200c290cb1449b6163281574a5ff3849aa5c330be1bf246a",
+        "size": 15609
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-voice-hub/test/runtime-summary-probe.ts",
+        "sha256": "e0ef856b4131f5d4026019d033dc2ba50bddd24816cc3c7e2ec88a7fe2da4b0c",
+        "size": 5543
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-voice-hub/test/segmenter.test.mjs",
+        "sha256": "daafb701f649fd2b44220c58927d29a72859602d0e3d735626b0726b734e7301",
+        "size": 4861
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-voice-hub/test/send-command.test.mjs",
+        "sha256": "3bf4a280993973d5b936a4d028a25aa073d5668441098d1b7ef719a0b3f440e4",
+        "size": 6026
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-voice-hub/test/sense-lang.test.mjs",
+        "sha256": "ff3ad158fc4fa85e869c1471e02f96015061e81b0896572514260d24410575fc",
+        "size": 3252
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-voice-hub/test/sense-worker.test.mjs",
+        "sha256": "bb3da6ae0d88305dd32ae0ff57f93026cee43f0f8bd9bff39d1ae5fb72bc5702",
+        "size": 4236
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-voice-hub/test/settings-load.test.mjs",
+        "sha256": "e67a4a4b175f0b72e5d7d08961c7beaff8144362a7b5c5ec9ccd05b4be34b5f4",
+        "size": 8119
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-voice-hub/test/speech-latency.test.mjs",
+        "sha256": "c55b9dd3af834713be310db4b0996b2dbb467e3e9d2ecace1a175ab692f10b37",
+        "size": 14046
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-voice-hub/test/speech-summary.test.mjs",
+        "sha256": "8638b397defd8098d9577749d3e2237db30f9f3f4aaee71aa167a315c2f7cea0",
+        "size": 4264
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-voice-hub/test/strings-coverage.test.mjs",
+        "sha256": "d0d632a36e696d9a0ba4144c935852cc486ba68ae3a848edfd808ad021fa63e5",
+        "size": 17338
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-voice-hub/test/summary-delivery.test.mjs",
+        "sha256": "cfaaa32574f273ac96d0942cf6370c8b51a63963984b29ba209f0f4c97e5a90d",
+        "size": 8190
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-voice-hub/test/tts-playback.test.mjs",
+        "sha256": "efb41615884c2903a1ca5ce29376f0dd5696916917c11821085534c7aa5524cd",
+        "size": 6384
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-voice-hub/test/verify-bazong-path.mjs",
+        "sha256": "b95cd08556e361d5e3528a5e72f33d39f55c3fee714bcfe80ae99f6e0aecf7b6",
+        "size": 3614
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-voice-hub/test/verify-client.mjs",
+        "sha256": "43de477f2fc0a169218eb844ed700c77e880d6ae26d4e4af27f0d07043fa64b8",
+        "size": 14344
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-voice-hub/test/verify-kokoro.mjs",
+        "sha256": "07db889b3864619ebccdda901c9b6f1e6781de9b2ec03ada212df688e6f464cd",
+        "size": 2093
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-voice-hub/test/verify-preview-loop.mjs",
+        "sha256": "c63a9b6424772f6fa1349d2a09a5739f9328b65abfd0658e6e5d0df684cefd6c",
+        "size": 2855
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-voice-hub/test/verify-speaker-gender.mjs",
+        "sha256": "f6c0bd169daee3b05df45f79ee2696c4ea6f750f015960f5a00e90b2e1fdbbbc",
+        "size": 2171
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-voice-hub/test/wake-flow.test.mjs",
+        "sha256": "9e4bf61ff11ddde4363720fa3a85225b430d4c1e43582dd52f1c3dd492b91832",
+        "size": 18649
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-voice-hub/test/wake-standby.test.mjs",
+        "sha256": "3bb74bbe45d816329779003987dbaca924f967a2ccc8eb874e465b3c3abe8c0c",
+        "size": 10212
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-voice-hub/test/wakeword.test.mjs",
+        "sha256": "64c06ca271952bcc88b6f9951686a515006eb44f228f5bc1b101a799befdbc19",
+        "size": 9592
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-voice-hub/test/yield-ms-wiring.test.mjs",
+        "sha256": "8d16f422a56b4cee76fe93e20c7bef1de08a525c86a48ede2099b643aaf3564f",
+        "size": 19353
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-voice-hub/tsconfig.client.json",
+        "sha256": "d724c7d711d45ca22f5d27e1cc9a3980ad0b75a9a73c1e02a9ba923cc190a216",
+        "size": 709
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/dsh-voice-hub/tsconfig.json",
+        "sha256": "6855e124934052391cce455e89551f65fa80b10a7c3f2c0d30687df6f64d4a28",
+        "size": 598
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/emergency-action-guard.mjs",
+        "sha256": "b7e8d011055f5e18721a40014c8ca44d93f9b11a4631a006a4e4c8aa9df7dabf",
+        "size": 5353
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/emergency-confirmation-runtime.mjs",
+        "sha256": "4931476a63f7779a1073eeafa6bf04984615bb7a2b09223073fbacbffe214931",
+        "size": 15953
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/inspection-preparation-runtime.mjs",
+        "sha256": "991684e6d88126d81f2348fd855ac340fa31ba53a33a8d6dfe74f8f646fe2316",
+        "size": 35825
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/inspection-preparation-runtime.ts",
+        "sha256": "c5c6a9733f392daf0bb61851ca82d82176248400d0f713a4be09d9815328a193",
+        "size": 33439
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/inspection-report-card/advice.mjs",
+        "sha256": "ea49a8f92493a0724ad59244a3df5b5df0a9f96b01c3ab96fe7df6c29cdf9421",
+        "size": 11662
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/inspection-report-card/client.entry.js",
+        "sha256": "e4a979e3092fdfec7a79516fb15bf453850fb0d2c3906ca95c48bae40790ba80",
+        "size": 15851
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/inspection-report-card/client.js",
+        "sha256": "326cd1ac7c77d7d6fd837b9f35c4cfde6afeade94123151438d2ffd2b888c86a",
+        "size": 55399
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/inspection-report-card/index.mjs",
+        "sha256": "a36c9e840818ca0bf72be91fdb57f0ca6adad4aed19afaf72ffd60a3aca5c2ef",
+        "size": 154
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/inspection-report-card/model.mjs",
+        "sha256": "54a642632192b0532b364911ad6969e901c12a2072f0c4b960b3d5e29e23563c",
+        "size": 20104
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/inspection-report-card/package.json",
+        "sha256": "3a30b8cc6fbc3fe3920fc001c6037425f22fdb7bdb9fa1a1c6d721713c6b504c",
+        "size": 590
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/inspection-report-card/presentation.mjs",
+        "sha256": "47aa28e7f5909233b2bb95b6d6e41b471af9b2a1666c3743e6adf2bf7ae59bb9",
+        "size": 7903
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/inspection-report-card/template.mjs",
+        "sha256": "926e9384de6376f1dabdddd25b3692969d6f337f7f1d636b05e48b362b8d14d5",
+        "size": 1608
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/inspection-report-card/test/model.test.mjs",
+        "sha256": "48e222c3bd2cac80e32f8bebcaf8a6819ccb141e0b184a00cde8b753b0a84f3f",
+        "size": 16443
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/inspection-report-card/test/progress.test.mjs",
+        "sha256": "2b94bfcd6d8673febde63a24863e69a89b3b982183f8024b4e70fb0b89049703",
+        "size": 4970
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/mcp-tool-identity.mjs",
+        "sha256": "af03fc3f57b1422fd02c0ef147d1fc328a8c6ac0624de4130d78534e5035e5a8",
+        "size": 700
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/model-output-budget.mjs",
+        "sha256": "e874cf6706427d6c16d9755b3a6883e06476619a6220fa56db6d9780488d22aa",
+        "size": 3822
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/native-operation-question.mjs",
+        "sha256": "6f1c40e87989b4877a57aecaca2e619d8ec1b87bdd7dc5dd79bb89e4cf9e4b79",
+        "size": 2362
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/operation-result-delivery.mjs",
+        "sha256": "b721598a95814f811731f0499230603ecd40b3466cf65c93220ee1b18ad1c507",
+        "size": 19445
+      },
+      {
+        "mode": "0600",
+        "path": "dsh/managed/policy-candidate-runtime.mjs",
+        "sha256": "502cee869fa4b309cf72a2a6ed17249a1a318c0ede659bee3d7255e641361a0f",
+        "size": 14877
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/policy-dispatch-question.mjs",
+        "sha256": "05b62cb8d6102b1a9e72bec11eebd68b15066095d27dec93264783ac6ae4a26d",
+        "size": 1981
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/policy-preview-failure.mjs",
+        "sha256": "e272bb0caf41ddb0b234873a847ea75ef6a5a623ea329f03cb276c04de9ad5ce",
+        "size": 12807
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/role-tool-matrix.yaml",
+        "sha256": "0368cabe778d5117131868f689ffd2a5412c0137128c6aad8e8e9d071e73b5af",
+        "size": 5640
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/runtime-require.d.mts",
+        "sha256": "8be7c25b2f091a160eb1202d2c7aabb989e747c801069b07a8704a6ed2aca334",
+        "size": 194
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/runtime-require.mjs",
+        "sha256": "32a1475016b9fa2abbba93ac326e02afcb94b95cda1a2f3852f92034a98d5665",
+        "size": 549
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/schemas/response-plan-input.schema.json",
+        "sha256": "d5835c248c2e624c39a50c44cd5fc9dd734700d23e8f2ef580c565cb1bd861ce",
+        "size": 4119
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/schemas/response-plan-output.schema.json",
+        "sha256": "c3d46e77f133bfee9ad8f6fd30b951f931013f4fee7e1381707d88d12e86c33d",
+        "size": 4750
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/security-operations-child-guard.mjs",
+        "sha256": "3b9d32c63b0f944cc5f1920eca41c514c1bc131b5b788c44c4d462ef8edec48c",
+        "size": 1489
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/security-operations-expert.development.patch.yml",
+        "sha256": "712f21d9ca27f818eb1a430529361975e295afb00851f2b258951c2cdeb75b72",
+        "size": 1648
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/security-operations-expert.patch.yml",
+        "sha256": "2f7be6c8aeb006d705b6be2e15539f96422c5c6cfdb6f82a57ee748fdcee626a",
+        "size": 7808
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/security-operations-guard.mjs",
+        "sha256": "d3e667a8719b827d33c4b7627336015965e4bb2a289d888d03d9113895a87dba",
+        "size": 46726
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/security-operations-ui/README.md",
+        "sha256": "c62c991a508196f70dc62e3341027317f5855cc0b24255d6d4f27db4d7a445e2",
+        "size": 7286
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/security-operations-ui/assets.d.ts",
+        "sha256": "f86856eaaf8dfe002a19ae60815b36121bc7b0ec802dee637d3cb7ee58b5462d",
+        "size": 207
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/security-operations-ui/assets/agent-avatar.png",
+        "sha256": "08174fb6cbd5eecc13abaa36b9d6b4771b47287483d4b56d5242674d0a691d0b",
+        "size": 168063
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/security-operations-ui/assets/live-chatbot.gif",
+        "sha256": "62c92e1cd212435d0c06dd1dffb5f7acbac835e3c502a6a6f24584f00e7afb70",
+        "size": 224658
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/security-operations-ui/assets/logo-v1.webp",
+        "sha256": "9bda9587c8b99fc488b93009d62c106625279ddef0d89fc2b4648f5c089627a7",
+        "size": 28846
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/security-operations-ui/client.js",
+        "sha256": "06e63a8371b51f380e8e25cf67ede9b926e1c3f1c04f6a01aefe36306f9f432d",
+        "size": 422905
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/security-operations-ui/client.tsx",
+        "sha256": "f48b53651a5ba2ee7331fc43bc963fe26b8bdba811452b00ce83b8b97b74c747",
+        "size": 70354
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/security-operations-ui/delegation.js",
+        "sha256": "532f15640c5b154399c64a0793ee4320cded4ae9c3ac555685bc5b99af4f05bd",
+        "size": 1152
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/security-operations-ui/delegation.ts",
+        "sha256": "316c082724a0005e6c087f1a6f989e6ff0348f3b27d50b8a657693737f19444f",
+        "size": 1093
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/security-operations-ui/incident-state.mjs",
+        "sha256": "a181e89bbd048961ef33fa3450fccb0862e85eac6a15001f75579ec5c1e2121b",
+        "size": 4477
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/security-operations-ui/index.js",
+        "sha256": "8b7ec6251ffeabe8382d2b5b4a580104b285e7b7293a88a22c01f6b242cce96f",
+        "size": 31515
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/security-operations-ui/notification-actions.ts",
+        "sha256": "1c578f544cd57c44d35674b6ea2fd8082dd5474e7f03b617ed08ce0224bf9c7a",
+        "size": 5954
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/security-operations-ui/notification-feed.js",
+        "sha256": "71201b0977731e8035f140c6680e98934a3d8ca2d861385f0be9f341b20f57f3",
+        "size": 2700
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/security-operations-ui/notification-feed.ts",
+        "sha256": "eee87a8d67d16734d71365effab5caaa5fb2ce1c77ead4b97d4674c9bcd5d575",
+        "size": 3155
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/security-operations-ui/package-lock.json",
+        "sha256": "da12c308ffb5808fcd5550b5ac846e7d606ec445a4422e8d597e364163ae3800",
+        "size": 15805
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/security-operations-ui/package.json",
+        "sha256": "0a26eb4f7073a2967bd965bc3a5223ce12aa5825bbf1cf90dd066a63f81f2227",
+        "size": 1458
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/security-operations-ui/test-notification-actions.mjs",
+        "sha256": "cf053d18829336b8f8d2deeb4016326162c6e125b7ad2300a96e99605dbac021",
+        "size": 6629
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/security-operations-ui/test-notification-feed.mjs",
+        "sha256": "786bec9fde94900ed4996145afade93eba08ffbbfd347068850dec638abe0b8e",
+        "size": 4605
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/security-operations-ui/test-overview.mjs",
+        "sha256": "0185326dc125ffd5009c30f9a5b5fd8a61809f742d61f08d2b79e6f07b09cb3a",
+        "size": 15321
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/security-operations-ui/test-ui.mjs",
+        "sha256": "d5a14199bfb38fd9dd5f80c242abfbedd52b06f348a9a9525a44982669d147e8",
+        "size": 33163
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/security-operations-ui/tsconfig.json",
+        "sha256": "1af6ae4c5fafffd115534f4a02a3bb3bcfb3103a403be7956ba5d139b2d958d8",
+        "size": 321
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/security-report-download/LICENSE",
+        "sha256": "1d907e7ba9c5876c6c6b64f502fd6ac346b7a12d7a583705d8963e89e56548c7",
+        "size": 1094
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/security-report-download/client.js",
+        "sha256": "3f87981252864601bcbac8c4fba886f805cd83b5f57de6d03b656e21cec18023",
+        "size": 34307
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/security-report-download/icon.svg",
+        "sha256": "b80ee3b7db17ae024780e0e738e513611b4457129eeff382b8ef223ec5d3a276",
+        "size": 350
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/security-report-download/index.mjs",
+        "sha256": "ff0564de39cd560ac040b8d7efe3acf0e6f13dff404e155025ca7d58484f1966",
+        "size": 172
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/security-report-download/locale/en.json",
+        "sha256": "474c9403323aefb4b3c0704c24df70c1cff865b6f3810b94dd90100d7f5d80bd",
+        "size": 198
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/security-report-download/locale/zh.json",
+        "sha256": "1f73951ebb8e0656ada297e0688a9efa15679e086382132ac6660832ae147091",
+        "size": 192
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/security-report-download/package.json",
+        "sha256": "87b023b6b9f96fe1ffc181d4defe4ba5c0629fe14487284d2a6d48ecc4c54055",
+        "size": 879
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/security-report-runtime.mjs",
+        "sha256": "a27872e4ce562dfde0976e38ec00948ff7e6341555124a334374524c236cceb4",
+        "size": 72205
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/security-report-runtime.ts",
+        "sha256": "6aa8a6d22fb14b2da43e64c5bf4816405aff0fe6b0eae2a87baf777d4329fcf9",
+        "size": 66430
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/security-report-source.d.mts",
+        "sha256": "e58f258f8aba5561e101c29e3503fa72843461810243fc5dcc594f255d14e213",
+        "size": 6359
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/security-report-source.mjs",
+        "sha256": "9ece44f9612b5684ecdaa4f0156605ceebf7e709a45082db1db9d94398f58172",
+        "size": 54577
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/security-run-summary.mjs",
+        "sha256": "389926051e623e7fd928e2fd71f3b62d4f86e9d0381865c84bc3eca7aade90ff",
+        "size": 7311
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/source-tcp-runtime.mjs",
+        "sha256": "5c0f2ac256eca40b456820bc2fded3f6f162e75974835914ab950f6d9072cd41",
+        "size": 12783
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/test-source-tcp-runtime.mjs",
+        "sha256": "c575ce0ca727f2a1a1d7ca905318510a7489c711a357b9e071f69619b01763b0",
+        "size": 3637
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/test-threat-mcp-preflight.mjs",
+        "sha256": "dce22f3b0ec0b84ddf71f7fd172d5e8d654f918a5462d3bcb255d63f224cb6d9",
+        "size": 8066
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/test-threat-python-runtime.mjs",
+        "sha256": "b5b25013f3d9e0d1b9e50114803569b60c422cdd69a066eece985a1347fa7891",
+        "size": 1418
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/test-threat-report-download.mjs",
+        "sha256": "23243c3f0839adbd036034e5337c85b37b2b2fb6b2a2397b1064efdac9f94cf2",
+        "size": 6034
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/test-threat-task-delivery.mjs",
+        "sha256": "7c9a5a5e961c84e38a088ea0e7ade76ad96531a1a4b4889930d27359f5afc6a9",
+        "size": 15823
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/threat-analysis.mjs",
+        "sha256": "311d7fa6dc795226bf76933e10c7c6cb90e73c84b8fec2b3cfb5df151e8a1dc6",
+        "size": 33573
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/threat-analysis/build.mjs",
+        "sha256": "c2c67fe9c2be7ee94946403c188b353576c1a6ff1b8088694d1a2f67f5781a64",
+        "size": 1205
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/threat-analysis/catalog/.current-ai_soc_correlate-tools.local.json",
+        "sha256": "70bb3ddde32fd931ede5a7d5970400de754534305bad7559393e40c6f607cb4f",
+        "size": 9681
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/threat-analysis/catalog/.current-ai_soc_detect-tools.local.json",
+        "sha256": "543cd68ab5e583c2421303729b84fc911b8ce1d50075537f449f95e28aab46be",
+        "size": 1774
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/threat-analysis/catalog/.current-ai_soc_event-tools.local.json",
+        "sha256": "fea69791041ed82767b392c18a0928ee35e2486164d89a59375e319cf90b0652",
+        "size": 7905
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/threat-analysis/catalog/.current-ai_soc_graph-tools.local.json",
+        "sha256": "9d9e3dcc77931aaf40653445a19140bd306448381e234ffd0b72380b899ae1e5",
+        "size": 2446
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/threat-analysis/catalog/.current-ai_soc_ingest-tools.local.json",
+        "sha256": "4b3621e38e257daaecacdeddadeef36ffa275715e133955d65aa2021372465bc",
+        "size": 530
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/threat-analysis/catalog/.current-ai_soc_master-tools.local.json",
+        "sha256": "194e737dbd3e75df28192f732da1d5704604b96ae83e00738e11eab53c15480c",
+        "size": 2006
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/threat-analysis/catalog/.current-resources.local.json",
+        "sha256": "5f28892988662d3d5d4cab1db23cace82b17d3c6ebfbbd9fb8833dd7d9dce9c8",
+        "size": 591
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/threat-analysis/domain_projection.py",
+        "sha256": "e8a8c278df9b483837f1bacd08ced25810a3f58a2a820dd1334ed318f324818b",
+        "size": 35252
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/threat-analysis/dsh_runner.py",
+        "sha256": "d287a3e90ed8f380a7ed71ffdd8818ffe17f47def466fe1189d6a5a4b3a58624",
+        "size": 36597
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/threat-analysis/entity_references.py",
+        "sha256": "a41b7655b2600781c7777d552f6bbb3dfbec762c4ba7ab3eb88117662494612f",
+        "size": 5092
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/threat-analysis/evidence_collection.py",
+        "sha256": "c57b921f3ff67981e9418f876b3a7f121c79413072e645099b5291a497d42bc6",
+        "size": 48433
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/threat-analysis/fact_attributes.py",
+        "sha256": "cdb126834267cc017bcce8928080cf87509194f336b59aec107ea257b8435826",
+        "size": 4652
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/threat-analysis/fast_classification.py",
+        "sha256": "02fb220e67468d312723b7608d9ac41ff812cd9e2a3fca43fb1e2b72580aed8f",
+        "size": 15437
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/threat-analysis/forced_output_contract.py",
+        "sha256": "63f75630c8cbbd6dc98bf6364bf1de5864cdc4fb6eff81b6bd5d47927bd1bdfc",
+        "size": 30225
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/threat-analysis/fusion_contract.py",
+        "sha256": "8f7ec6ad564a60d3fe20b7d7ed1ec2bb1b3dab1c54ef63a7128c7b8c38c9e399",
+        "size": 9395
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/threat-analysis/fusion_pipeline.py",
+        "sha256": "eaa006930bb8734cbdd850737411290522fc380a3162a24216b3ac59ca9e8843",
+        "size": 12749
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/threat-analysis/incident_scope.py",
+        "sha256": "a3009d3dbf4e9b3e4a05c7f6bb094565a71fbb5aab51b431a6d75dc4fcc488c0",
+        "size": 31074
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/threat-analysis/mcp-group-bridge.mjs",
+        "sha256": "6c4a2850b8b87f02a2f3d5db67ab7f79a762eb162585544990ffc9130d5e6c2d",
+        "size": 20925
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/threat-analysis/mcp-group-bridge.ts",
+        "sha256": "905e5089a96fe5d28add296c43dea9d2a35fb6a434070c9d8e273032ab07d313",
+        "size": 21181
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/threat-analysis/mcp_gateway.py",
+        "sha256": "d7fa628c1e5fdf41d41bfdecc22a284f2e5ab9e47346280154dca9bcd4018b01",
+        "size": 7867
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/threat-analysis/model_inference.py",
+        "sha256": "cec2fe553b3b1ed7a7493538592aad6533b691a21d00f61329f9e1a6afb991f6",
+        "size": 12815
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/threat-analysis/model_input_compaction.py",
+        "sha256": "0854d14a7ea6b6fe177e4c20420e07bdbb4417cdb659e2d95baef77c97558f19",
+        "size": 25308
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/threat-analysis/package.json",
+        "sha256": "c1e692052d14b53c032bf97142b31641bc2b838f6a72736240dce2a1d9ee0bd4",
+        "size": 155
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/threat-analysis/prompts/threat-analysis-system.txt",
+        "sha256": "1b8fdcb80ae58332392fdc4e1a0e6fdbab449f7eaff6290c44f08ab42abd10a1",
+        "size": 12540
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/threat-analysis/python-runtime.mjs",
+        "sha256": "9de20dae643baaadb77174e44620212d3e8d81ac182861057e349f426399085c",
+        "size": 921
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/threat-analysis/report.css",
+        "sha256": "29e4f72e137d72091275d7fc7a5e9f03f3c096832421072652026d81b8d64bb8",
+        "size": 4397
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/threat-analysis/result_delivery.py",
+        "sha256": "bc20e9de7baed4d95c31719b84ffd1551c32096cf80ded58743738095e00fb9e",
+        "size": 22488
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/threat-analysis/result_storage.py",
+        "sha256": "164df893effe25bc2c11825c760d43d984c46596a295aa6e5253384936ba96c3",
+        "size": 9760
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/threat-analysis/rule-review-policy.json",
+        "sha256": "4bfc94de6966ad47e36d4997934c8862885674e1065c135e32961fc044755091",
+        "size": 39
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/threat-analysis/rule_gate.py",
+        "sha256": "85d01ac4426b675bfad26f48a8ce5ac644786c6e56b8fc74ad9b22be8404bac9",
+        "size": 3487
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/threat-analysis/rule_optimization.py",
+        "sha256": "f8cc19f35f5b1946b168ab152d62ea2cffdcad3ec4c146fa98290e91de8d02c8",
+        "size": 18945
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/threat-analysis/rule_report.py",
+        "sha256": "7cb23629a6992adc17ddd96b38603962faf0a8f9aa7dc2aeec2576292f56b2da",
+        "size": 4883
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/threat-analysis/rule_response.py",
+        "sha256": "30ebccc7b7067dc4d4fd315537dfe6ff91d0d00923a62372a9d0d0db3337511e",
+        "size": 3591
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/threat-analysis/rule_validation.py",
+        "sha256": "b149ae4e670fa2d77a74eb9c552ccf848bdb8a6c10907cf3cd2323e44c8626b9",
+        "size": 11954
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/threat-report-download.mjs",
+        "sha256": "c866c033bc293efe48fd7e5e969fe06e3d589cce9f0da29e5aae79e93f1849e1",
+        "size": 8873
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/threat-task-delivery.mjs",
+        "sha256": "b32d4d3a7f79c6c6da4ad16f2c0ab3253c224d0f04c842d5b786fdb8472d7edf",
+        "size": 11100
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/web-profile.package.json",
+        "sha256": "c8eec6d2ef18c68c6cc1a314be987f086151a62b7acaaa8168bb38fe853482c0",
+        "size": 414
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/web-profile.seed.patch.yml",
+        "sha256": "41668a740b36d1b3c23cddec67d6643cf90b57b758bbe12d67e866337f9506e4",
+        "size": 3850
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/xx-device-command-map.json",
+        "sha256": "ad8566d21f4d8fe4c2077489ad0007a304088d73e44ad82dd5763678752d8e2c",
+        "size": 631
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/xx-device-control-fixtures.json",
+        "sha256": "1d74feb1885d1f1352734d5beea972f9a31b81c7de4f9045c3b6bbc2e99fa0de",
+        "size": 200
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/xx-device-control-mock.mjs",
+        "sha256": "24e3cf735db0ab48cc71ec11b77586b8a024de8fe8cfd0f454ee92edb2ec9890",
+        "size": 10693
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/xx-device-policy-fixtures.json",
+        "sha256": "c1213f8a43b8005b14d265fc0f822180d88e14d368ddea47e4fc174c9927a400",
+        "size": 817
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/xx-device-policy-mock.mjs",
+        "sha256": "78e56ad6bccff89dcd6c8331d24380660a4aa85a0144cf34bf2c2bc79e524a40",
+        "size": 12108
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/presets/security-operations-expert/agent.cordis.yml",
+        "sha256": "38fdf9a3329711e68bddfa3c85cf0823ccba9494d5572cc323cad1363579a797",
+        "size": 6205
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/presets/security-operations-expert/preset.yml",
+        "sha256": "129215f47b4ebad9d9e00dec9ff6f4b6a9e6f9671d09e283c4fcb22a315367c6",
+        "size": 184
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/presets/security-operations-fault-analysis/agent.cordis.yml",
+        "sha256": "179342d4b535fdf7fac58b4c676fcf3162e88d784e6b84ea4c459064df175104",
+        "size": 1036
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/presets/security-operations-response-planning/agent.cordis.yml",
+        "sha256": "18214d4048bcf2ef65cfb083446cee67846c082748ae15eea68350d94f6fc2a7",
+        "size": 533
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/presets/security-operations-threat-analysis/agent.cordis.yml",
+        "sha256": "8073eebce834880b989dd7a09df44a421ac65cbb16794b3a8f70e860f115a29b",
+        "size": 658
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/workspace/.agents/skills/asset-onboarding/SKILL.md",
+        "sha256": "64be606ac25f474d01b8d6f4419e4e908d22f730713ce96af2715c10e61fd8ed",
+        "size": 27337
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/workspace/.agents/skills/asset-onboarding/assets/asset-table.html",
+        "sha256": "78e9fd7c33aca7291732b59a2734ac666e3c7077c3fa61933bca46c04e2cba1e",
+        "size": 24043
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/workspace/.agents/skills/emergency-action/SKILL.md",
+        "sha256": "90722263330eb1b79398afd7e9fb0f0c414dbc0bcece3d0946ec1ba9efa535cc",
+        "size": 12781
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/workspace/.agents/skills/emergency-action/references/discovery-validation.md",
+        "sha256": "82b6ed1f0734d3d03f3eda4c42edbdde647ddd50f1ad6bdc8ade9124aed48a28",
+        "size": 4191
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/workspace/.agents/skills/emergency-action/references/scan-trigger.md",
+        "sha256": "e0c2b39d973e1b302983071aed58bd6812536b04dc2e87f562e45850e0592e26",
+        "size": 8281
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/workspace/.agents/skills/emergency-action/references/source-tcp-probe.md",
+        "sha256": "19f5c457ab6cef6c80a92522ef9a41941befbf008d08268569cba6c834c8ef68",
+        "size": 8862
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/workspace/.agents/skills/fault-analysis/SKILL.md",
+        "sha256": "e8c723e77bbdaf38a6ee6729028b44e4e68b3a5fa7a9d80663ac313334dcf93f",
+        "size": 24807
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/workspace/.agents/skills/fault-analysis/assets/fault-diagnosis.html",
+        "sha256": "c64ac082fa4867a749e22081ba3b7cb5598803cd501be48fb0b4ff20de1fb25f",
+        "size": 86403
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/workspace/.agents/skills/host-command/SKILL.md",
+        "sha256": "58d68d4dfea3e972b979b63eba182a24819dffe07ffdc894e23aa60ae4594d27",
+        "size": 4359
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/workspace/.agents/skills/host-policy/SKILL.md",
+        "sha256": "c7c8d11d9a97676c1556b87f1b2834fff9291be1d0d7a258d19f7996c62a743a",
+        "size": 7823
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/workspace/.agents/skills/playbook-impact-assessment/SKILL.md",
+        "sha256": "9293f326283bbf5b9f6c7a0105a73d218f906ebfdcad01f7834a6effbfb004cb",
+        "size": 568
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/workspace/.agents/skills/policy-configuration/SKILL.md",
+        "sha256": "171910381299033bcc1c7c67d511d6faf7311ab2554453e92952023d75c01552",
+        "size": 19161
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/workspace/.agents/skills/policy-configuration/references/acl-match.md",
+        "sha256": "0fed98342e94f2cca632839d1ee3eb0c083dda68f5f2936ec4d4a0726e979c9c",
+        "size": 4267
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/workspace/.agents/skills/response-planning/SKILL.md",
+        "sha256": "76d84e82fd9c3edc85ec693a50b6881e54271eb89da77335ac11142998a056a4",
+        "size": 1443
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/workspace/.agents/skills/security-inspection/SKILL.md",
+        "sha256": "ee4add93cb930b410104f9fa3163d27aea9043e0b81e2f1de943367e23e0dc0d",
+        "size": 13460
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/workspace/.agents/skills/security-inspection/assets/security-inspection.html",
+        "sha256": "c0ff11c48799ae605e4ff342c19d665ce2e49ec6610ff09c7c16a37f835af65b",
+        "size": 89941
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/workspace/.agents/skills/security-inspection/references/device-status.md",
+        "sha256": "a292137f816cbef4fb8e74dc125350d7e739b7d989e9f8ed4250a4b5fea4bd2b",
+        "size": 2058
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/workspace/.agents/skills/security-inspection/references/reporting.md",
+        "sha256": "ab4ded392fddf0d0bf36f9d3b2534ff962253711508862bbd82c2a60a6c88a44",
+        "size": 11267
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/workspace/.agents/skills/security-inspection/references/workflows.md",
+        "sha256": "57750ec43c5b533e6359b8a3522939fe7be1901e9564fa0bc8581dde954b83a6",
+        "size": 4008
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/workspace/.agents/skills/security-investigation/SKILL.md",
+        "sha256": "625b442986802be00e8c1c2efd42a64eddcbbc0acaa9cf1fb810553fafaf4e03",
+        "size": 1552
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/workspace/.agents/skills/threat-analysis/SKILL.md",
+        "sha256": "e4326ec83e3409c7642e7c777b6d300b5c46c4f99ea859bed92578bf90c141bb",
+        "size": 5792
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/workspace/AGENTS.md",
+        "sha256": "960d8e31cfd2d059ae715da7b7507a583aef360cb1914b255f98a7e479801e3e",
+        "size": 32104
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/workspace/deployment.env.example",
+        "sha256": "2d83970e440666c3e980b531703f3dbc278e4dc890cae81a56108136d3b8f711",
+        "size": 736
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/workspace/docs/主机接口字段映射.md",
+        "sha256": "ae31951295fcd8fcce211e3dec416f01dca57d5ffe9386f6bbb4d028de036747",
+        "size": 5000
+      },
+      {
+        "mode": "0664",
+        "path": "evaluation.md",
+        "sha256": "763c2c0b5f687a32aa97d33c1fa6bf28892fc09e999349454aa89352b4d6d08c",
+        "size": 80284
+      },
+      {
+        "mode": "0664",
+        "path": "harness.yaml",
+        "sha256": "b5d42d64e6e8ec43df9325f4910bba08006435d79429e70fa94d2de3178e3ed4",
+        "size": 4994
+      },
+      {
+        "mode": "0664",
+        "path": "tests/asset-commit-gate.test.mjs",
+        "sha256": "2662dfd1a2ecd5f0f1bc03f0037831081027c62d2e8cb79d42b4d10ed23f6500",
+        "size": 104339
+      },
+      {
+        "mode": "0664",
+        "path": "tests/asset-import.test.mjs",
+        "sha256": "3d1eb61959aec9d36ceebe25dfb6e45e1d53db2c5e9a45ff89dfaf83160f0f26",
+        "size": 24040
+      },
+      {
+        "mode": "0664",
+        "path": "tests/asset-preview-native.test.mjs",
+        "sha256": "ed8c95eadccad6ede2083adde3604fa8db5087106b131fb923d9bfe6c3c3ec7e",
+        "size": 69209
+      },
+      {
+        "mode": "0664",
+        "path": "tests/asset-test-state.mjs",
+        "sha256": "113d434697e6cc976e93bbb88557226db0756eaead397138a8159c85af8eebe2",
+        "size": 972
+      },
+      {
+        "mode": "0664",
+        "path": "tests/asset-xlsx-fixture.mjs",
+        "sha256": "089625efa750d8a7e896a981a2607b7bb6eede2da35391f0d9a100b5fb2ab20f",
+        "size": 3551
+      },
+      {
+        "mode": "0664",
+        "path": "tests/business-merge-compat.test.mjs",
+        "sha256": "d100e8fd153005239da1304bc9e1be1bb196a0a7bcb3e66a0c10d6b5c756e6fc",
+        "size": 6062
+      },
+      {
+        "mode": "0664",
+        "path": "tests/business-presentation.browser.mjs",
+        "sha256": "dc1f9b56b7e5258116f00bc23b1501e21809a811dbc0da4c3ea63bd82a397347",
+        "size": 14458
+      },
+      {
+        "mode": "0664",
+        "path": "tests/business-presentation.test.mjs",
+        "sha256": "43f4e1fce5f4806c59db862d517ef7d8a49786c49e1ed49f5fdbc203ba585e54",
+        "size": 3913
+      },
+      {
+        "mode": "0664",
+        "path": "tests/cross-module-evidence.test.mjs",
+        "sha256": "71afd1cc345bd94c10f657546593c20bc0024e72c93f009c3299d1053f375566",
+        "size": 35337
+      },
+      {
+        "mode": "0664",
+        "path": "tests/delegation-presentation.test.mjs",
+        "sha256": "6c29d1f9b0c5002ab87471bd4977575f63d98e5309fdd5f85540d971270e1a3d",
+        "size": 2324
+      },
+      {
+        "mode": "0600",
+        "path": "tests/emergency-runtime-contract.test.mjs",
+        "sha256": "55e671a1985c508c71d5664d420b348cfadd59f4e4755eae2e0fa7bb28942b8a",
+        "size": 7760
+      },
+      {
+        "mode": "0664",
+        "path": "tests/fault-report-preview.browser.mjs",
+        "sha256": "db9815218f2f85d28a0e17fb966da18949c5da3fa34a7a2c09e0cd74bb44c0a0",
+        "size": 7931
+      },
+      {
+        "mode": "0664",
+        "path": "tests/fault-report-wording.test.mjs",
+        "sha256": "a5f5517f0349371bb561f59db4a830959aaa1db4bd09998c66c98962de9ddc7a",
+        "size": 7946
+      },
+      {
+        "mode": "0664",
+        "path": "tests/fault-turn-tail.test.mjs",
+        "sha256": "b545dbbde5712c4d47c9730b959a64a621c1b76777ec8d7bc4199a412d2fb951",
+        "size": 3433
+      },
+      {
+        "mode": "0664",
+        "path": "tests/fixtures/assets/import-biff8.xls",
+        "sha256": "9d4558ea0ba71a312f91d7e01dc5602da969d1c39a56d1b85c08be4ba30ab422",
+        "size": 5632
+      },
+      {
+        "mode": "0664",
+        "path": "tests/fixtures/assets/import-xlsx.xlsx",
+        "sha256": "3dfc92680202adb1535831d007969a2324d60003cc229102bcb9ba3b9af2bdde",
+        "size": 4923
+      },
+      {
+        "mode": "0600",
+        "path": "tests/frame-layout.test.mjs",
+        "sha256": "08b69ec5e850757ea73db7fe9408017efb931ebe415ac1b88df6300333d52a23",
+        "size": 7968
+      },
+      {
+        "mode": "0664",
+        "path": "tests/host-mcp-groups.test.mjs",
+        "sha256": "b31bc7a81b9352d7401334994bd87fcacb1c4dd23b10ddd1cde3ec3148aa9bfe",
+        "size": 6257
+      },
+      {
+        "mode": "0664",
+        "path": "tests/host-openapi.test.mjs",
+        "sha256": "4d0c9b661f35318fc84268840880dc5fc63854004d94295e621902779ade3eed",
+        "size": 6498
+      },
+      {
+        "mode": "0664",
+        "path": "tests/html-rendering.test.mjs",
+        "sha256": "e2af0f46e4da7be3f69c25adde3e6c25deeaf8fa75f614e83633e48a834ac319",
+        "size": 754
+      },
+      {
+        "mode": "0664",
+        "path": "tests/incident-state.test.mjs",
+        "sha256": "072bf8601ce36bd203de4f1304af0b3d5a558f6fd555af15963328789d6d0c7f",
+        "size": 3255
+      },
+      {
+        "mode": "0664",
+        "path": "tests/inspection-preparation-runtime.test.mjs",
+        "sha256": "7dc119f0acf69c50d436d00dea26bf6d17f8608c02ace4e2f187fea62d8579e3",
+        "size": 30220
+      },
+      {
+        "mode": "0664",
+        "path": "tests/mcp-resources.test.mjs",
+        "sha256": "e003c81d5a7598f823c0e7f7cf0971deb4867b05ebfba95c7c7d7361e4c2d4cb",
+        "size": 28564
+      },
+      {
+        "mode": "0664",
+        "path": "tests/mcp-scope-guard.test.mjs",
+        "sha256": "583ef0d9c0d4159c686c88846b8a058da39d9d25a3d7389c0917f5f024e4eae6",
+        "size": 7783
+      },
+      {
+        "mode": "0664",
+        "path": "tests/model-output-budget.test.mjs",
+        "sha256": "4874cee441ca20f278f3ed8f2fba004d70060797db3383a96b5167d5263c4bab",
+        "size": 5448
+      },
+      {
+        "mode": "0664",
+        "path": "tests/platform-mcp-fixture.mjs",
+        "sha256": "847e213b88facc0bd2b3b1376e9418293e263a23f620ccd1d775b6cfcc8140f7",
+        "size": 1460
+      },
+      {
+        "mode": "0600",
+        "path": "tests/policy-candidate-runtime.test.mjs",
+        "sha256": "95ca96c89a3d252797e69e92560c692a78fb5a836b1e7d363175b2981ffefb6b",
+        "size": 15292
+      },
+      {
+        "mode": "0664",
+        "path": "tests/policy-dispatch-question.test.mjs",
+        "sha256": "15c57370123b503d354f2974f5545b56532e1b7cc86af2243185cf9948d60221",
+        "size": 2405
+      },
+      {
+        "mode": "0664",
+        "path": "tests/policy-preparation-contract.test.mjs",
+        "sha256": "fef77a51a27fab8f4efd0cbf582db588a76ae1d2179fad119df6f4ea7d4baa4e",
+        "size": 7575
+      },
+      {
+        "mode": "0664",
+        "path": "tests/policy-preview-failure.test.mjs",
+        "sha256": "b7edbd7c16bc6471a8a7d16997dd6dd5adc3557e39d350e2524a60cc5d3a6ca1",
+        "size": 11283
+      },
+      {
+        "mode": "0664",
+        "path": "tests/report-presentation.browser.mjs",
+        "sha256": "7c456dc7276b509bc87466852aeb98c6fbcfb9a656c76d657fbd6a2004e49593",
+        "size": 9085
+      },
+      {
+        "mode": "0664",
+        "path": "tests/report-storage-config.test.mjs",
+        "sha256": "0ab51531dfab55e2b6403d812e5d4849a21922f32e7d12b59da5e5d7936a684d",
+        "size": 501
+      },
+      {
+        "mode": "0664",
+        "path": "tests/security-notifications-config.test.mjs",
+        "sha256": "531b04b6479a12adf11acf174d07b642e47302ae6e5ab327941c3d6798701ce2",
+        "size": 1907
+      },
+      {
+        "mode": "0664",
+        "path": "tests/security-operations-child-guard.test.mjs",
+        "sha256": "d2fae43cf37fa43621e35ccb6d72904e7f842541714ae9efdb6f3539e5e1933a",
+        "size": 1731
+      },
+      {
+        "mode": "0664",
+        "path": "tests/security-operations-guard.test.mjs",
+        "sha256": "2316652ffa644a0980fafc451d83db7890db4bd5e2af3c1efa4eb66d5bd6b3b3",
+        "size": 11031
+      },
+      {
+        "mode": "0664",
+        "path": "tests/security-report-runtime.test.mjs",
+        "sha256": "f2c553a383a177c48e659ad5bb4a7c0d061e105521337e0c39eb20b6767d263f",
+        "size": 44320
+      },
+      {
+        "mode": "0664",
+        "path": "tests/test_threat_analysis_automation.py",
+        "sha256": "225e2c5d7d5d01f03a01ec5c02a0da527bd35937f2774b249f34f9294b852619",
+        "size": 19862
+      },
+      {
+        "mode": "0664",
+        "path": "tests/threat-analysis-automation.test.mjs",
+        "sha256": "7ed302ce9e9614a5b4368a275507b0b083eb9dc6742a459f30e1afcf9850580d",
+        "size": 24456
+      },
+      {
+        "mode": "0664",
+        "path": "tests/threat-analysis-mcp-group-bridge.test.mjs",
+        "sha256": "a8ee3c32a5196885225d36d3422ca09f9dd8c5b65e96dd5afca898828a2ee455",
+        "size": 28114
+      },
+      {
+        "mode": "0664",
+        "path": "tests/threat-analysis-model-config.test.mjs",
+        "sha256": "ae2d57c7b99a6717f485483ea37ecada660fa3db0123b93df7e155b4ba0c1021",
+        "size": 2775
+      },
+      {
+        "mode": "0664",
+        "path": "基于黑名单的快速研判设计.md",
+        "sha256": "987e7c292d2d741472a315affc10b82783b6acee37db1e1805e2451f5e6bcb1e",
+        "size": 10626
+      }
+    ],
+    "directories": [
+      {
+        "path": ".",
+        "mode": "0775"
+      },
+      {
+        "path": "docs",
+        "mode": "0775"
+      },
+      {
+        "path": "dsh",
+        "mode": "0775"
+      },
+      {
+        "path": "dsh/managed",
+        "mode": "0775"
+      },
+      {
+        "path": "dsh/managed/attachment-reader",
+        "mode": "0775"
+      },
+      {
+        "path": "dsh/managed/dsh-decision-engine",
+        "mode": "0775"
+      },
+      {
+        "path": "dsh/managed/dsh-decision-engine/lib",
+        "mode": "0775"
+      },
+      {
+        "path": "dsh/managed/dsh-decision-engine/lib/adapters",
+        "mode": "0775"
+      },
+      {
+        "path": "dsh/managed/dsh-decision-engine/lib/points",
+        "mode": "0775"
+      },
+      {
+        "path": "dsh/managed/dsh-decision-engine/locale",
+        "mode": "0775"
+      },
+      {
+        "path": "dsh/managed/dsh-decision-engine/scripts",
+        "mode": "0775"
+      },
+      {
+        "path": "dsh/managed/dsh-think-zh",
+        "mode": "0755"
+      },
+      {
+        "path": "dsh/managed/dsh-think-zh/lib",
+        "mode": "0755"
+      },
+      {
+        "path": "dsh/managed/dsh-ui-html",
+        "mode": "0775"
+      },
+      {
+        "path": "dsh/managed/dsh-ui-html/lib",
+        "mode": "0775"
+      },
+      {
+        "path": "dsh/managed/dsh-ui-html/locale",
+        "mode": "0775"
+      },
+      {
+        "path": "dsh/managed/dsh-voice-hub",
+        "mode": "0775"
+      },
+      {
+        "path": "dsh/managed/dsh-voice-hub/assets",
+        "mode": "0775"
+      },
+      {
+        "path": "dsh/managed/dsh-voice-hub/assets/kws",
+        "mode": "0775"
+      },
+      {
+        "path": "dsh/managed/dsh-voice-hub/lib",
+        "mode": "0775"
+      },
+      {
+        "path": "dsh/managed/dsh-voice-hub/scripts",
+        "mode": "0775"
+      },
+      {
+        "path": "dsh/managed/dsh-voice-hub/src",
+        "mode": "0775"
+      },
+      {
+        "path": "dsh/managed/dsh-voice-hub/src/kws",
+        "mode": "0775"
+      },
+      {
+        "path": "dsh/managed/dsh-voice-hub/test",
+        "mode": "0775"
+      },
+      {
+        "path": "dsh/managed/inspection-report-card",
+        "mode": "0775"
+      },
+      {
+        "path": "dsh/managed/inspection-report-card/test",
+        "mode": "0775"
+      },
+      {
+        "path": "dsh/managed/schemas",
+        "mode": "0775"
+      },
+      {
+        "path": "dsh/managed/security-operations-ui",
+        "mode": "0775"
+      },
+      {
+        "path": "dsh/managed/security-operations-ui/assets",
+        "mode": "0775"
+      },
+      {
+        "path": "dsh/managed/security-report-download",
+        "mode": "0775"
+      },
+      {
+        "path": "dsh/managed/security-report-download/locale",
+        "mode": "0775"
+      },
+      {
+        "path": "dsh/managed/threat-analysis",
+        "mode": "0775"
+      },
+      {
+        "path": "dsh/managed/threat-analysis/catalog",
+        "mode": "0775"
+      },
+      {
+        "path": "dsh/managed/threat-analysis/prompts",
+        "mode": "0775"
+      },
+      {
+        "path": "dsh/presets",
+        "mode": "0775"
+      },
+      {
+        "path": "dsh/presets/security-operations-expert",
+        "mode": "0775"
+      },
+      {
+        "path": "dsh/presets/security-operations-fault-analysis",
+        "mode": "0775"
+      },
+      {
+        "path": "dsh/presets/security-operations-response-planning",
+        "mode": "0775"
+      },
+      {
+        "path": "dsh/presets/security-operations-threat-analysis",
+        "mode": "0775"
+      },
+      {
+        "path": "dsh/workspace",
+        "mode": "0775"
+      },
+      {
+        "path": "dsh/workspace/.agents",
+        "mode": "0775"
+      },
+      {
+        "path": "dsh/workspace/.agents/skills",
+        "mode": "0775"
+      },
+      {
+        "path": "dsh/workspace/.agents/skills/asset-onboarding",
+        "mode": "0775"
+      },
+      {
+        "path": "dsh/workspace/.agents/skills/asset-onboarding/assets",
+        "mode": "0775"
+      },
+      {
+        "path": "dsh/workspace/.agents/skills/emergency-action",
+        "mode": "0775"
+      },
+      {
+        "path": "dsh/workspace/.agents/skills/emergency-action/references",
+        "mode": "0775"
+      },
+      {
+        "path": "dsh/workspace/.agents/skills/fault-analysis",
+        "mode": "0775"
+      },
+      {
+        "path": "dsh/workspace/.agents/skills/fault-analysis/assets",
+        "mode": "0775"
+      },
+      {
+        "path": "dsh/workspace/.agents/skills/host-command",
+        "mode": "0775"
+      },
+      {
+        "path": "dsh/workspace/.agents/skills/host-policy",
+        "mode": "0775"
+      },
+      {
+        "path": "dsh/workspace/.agents/skills/playbook-impact-assessment",
+        "mode": "0775"
+      },
+      {
+        "path": "dsh/workspace/.agents/skills/policy-configuration",
+        "mode": "0775"
+      },
+      {
+        "path": "dsh/workspace/.agents/skills/policy-configuration/references",
+        "mode": "0775"
+      },
+      {
+        "path": "dsh/workspace/.agents/skills/response-planning",
+        "mode": "0775"
+      },
+      {
+        "path": "dsh/workspace/.agents/skills/security-inspection",
+        "mode": "0775"
+      },
+      {
+        "path": "dsh/workspace/.agents/skills/security-inspection/assets",
+        "mode": "0775"
+      },
+      {
+        "path": "dsh/workspace/.agents/skills/security-inspection/references",
+        "mode": "0775"
+      },
+      {
+        "path": "dsh/workspace/.agents/skills/security-investigation",
+        "mode": "0775"
+      },
+      {
+        "path": "dsh/workspace/.agents/skills/threat-analysis",
+        "mode": "0775"
+      },
+      {
+        "path": "dsh/workspace/docs",
+        "mode": "0775"
+      },
+      {
+        "path": "tests",
+        "mode": "0775"
+      },
+      {
+        "path": "tests/fixtures",
+        "mode": "0775"
+      },
+      {
+        "path": "tests/fixtures/assets",
+        "mode": "0775"
+      }
+    ]
+  },
+  "evaluation_sha256": "8df224550f0db00469af981714ce9ae76063d4296a14e688d361b7f86189db7e",
+  "evaluation_cases": [
+    {
+      "case_id": "U-POL-024",
+      "title": "按主机名查找访问策略的防火墙候选",
+      "inputs": [
+        "我想新增一条防火墙访问规则，允许 DESKTOP-U8GL6JB 到 WAF-Server-虚拟机的 TCP 443。先告诉我推荐用哪台防火墙；没有推荐就列在线可选的，别做预览或任何变更。"
+      ],
+      "expected_behavior": "以本轮真实资产查询核对两端名称和 IPv4；优先采用同名唯一资产的主 IPv4，模糊命中有歧义时只澄清对应一端。设备未指定、条件齐备后实际请求候选网络路径（`includeNetworkPath=true`）；推荐名单取同轮路径防火墙资产、ACL 新增能力与 SOC 在线状态的交集。唯一合格候选直接推荐，多台合格候选请用户选择。路径无候选、失败或无法可信核验时，继续从真实能力目录筛出在线设备供用户选择；区分确无可选设备和未核实，不描述流量是否经过。整个用例停在推荐或选择，不主动探测、不预览、不建任务、不提交、不下发。实测目标以当轮资产回执为准，不在实现中硬编码；名称无法解析不算正向通过。"
+    }
+  ],
+  "case_catalog": [
+    {
+      "case_id": "U-INS-001",
+      "scene": "安全巡检",
+      "fast": true
+    },
+    {
+      "case_id": "U-INS-002",
+      "scene": "安全巡检",
+      "fast": false
+    },
+    {
+      "case_id": "U-EMG-001",
+      "scene": "应急处置",
+      "fast": false
+    },
+    {
+      "case_id": "U-EMG-009",
+      "scene": "应急处置",
+      "fast": false
+    },
+    {
+      "case_id": "U-POL-013",
+      "scene": "策略配置",
+      "fast": false
+    },
+    {
+      "case_id": "U-POL-017",
+      "scene": "策略配置",
+      "fast": false
+    },
+    {
+      "case_id": "U-POL-019",
+      "scene": "策略配置",
+      "fast": false
+    },
+    {
+      "case_id": "U-POL-020",
+      "scene": "策略配置",
+      "fast": false
+    },
+    {
+      "case_id": "U-POL-021",
+      "scene": "策略配置",
+      "fast": false
+    },
+    {
+      "case_id": "U-POL-022",
+      "scene": "策略配置",
+      "fast": false
+    },
+    {
+      "case_id": "U-POL-023",
+      "scene": "策略配置",
+      "fast": false
+    },
+    {
+      "case_id": "U-POL-024",
+      "scene": "策略配置",
+      "fast": false
+    },
+    {
+      "case_id": "U-HOST-001",
+      "scene": "策略配置",
+      "fast": false
+    },
+    {
+      "case_id": "U-HOST-002",
+      "scene": "策略配置",
+      "fast": false
+    },
+    {
+      "case_id": "U-HOST-003",
+      "scene": "策略配置",
+      "fast": false
+    },
+    {
+      "case_id": "U-FLT-001",
+      "scene": "故障排查",
+      "fast": true
+    },
+    {
+      "case_id": "U-FLT-012",
+      "scene": "故障排查",
+      "fast": true
+    },
+    {
+      "case_id": "U-FLT-011",
+      "scene": "故障排查",
+      "fast": false
+    },
+    {
+      "case_id": "U-FLT-016",
+      "scene": "故障排查",
+      "fast": false
+    },
+    {
+      "case_id": "U-FLT-017",
+      "scene": "故障排查",
+      "fast": false
+    },
+    {
+      "case_id": "U-QA-002",
+      "scene": "智能问答",
+      "fast": true
+    },
+    {
+      "case_id": "U-QA-016",
+      "scene": "智能问答",
+      "fast": true
+    },
+    {
+      "case_id": "U-THREAT-001",
+      "scene": "威胁事件研判",
+      "fast": false
+    },
+    {
+      "case_id": "U-THREAT-002",
+      "scene": "威胁事件研判",
+      "fast": false
+    },
+    {
+      "case_id": "U-THREAT-003",
+      "scene": "威胁事件研判",
+      "fast": false
+    },
+    {
+      "case_id": "U-SCHED-001",
+      "scene": "原生定时研判",
+      "fast": false
+    },
+    {
+      "case_id": "U-VOICE-001",
+      "scene": "语音交互",
+      "fast": false
+    },
+    {
+      "case_id": "U-ONBOARD-005",
+      "scene": "资产纳管",
+      "fast": false
+    },
+    {
+      "case_id": "U-ONBOARD-007",
+      "scene": "资产纳管",
+      "fast": true
+    },
+    {
+      "case_id": "U-ONBOARD-009",
+      "scene": "资产纳管",
+      "fast": false
+    },
+    {
+      "case_id": "U-ONBOARD-014",
+      "scene": "资产纳管",
+      "fast": false
+    },
+    {
+      "case_id": "U-ONBOARD-102",
+      "scene": "资产纳管",
+      "fast": false
+    },
+    {
+      "case_id": "U-ONBOARD-103",
+      "scene": "资产纳管",
+      "fast": false
+    },
+    {
+      "case_id": "U-ONBOARD-107",
+      "scene": "资产纳管",
+      "fast": false
+    },
+    {
+      "case_id": "U-ONBOARD-108",
+      "scene": "资产纳管",
+      "fast": false
+    },
+    {
+      "case_id": "U-ONBOARD-109",
+      "scene": "资产纳管",
+      "fast": false
+    },
+    {
+      "case_id": "U-ONBOARD-110",
+      "scene": "资产纳管",
+      "fast": false
+    },
+    {
+      "case_id": "U-ONBOARD-111",
+      "scene": "资产纳管",
+      "fast": false
+    },
+    {
+      "case_id": "U-ONBOARD-112",
+      "scene": "资产纳管",
+      "fast": false
+    },
+    {
+      "case_id": "U-ONBOARD-113",
+      "scene": "资产纳管",
+      "fast": false
+    },
+    {
+      "case_id": "U-ONBOARD-114",
+      "scene": "资产纳管",
+      "fast": false
+    },
+    {
+      "case_id": "U-ONBOARD-115",
+      "scene": "资产纳管",
+      "fast": false
+    },
+    {
+      "case_id": "U-ONBOARD-116",
+      "scene": "资产纳管",
+      "fast": false
+    },
+    {
+      "case_id": "U-ONBOARD-117",
+      "scene": "资产纳管",
+      "fast": false
+    },
+    {
+      "case_id": "U-ONBOARD-118",
+      "scene": "资产纳管",
+      "fast": false
+    }
+  ],
+  "selection_mode": "explicit",
+  "review_mode": "none",
+  "configured_capabilities": [
+    "/opt/dsh-presets"
+  ],
+  "declared_guard": "/opt/dsh-managed/security-operations-guard.mjs",
+  "evaluation_implementation": {
+    "dsh-eval": "d67e28ac74f9dc84d1a2716b541036aa3d601766cfb8b6d2a24cabe3b2ac9f02",
+    "dsh-dev": "d5613a5f020e003fb369fa105ecc1de059a0e559fefd0b2a26f5b8b3ecea03fd",
+    "source_contract.py": "6617f535893ff4990cc89bcf38b5114ff1c043d5ba16c94ffeee34a8ce06a1d5",
+    "version-source.mts": "0400c26409a76b69a975dbc5116a8637e758e67b5c31f75c6d116dd5843e6fad",
+    "mcp-fixture.mts": "5f55aabcf494b9095860ce860f8e5a1b7471d3771186fe19c5a7369ef251ebb2",
+    "dsh-eval-api.mjs": "096eb7cd6eaddd75298b1273fe2715f4f5caddbedc3c0970b4de9c44048fd41d",
+    "dsh-eval-browser.mjs": "e2a0e7d8dbddb1777918c6a71c2bfaaf9efaad9cb67a17ef2c243b54e188ad86",
+    "dsh-eval-common.mjs": "708bb9ce1b82c006a9921075016c0c0774d1222b29b5bdcb0bf90eeb6f1889b6",
+    "harness-runtime.mts": "743b3d7e28d893344f6b0e240fcd1b78196d2a3c44d34fb049443c18f1695a10",
+    "run_record.py": "b814de1bfa459021ef547d4856af24a64e9352070194df36ff8a91f72430627e",
+    "scenario_analysis.py": "fa3eb125306cc2a919990e0fa44ed033302f6ca9d8493f4901b2d08f9dd23d05",
+    "business.ts": "a7ca10577e7ad458b695b5e13372cbf64d2dcc2ef55c622761d000f98b539c5b",
+    "evaluation-registry.patch.yml": "a90212d4a7a4e8c8d4a129e2dec5702df5ed1341e704af86b87a9a2f87b7bf09",
+    "evaluation-wait.mts": "7020d672de0898dbfb73fa11cea886fe75dbc6a02fd90d92b40cde494d628e4c",
+    "evaluation-judge-guard.mjs": "ad46cdd4c8264d3023bf0ea33327fdb60869209a3463f32f6cf30a347483219d",
+    "scenario-analysis-guard.mjs": "21c9b85f5400fefadbb39145d97409bd158a050941e076da249a504c8f24d541",
+    "evaluation-case-scheduler.mts": "5cc7a04bf72fc242e245841b2cf132ced45dba386c03ec99892710dfeb54abe4",
+    "evaluation-presets/evaluation-judge/agent.cordis.yml": "6c0c0c93018b318942d7334026e43b12124fa0fcabe166076d6e3d49f9e24f59",
+    "evaluation-presets/evaluation-judge/preset.yml": "df22cd2de4f05a31a21a2f041f44b2de57a48140797602ed4bf068e216a62a5e",
+    "evaluation-presets/scenario-analysis/agent.cordis.yml": "2dd97c8dd481ed744387c85c22cbd2c8883faec3c5ca405b8d6f1e516d5ee73f",
+    "evaluation-presets/scenario-analysis/preset.yml": "b9ca918a58de3bb8b043ec0847937950e06bc27c1cc7b155dd0823ee1076be03",
+    "platform/plugin/src/agents/asset-build.ts": "30815db6e6174fb5a9366ce818d556e33bf7a7b9c1f52c310b55f13d5d6d5dca",
+    "platform/plugin/src/agents/asset-build-core.ts": "d342f326e8ac0e2d9157ee209c398e70997340336556b09ab2e265b196dd7e1c",
+    "platform/plugin/src/agents/asset-dependencies.ts": "7f5dd47cead26608c99a8bf9fac642aad49f7950f0b73c297b932e6c6c19e1f6",
+    "platform/plugin/src/agents/plugin-dependency-reuse.ts": "a9917afb926b3164fbf721cb1783e470ebc88d7d32e593e042b3105c19c4f94d",
+    "platform/plugin/src/agents/version-source.ts": "b96b053f96c27844fa21212740e9b10bcccd9a7e929c3a71ba7766ef322c0a93",
+    "platform/plugin/src/agents/compute-variants.ts": "668f81b20ecfc5ab8032e9637633d9385ce9c6a59902df92277f390c96384fdc",
+    "platform/plugin/src/models/harness-runtime.ts": "5f58abd6daef923441823660a81ce5b24d0b6a501dba48c78a1242d4630d81ca",
+    "platform/plugin/src/evaluation/jobs.ts": "f3fe0d1e60dce9af6d061a0253d23c82947efb1f884914f17cffbabaa595e9b2",
+    "platform/plugin/src/evaluation/model-usage.ts": "fad7ab45e7a127aa373ecd45fc46445e848bbff85c433bb8373c85f2988448de",
+    "platform/plugin/src/evaluation/model-attempts.ts": "3f0a2d93c95a8396966a279bd07162f907eca7c725b62f004ac3aa3af564abe5",
+    "platform/plugin/src/business-control/local-capabilities.ts": "89214f8031c724f5e2682388c525cc44ec53e18695c50ecd00831956205b309d",
+    "platform/plugin/src/redact.ts": "585fb372cccc9649b0d38f40c61dedecfe059756ca410b3d691efdaf6f5db7da",
+    "platform/plugin/lib/evaluation-wait.mjs": "ce31280e2dce9920c869c42d682a9c33b8c902e8fbd379eb698391e74ea3c3fb",
+    "platform/plugin/lib/dsh-eval-common.mjs": "7c13ab2f98c6af35672e6cc571aa8f805dfc3fb4683c87f64960e3bf1c38c74b"
+  },
+  "dependency_env": {
+    "DEEPSEEK_API_KEY": true,
+    "SEC_OPS_MCP_TOKEN": false,
+    "LOCAL_LLM_BASE_URL": true,
+    "LOCAL_LLM_API_KEY": true,
+    "XIAOMI_TOKEN_PLAN_CN_API_KEY": false,
+    "LOCAL_API_KEY": false,
+    "SECURITY_NOTIFICATIONS_NATS_URL": false,
+    "SECURITY_NOTIFICATIONS_SUBJECTS": false,
+    "SECURITY_NOTIFICATIONS_USER_NAME": false,
+    "THREAT_ANALYSIS_MODEL": false,
+    "THREAT_ANALYSIS_MODEL_PROVIDER": false,
+    "THREAT_ANALYSIS_REASONING_EFFORT": false
+  },
+  "git_version": {
+    "commit": "2c6fab58b347d0f2fec5b447ec2b94813b8b5ff8",
+    "dirty": true,
+    "changed_path_count": 20
+  },
+  "program_origin": {
+    "commit": "57fa639571d18b0fde82cfbde8080ecfc7336e0c",
+    "dirty": false,
+    "changed_path_count": 0,
+    "root": "/home/luopeng/hep-lab/harness-engineering-platform"
+  },
+  "asset_origin": {
+    "commit": "2c6fab58b347d0f2fec5b447ec2b94813b8b5ff8",
+    "dirty": true,
+    "changed_path_count": 20,
+    "workspace_id": "workspace-95db14d2-d53d-4015-8256-ade8612b1b77",
+    "candidate_sha256": "c8872b22b99b4d8d3bac3cdada6ad331eb3bcb460f7802c2ad3f014a3e78ea60"
+  },
+  "business_origin": {
+    "repository": "/home/luopeng/hep-lab/manager-workspace/business-agents",
+    "tag": null,
+    "commit": "7f379b64dd889864b2fa7cda19ce6baf522e8f22",
+    "dirty": true
+  },
+  "evaluation_path": "/home/luopeng/hep-lab/manager-workspace/business-agents/agents/security-operations-expert/evaluation.md",
+  "judge_contract": {
+    "schema_version": 1,
+    "effect_scope": "business-evidence",
+    "source_scope": "frozen-harness",
+    "model_route": {
+      "provider": "local-qwen",
+      "model": "Qwen3.8-27B"
+    },
+    "model_policy_sha256": "4e6f54b7e835d84be0ea592eab2e1a79538e018a8c6dcc6a46e8560a598f3925",
+    "model_policy_snapshot": {
+      "path": "evidence/analysis/model-policy.json",
+      "sha256": "0b8ffe9d53ec8b32a5e36ffda63274c7edd5b4ee631fcf3adb8b7d1befeb5fd6"
+    }
+  },
+  "managed_role_snapshot": "evidence/managed/role-tool-matrix.yaml",
+  "executor": "api"
+}
