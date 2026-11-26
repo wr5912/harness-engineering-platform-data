@@ -25,7 +25,9 @@
         "read"
       ],
       "serverIds": [
-        "platform-compositions"
+        "platform-compositions",
+        "ai-soc-master",
+        "ai-soc-event"
       ],
       "sourceDigest": "sha256:9f32b205f30af44bf9b46e6a5c974caec56684fb1f1c66046ce6577c04c07998",
       "agentAuthentication": {
@@ -44,6 +46,31 @@
       "kind": "read",
       "target": "http://172.16.138.228:18121/hep/mcp/groups/troubleshooting-compositions/v2",
       "method": "TOOLS/CALL"
+    },
+    {
+      "serverId": "ai-soc-master",
+      "operationId": "get_soc_asset_source_records",
+      "kind": "read",
+      "target": "http://172.16.138.223:18087/soc/asset/{assetId}/source-records",
+      "method": "GET"
+    },
+    {
+      "serverId": "ai-soc-event",
+      "operationId": "search_event_evidence",
+      "kind": "read",
+      "target": "http://172.16.138.223:8083/event/evidence/search",
+      "method": "POST"
+    },
+    {
+      "serverId": "ai-soc-master",
+      "operationId": "get_soc_asset_source_identities_resolve",
+      "kind": "read",
+      "target": "http://172.16.138.223:18087/soc/asset/source-identities/resolve",
+      "method": "GET",
+      "queryParameters": [
+        "sourceAssetId",
+        "externalId"
+      ]
     }
   ],
   "gateway": {
