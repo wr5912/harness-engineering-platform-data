@@ -330,7 +330,14 @@ export function enrichBusinessConclusion(report: Value, previous: Value) {
   const supported = causes.find(cause => cause.status === 'supported' && cause.id !== 'insufficient-evidence')
   const useSupport = supported && ['UNKNOWN', 'INSUFFICIENT_CAPABILITY'].includes(root.statusCode) && !causes.some(cause => ['confirmed', 'conflict'].includes(cause.status))
   const remaining = causes.filter(cause => !['refuted', 'confirmed'].includes(cause.status) && cause.id !== 'insufficient-evidence')
-  const note = '已取得的SOC记录与候选支持仅为线索；实际连接及剩余候选仍需对应证据确认。'
+  const policySupport = causes.find(cause => cause.id === 'policy-block' && cause.status === 'supported')
+  const denyLog = last(observed, item => item.check === 'path-event-detail' && item.event_detail?.ruleId && item.event_detail?.observerIp
+    && Array.isArray(policySupport?.support_evidence_ids)
+    && policySupport?.support_evidence_ids?.includes(item.id))
+  const logSource = denyLog && records(denyLog.evidence_sources).find(source => source.name === 'get_event_by_id' && text(source.source_id))
+  const note = logSource
+    ? `设备 ${denyLog.event_detail.observerIp} 的规则 ${denyLog.event_detail.ruleId} 在故障窗内记录正向拒绝（来源：${logSource.source_id} / ${logSource.name}）；无同次原客户端失败回执，未确认根因。`
+    : '已取得的SOC记录与候选支持仅为线索；实际连接及剩余候选仍需对应证据确认。'
   const rootCause = useSupport ? { ...root, statusCode: 'SUPPORTED', status: 'SUPPORTED(得到支持)', title: supported.title,
     supportingFacts: supported.support?.evidence_ids ?? supported.support_evidence_ids ?? [], note }
     : { ...root, ...(remaining.length && root.statusCode !== 'CONFIRMED' && root.statusCode !== 'CONFLICT' ? { note } : {}) }
@@ -354,6 +361,8 @@ export function enrichBusinessConclusion(report: Value, previous: Value) {
       ...(evidenceObjects?.length ? { evidenceObjects } : {}) })
   }
   const objectRefs = (item: Value, kind: EvidenceObjectKind, rows: Value[]) => rows.map(row => ({ factId: text(item.id), kind, object: text(row.object) }))
+  if (denyLog && logSource) add(`核对原客户端同次失败是否命中设备 ${denyLog.event_detail.observerIp} 的规则 ${denyLog.event_detail.ruleId}`,
+    '客户端或网络设备维护人员', '只读关联原客户端同次失败回执与该设备的已核拒绝原文；没有对应回执则保留候选支持，不确认根因。', [denyLog])
   if (historicalFact && flows.passed_count > 0 && flows.failed_count === 0 && observerIps.length === 1) {
     add(`核对目标 ${service(input)} 是否收到该连接或返回响应`, '目标主机或网络维护人员',
       '从目标既有日志核对原连接同次入站或回包；仅有防火墙放行不能证明目标收到或故障已恢复。', [historicalFact])
