@@ -1,0 +1,66 @@
+// V1 单一工具池；由本组合源码导入，随 LFX 执行包冻结。没有设备 ID、权限授予或自动执行指令。
+export const toolPoolV1 = {
+  version: 'v1', phase: 'A-readonly',
+  selection: '先核观察位置、对象绑定和时间；同等适用 SOC 优先。未满足资格或待独立验收的入口不执行。',
+  checks: {
+    pathEvidence: {
+      title: '故障时流量与实际阻断',
+      providers: [
+        { source: 'SOC', alias: 'graph', serverId: 'ai-soc-graph', method: 'GET', path: '/graph/path/evidence', operation: 'get_graph_path_evidence',
+          phaseA: true, priority: 85, placement: '网络设备观察点', time: 'explicit-window',
+          binding: '原源/目的IP、协议、目的端口、明确查询窗；返回观察者与索引+事件ID，不把候选设备作为实经路径',
+          permission: '现有 SOC 路径数据只读权限', transform: 'projectPathTraffic' },
+        { source: 'SOC', alias: 'event', serverId: 'ai-soc-event', method: 'GET', path: '/event/{id}', operation: 'get_event_by_id',
+          phaseA: true, priority: 85, placement: '同一已有网络设备事件', time: 'same-event', maxReads: 1,
+          binding: '只回读已匹配的 index+id，核实观察者、事件时间、连接与动作；不按 ID 搜全索引',
+          permission: '现有 SOC 原始事件与索引只读权限，拒绝不换权限', transform: 'mergePathEventDetail' },
+        { source: 'SOC', alias: 'graph', serverId: 'ai-soc-graph', method: 'GET', operation: 'get_reachability_policy_flow_evidence',
+          phaseA: true, priority: 65, placement: '网络设备日志汇总', time: 'soc-window-only',
+          binding: '原源/目的IP、协议、目的端口；SOC自身查询窗，不替代故障历史窗',
+          permission: '现有 SOC 策略流量只读权限', transform: 'flowFacts' },
+      ],
+    },
+    targetConnection: {
+      title: '目标进程的入站 TCP 观察',
+      providers: [
+        { source: 'SOC', alias: 'event', serverId: 'ai-soc-event', method: 'POST', path: '/event/evidence/search', operation: 'search_event_evidence',
+          phaseA: true, priority: 69, placement: '唯一目标本机的 Sysmon 网络事件', time: 'explicit-window', maxReads: 1, size: 8,
+          binding: '固定目标观察地址、原源/目的地址、TCP、目的端口及已知源端口；响应二次核对入站方向和来源绑定',
+          permission: '现有 SOC 事件证据读取；POST 只查既有事件，不对模型开放、不走通用搜索、拒绝不换权限', transform: 'targetConnectionPage' },
+      ],
+      identity: {
+        alias: 'master', serverId: 'ai-soc-master', method: 'GET',
+        sources: 'get_soc_asset_source_records', resolve: 'get_soc_asset_source_identities_resolve',
+      },
+    },
+    sourceTcp: {
+      title: '原客户端 TCP 建连',
+      providers: [
+        { source: 'SOC', serverId: 'ai-soc-response', actionKey: 'diagnose-source-tcp', phaseA: false, priority: 100,
+          qualification: '按资格、待独立验收', placement: '原客户端', time: 'execution-time-only',
+          binding: '动作定义、当前候选与原客户端一致，不代换其他设备', permission: '沿独立动作合同核授权、资格与执行回执', transform: '只接受绑定原连接的同次 TCP 结果；设备会话失败不是 TCP 失败' },
+        { source: 'Skill', skill: null, phaseA: false, priority: 90, qualification: '轻量源端 TCP Skill 待独立验收，尚无已核入口',
+          placement: '原客户端', time: 'execution-time-only', binding: '原客户端及原连接', permission: '独立验收及设备授权', transform: '同次源端连接结果或未知，不替代历史故障证据' },
+      ],
+    },
+    portEvidence: {
+      title: '目标指定端口监听',
+      providers: [
+        { source: 'SOC', alias: 'master', serverId: 'ai-soc-master', method: 'GET', operation: 'get_soc_asset_port_evidence',
+          phaseA: true, priority: 70, placement: '目标设备的已有监听记录', time: 'soc-latest',
+          binding: '唯一目标及原协议、目的端口', permission: '现有 SOC 端口记录只读权限', transform: 'portFacts；NO_RECORD=待核，不是未监听' },
+        { source: 'Skill', skill: null, phaseA: false, priority: 60, qualification: '轻量目标监听 Skill 待独立验收，尚无已核入口',
+          placement: '目标设备', time: 'execution-time-only', binding: '唯一目标及原协议、目的端口', permission: '独立验收及设备授权', transform: '仅使用目标绑定的实际监听观察与时间' },
+      ],
+    },
+  },
+} as const
+
+export const [pathTrafficRead, pathEventRead, policyFlowRead] = toolPoolV1.checks.pathEvidence.providers
+export const [targetPortRead] = toolPoolV1.checks.portEvidence.providers
+export const [targetConnectionRead] = toolPoolV1.checks.targetConnection.providers
+export const targetConnectionIdentity = toolPoolV1.checks.targetConnection.identity
+
+export function eligiblePathTraffic(input: { from?: string; to?: string }) {
+  return pathTrafficRead.phaseA && pathTrafficRead.time === 'explicit-window' && Boolean(input.from && input.to)
+}

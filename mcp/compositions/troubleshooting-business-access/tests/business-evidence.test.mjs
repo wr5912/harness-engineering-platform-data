@@ -145,3 +145,19 @@ test('交接主场景并列显示99条放行、目标离线和NO_RECORD，身份
   const confirmed = { ...previous, currentStatus: '已确认', rootCause: { statusCode: 'CONFIRMED', title: '已确认真实原因', supportingFacts: ['source-record'] } }
   assert.deepEqual(enrichBusinessConclusion(report, confirmed).rootCause, confirmed.rootCause)
 })
+
+test('建议绑定同 Run 的设备行和路径来源，不因 IP 相同混入其他候选', () => {
+  const object = '边界防火墙（198.51.100.31）'
+  const policies = check('pathEvidence', { candidate_policy_checks: [
+    { object: '台账防火墙（198.51.100.31）', count: 0 }, { object, count: 2 },
+  ] })
+  const path = check('configuration-path', pathFacts({ ...tuple, gaps: ['实际首跳待核查'] }, input))
+  const route = check('routeEvidence', { evidence: { status: 'CANDIDATES', candidates: [{}] } })
+  const foreignRoute = { ...route, id: 'previous-route', run_id: 'another-run' }
+  const report = { run_id, input, items: [policies, path, route, foreignRoute], causes: [candidate('policy-block')] }
+  const { primaryRecommendation, followupRecommendations, rootCause } = enrichBusinessConclusion(report, previous)
+  assert.deepEqual(primaryRecommendation.evidenceRefs, [policies.id])
+  assert.deepEqual(primaryRecommendation.evidenceObjects, [{ factId: policies.id, kind: 'candidate_policy_checks', object }])
+  assert.deepEqual(followupRecommendations[0].evidenceRefs, [path.id, route.id])
+  assert.equal(rootCause.statusCode, 'UNKNOWN')
+})
