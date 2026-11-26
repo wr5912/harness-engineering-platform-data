@@ -256,22 +256,29 @@
           "names": [
             "search_graph_assets",
             "get_graph_resolve_ip_host",
-            "get_graph_path_query"
+            "get_graph_path_query",
+            "get_soc_topology_grouping"
           ],
           "resourceUris": [],
-          "resourceTemplates": []
+          "resourceTemplates": [
+            "http://172.16.138.223:18088/soc/topology/grouping/zone/{zoneId}/members{?layerId}"
+          ]
         },
         {
           "serverId": "ai-soc-master",
           "names": [
             "list_soc_asset",
-            "get_soc_asset_source_identities_resolve"
+            "get_soc_asset_source_identities_resolve",
+            "list_soc_biz_system"
           ],
-          "resourceUris": [],
+          "resourceUris": [
+            "http://172.16.138.223:18087/soc/layer/list"
+          ],
           "resourceTemplates": [
             "http://172.16.138.223:18087/soc/asset/{assetId}",
             "http://172.16.138.223:18087/soc/asset/{assetId}/vulnerabilities",
-            "http://172.16.138.223:18087/soc/asset/{assetId}/source-records"
+            "http://172.16.138.223:18087/soc/asset/{assetId}/source-records",
+            "http://172.16.138.223:18087/soc/biz-system/{bizId}"
           ]
         },
         {
