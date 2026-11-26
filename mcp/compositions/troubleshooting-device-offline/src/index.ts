@@ -137,7 +137,31 @@ function report(context: Context, terminal: string) {
     message: '仅交付本次同诊断已保存的只读事实、候选状态和缺口；无响应不判断断电，SOC在线不判正常，没有实施修复或主动探测。',
     items, item_count: items.length, causes: context.shared.causes ?? [], rounds: context.shared.rounds ?? [], raw_receipts: Object.values(context.shared.receipts), active_checks_executed: false,
     gaps: items.flatMap(item => item.gaps ?? []), next_check: '按已核对象补足真实管理/网络响应与来源时区；没有原子则保留未执行，不以其他执行点代替。' }
-  return { ...result, unified_conclusion: buildConclusion(result) }
+  const conclusion = buildConclusion(result)
+  const sameRun = items.filter(item => item.run_id === result.run_id && typeof item.id === 'string')
+  const managementChecks = new Set(['management-observation', 'unknown-management', 'unanswered-observation'])
+  const collectionChecks = new Set(['collection-capability', 'collection-binding', 'collection-run-state', 'collection-config', 'raw-heartbeat', 'state-synchronization'])
+  // 通用结论负责生成建议；按本组合实际查到的来源补展示引用，不改建议或根因判据。
+  const cite = (recommendation: Value | undefined) => {
+    if (!recommendation || Array.isArray(recommendation.evidenceRefs)) return recommendation
+    const matches = sameRun.filter(item => {
+      switch (recommendation.owner) {
+        case 'SOC 平台维护责任方':
+          return /503|认证服务暂不可用|service unavailable/i.test(String(item.error ?? item.message ?? ''))
+        case '虚拟化/宿主平台管理员（该 VM 归属团队）':
+          return managementChecks.has(item.check)
+        case 'SOC 采集/接入运维团队':
+          return collectionChecks.has(item.check)
+        case '对象归属责任团队':
+          return item.execution_status !== 'completed' || item.status === 'unknown' || item.gaps?.length > 0
+        default:
+          return false
+      }
+    })
+    return matches.length ? { ...recommendation, evidenceRefs: [...new Set(matches.map(item => item.id))] } : recommendation
+  }
+  return { ...result, unified_conclusion: { ...conclusion, primaryRecommendation: cite(conclusion.primaryRecommendation),
+    followupRecommendations: conclusion.followupRecommendations.map(cite) } }
 }
 type BranchDefinition = { item: string; index: number; batch: string; required: [string, string][]; collection?: boolean }
 const managementFacts: [string, string][] = [['management', 'management-observation']]

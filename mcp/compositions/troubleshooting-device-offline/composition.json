@@ -161,6 +161,52 @@
         "flowDigest": "d03310070ef592099a389754411342619603752783a3580281ea0a3f5d7c0d80"
       },
       "implementationDigest": "7b72edf2fe6ae766987fdf9f0172caa90f868e3f50a48ecc5e9510516db5b990"
+    },
+    {
+      "versionId": "5e86c8dbd0ecbed2f1cf19c071e374011e40a2b3e1bb971e0f6329957792ff12",
+      "publishedAt": "2026-11-25T14:28:40.055Z",
+      "config": {
+        "toolName": "diagnose_device_offline",
+        "title": "设备不在线排查",
+        "description": "逐轮设备可用性诊断：紧凑首屏与统一结论；五类部分失败分存（failed/unavailable/notExecuted/noData/unknownEvidence）；提议独立预算收口；建议落到责任方。只读，不探测、不写配置、不处置。",
+        "connectionId": "platform-compositions",
+        "readonly": true,
+        "implementation": "a5f70947c4d2b419cf1847983d9c28cacd61670961cacfa766d87ceb35a74016",
+        "workflow": "troubleshooting-device-offline",
+        "connections": {
+          "detect": "ai-soc-detect",
+          "graph": "ai-soc-graph",
+          "ingest": "ai-soc-ingest",
+          "master": "ai-soc-master"
+        },
+        "kind": "workflow",
+        "engine": "lfx",
+        "flowDigest": "dff21ff3aa4dc0fb042600ea0873ffdeb5ebdac5bb1542d6d3494330bdf83b76"
+      },
+      "implementationDigest": "a5f70947c4d2b419cf1847983d9c28cacd61670961cacfa766d87ceb35a74016"
+    },
+    {
+      "versionId": "60dc003e5b6e49a6912894bc2c4c848d8de1dd8c81ae003b78441fd956c3e205",
+      "publishedAt": "2026-11-25T14:41:25.986Z",
+      "config": {
+        "toolName": "diagnose_device_offline",
+        "title": "设备不在线排查",
+        "description": "逐轮设备可用性诊断：紧凑首屏与统一结论；五类部分失败分存（failed/unavailable/notExecuted/noData/unknownEvidence）；提议独立预算收口；建议落到责任方。只读，不探测、不写配置、不处置。",
+        "connectionId": "platform-compositions",
+        "readonly": true,
+        "implementation": "1335a9bf717a61edcc71587dd32e1161bb5c66c364447ab8c64f9de571fff36f",
+        "workflow": "troubleshooting-device-offline",
+        "connections": {
+          "detect": "ai-soc-detect",
+          "graph": "ai-soc-graph",
+          "ingest": "ai-soc-ingest",
+          "master": "ai-soc-master"
+        },
+        "kind": "workflow",
+        "engine": "lfx",
+        "flowDigest": "db7f598a568c2fc04b979e347c23be105051d2ff219a7d0e59231cec46abc088"
+      },
+      "implementationDigest": "1335a9bf717a61edcc71587dd32e1161bb5c66c364447ab8c64f9de571fff36f"
     }
   ],
   "published": {
@@ -169,7 +215,7 @@
     "description": "逐轮设备可用性诊断：紧凑首屏与统一结论；五类部分失败分存（failed/unavailable/notExecuted/noData/unknownEvidence）；提议独立预算收口；建议落到责任方。只读，不探测、不写配置、不处置。",
     "connectionId": "platform-compositions",
     "readonly": true,
-    "implementation": "7b72edf2fe6ae766987fdf9f0172caa90f868e3f50a48ecc5e9510516db5b990",
+    "implementation": "1335a9bf717a61edcc71587dd32e1161bb5c66c364447ab8c64f9de571fff36f",
     "workflow": "troubleshooting-device-offline",
     "connections": {
       "detect": "ai-soc-detect",
@@ -179,8 +225,8 @@
     },
     "kind": "workflow",
     "engine": "lfx",
-    "flowDigest": "d03310070ef592099a389754411342619603752783a3580281ea0a3f5d7c0d80",
-    "publishedAt": "2026-11-25T10:02:19.712Z"
+    "flowDigest": "db7f598a568c2fc04b979e347c23be105051d2ff219a7d0e59231cec46abc088",
+    "publishedAt": "2026-11-25T14:41:25.986Z"
   },
-  "publishedVersionId": "c8620964da27766c8596a46e76751bb558200eef19b52443b3d405ed21e78ad3"
+  "publishedVersionId": "60dc003e5b6e49a6912894bc2c4c848d8de1dd8c81ae003b78441fd956c3e205"
 }

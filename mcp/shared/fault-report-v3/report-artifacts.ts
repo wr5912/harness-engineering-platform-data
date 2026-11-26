@@ -40,7 +40,8 @@ function presentation(result: RecordValue) {
       applicability: atom.applicability === 'applicable' ? 'applicable' : undefined,
       provenance_verified: atom.provenance_verified === true,
       observation_mode: atom.observation_mode === 'SOC_LATEST' ? 'SOC_LATEST' : undefined })),
-    evidence: { ...safeProjection({ status: item.check === 'portEvidence' ? item.status_detail : item.evidence?.status, online: item.evidence?.online, stateEvidence: item.evidence?.stateEvidence }),
+    evidence: { ...safeProjection({ status: item.check === 'portEvidence' ? item.status_detail ?? item.evidence?.status : item.evidence?.status ?? item.status_detail,
+      online: item.evidence?.online ?? (result.kind === 'device-offline' && item.check === 'soc-state' ? item.reported_state : undefined), stateEvidence: item.evidence?.stateEvidence }),
       candidates: Array.isArray(item.evidence?.candidates) ? item.evidence.candidates.map(() => ({})) : undefined,
       groups: Array.isArray(item.evidence?.groups) ? item.evidence.groups.map(() => ({})) : undefined,
       sameSessionConfirmed: item.evidence?.sameSessionConfirmed === true,
@@ -51,7 +52,7 @@ function presentation(result: RecordValue) {
       count: item.flow_summary.count, passed_count: item.flow_summary.passed_count, failed_count: item.flow_summary.failed_count } } : {}),
     ...(item.business_path ? { business_path: safeProjection(item.business_path) } : {}),
     ...Object.fromEntries(['related_devices', 'link_checks', 'policy_checks', 'candidate_policy_checks'].filter(key => Array.isArray(item[key])).map(key => [key,
-      records(item[key]).map(row => ({ ...safeProjection({ id: row.id, name: row.name, ip: row.ip, message: row.message, status: row.status, count: row.count }),
+      records(item[key]).map(row => ({ ...safeProjection({ id: row.id, deviceId: row.deviceId, name: row.name, ip: row.ip, message: row.message, status: row.status, count: row.count, verdict: row.verdict, ruleId: row.ruleId }),
         ...(typeof row.interface === 'string' ? { interface: scrub(row.interface) } : {}),
         ...(typeof row.object === 'string' ? { object: scrub(row.object) } : {}) }))])),
   }))
@@ -69,14 +70,29 @@ function presentation(result: RecordValue) {
   const causes = records(result.causes).map(cause => ({ ...safeProjection(cause), support: causeSide(cause.support), refutation: causeSide(cause.refutation),
     confirmation: causeSide(cause.confirmation ?? { evidence_ids: cause.confirmation_evidence_ids }) }))
   const window = result.scope?.time?.query_window
-  const recommendation = (entry: RecordValue) => ({ ...entry, conditions: entry.conditions ?? entry.trigger ??
-    (Array.isArray(entry.prerequisites) ? entry.prerequisites.filter(value => typeof value === 'string' && value.trim()).join('；') || undefined : entry.prerequisites) })
-  const conclusion = projected.unified_conclusion
+  const factIndex = new Map(items.filter(item => typeof item.id === 'string' && item.id).map(item => [item.id, item]))
+  const objectKinds = new Set(['policy_checks', 'candidate_policy_checks', 'link_checks'])
+  const recommendation = (entry: RecordValue) => {
+    const projectedEntry = safeProjection(entry)
+    const evidenceRefs = [...new Set(Array.isArray(projectedEntry.evidenceRefs)
+      ? projectedEntry.evidenceRefs.filter((id: unknown) => typeof id === 'string' && factIndex.has(id)) : [])]
+    const evidenceObjects = records(entry.evidenceObjects).flatMap(({ factId, kind, object }) => {
+      if (typeof factId !== 'string' || typeof object !== 'string' || !objectKinds.has(kind)) return []
+      const id = scrub(factId), label = scrub(object)
+      if (!evidenceRefs.includes(id) || !records(factIndex.get(id)?.[kind]).some(row => row.object === label)) return []
+      return [{ factId: id, kind, object: label }]
+    })
+    const { conditions, trigger, prerequisites } = projectedEntry
+    return { ...projectedEntry, evidenceRefs, ...(evidenceObjects.length ? { evidenceObjects } : {}),
+      conditions: conditions ?? trigger ?? (Array.isArray(prerequisites)
+        ? prerequisites.filter(value => typeof value === 'string' && value.trim()).join('；') || undefined : prerequisites) }
+  }
+  const conclusion = projected.unified_conclusion, savedConclusion = result.unified_conclusion
   const report = { kind: projected.kind, run_id: projected.run_id,
     scope: { ...projected.scope, time: { query_window: window ? safeProjection({ from: window.from, to: window.to }) : null } },
     input: projected.input, items, causes, unified_conclusion: conclusion && { ...conclusion,
-      primaryRecommendation: conclusion.primaryRecommendation && recommendation(conclusion.primaryRecommendation),
-      followupRecommendations: records(conclusion.followupRecommendations).map(recommendation) }, business_path: safeProjection(result.business_path) }
+      primaryRecommendation: savedConclusion?.primaryRecommendation && recommendation(savedConclusion.primaryRecommendation),
+      followupRecommendations: records(savedConclusion?.followupRecommendations).map(recommendation) }, business_path: safeProjection(result.business_path) }
   return { report, receipts }
 }
 

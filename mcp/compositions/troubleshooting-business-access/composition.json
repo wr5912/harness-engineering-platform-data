@@ -532,6 +532,66 @@
         "flowDigest": "6bd2eb928ea182a5a06074efccd351071a96fb93b5048589bf459b8437b756e9"
       },
       "implementationDigest": "84f1c2432394ecca9d798552014e9531a8e1f9c70025173362a52ef52f5c107c"
+    },
+    {
+      "versionId": "93f6fe057c8d90695807a1bae86b32b4e7079fca2bb3e4ba80264b1f27d0e9b5",
+      "publishedAt": "2026-11-25T14:30:02.417Z",
+      "config": {
+        "toolName": "diagnose_business_access",
+        "title": "业务访问故障排查",
+        "description": "使用既有 SOC 记录逐轮只读排查业务访问。按资产归属归并同设备条目；有多个设备时返回端点候选与未执行检查。原 Run 留存已核实事实、根因依据、缺口与可复核建议。不主动探测、不写配置、不处置。",
+        "connectionId": "platform-compositions",
+        "readonly": true,
+        "implementation": "92e10e7e09d9be769b0c73d8e6f29412f90e60d0219c88db961c1b1a64442c4a",
+        "workflow": "troubleshooting-business-access",
+        "connections": {
+          "detect": "ai-soc-detect",
+          "graph": "ai-soc-graph",
+          "master": "ai-soc-master"
+        },
+        "options": {
+          "fixedDependencies": [
+            {
+              "compositionId": "troubleshooting-device-offline",
+              "versionId": "5e86c8dbd0ecbed2f1cf19c071e374011e40a2b3e1bb971e0f6329957792ff12"
+            }
+          ]
+        },
+        "kind": "workflow",
+        "engine": "lfx",
+        "flowDigest": "e898673b4578f428cb73f7c7b02848b4d4f1d190ad04e368079fedc074121607"
+      },
+      "implementationDigest": "92e10e7e09d9be769b0c73d8e6f29412f90e60d0219c88db961c1b1a64442c4a"
+    },
+    {
+      "versionId": "342c27609ba09a18b63f11ba8d78c1160df310add1e0cc294e3839d7d1d6e829",
+      "publishedAt": "2026-11-25T14:42:14.115Z",
+      "config": {
+        "toolName": "diagnose_business_access",
+        "title": "业务访问故障排查",
+        "description": "使用既有 SOC 记录逐轮只读排查业务访问。按资产归属归并同设备条目；有多个设备时返回端点候选与未执行检查。原 Run 留存已核实事实、根因依据、缺口与可复核建议。不主动探测、不写配置、不处置。",
+        "connectionId": "platform-compositions",
+        "readonly": true,
+        "implementation": "3c72b421b0e5a40355cab49d8858e692be211c758bcace260b619139fab77926",
+        "workflow": "troubleshooting-business-access",
+        "connections": {
+          "detect": "ai-soc-detect",
+          "graph": "ai-soc-graph",
+          "master": "ai-soc-master"
+        },
+        "options": {
+          "fixedDependencies": [
+            {
+              "compositionId": "troubleshooting-device-offline",
+              "versionId": "60dc003e5b6e49a6912894bc2c4c848d8de1dd8c81ae003b78441fd956c3e205"
+            }
+          ]
+        },
+        "kind": "workflow",
+        "engine": "lfx",
+        "flowDigest": "055b5c939008945f31aae5b5e68da6b68f6c509ddf16fc2249a396ce9cd908c5"
+      },
+      "implementationDigest": "3c72b421b0e5a40355cab49d8858e692be211c758bcace260b619139fab77926"
     }
   ],
   "published": {
@@ -540,7 +600,7 @@
     "description": "使用既有 SOC 记录逐轮只读排查业务访问。按资产归属归并同设备条目；有多个设备时返回端点候选与未执行检查。原 Run 留存已核实事实、根因依据、缺口与可复核建议。不主动探测、不写配置、不处置。",
     "connectionId": "platform-compositions",
     "readonly": true,
-    "implementation": "84f1c2432394ecca9d798552014e9531a8e1f9c70025173362a52ef52f5c107c",
+    "implementation": "3c72b421b0e5a40355cab49d8858e692be211c758bcace260b619139fab77926",
     "workflow": "troubleshooting-business-access",
     "connections": {
       "detect": "ai-soc-detect",
@@ -551,14 +611,14 @@
       "fixedDependencies": [
         {
           "compositionId": "troubleshooting-device-offline",
-          "versionId": "c8620964da27766c8596a46e76751bb558200eef19b52443b3d405ed21e78ad3"
+          "versionId": "60dc003e5b6e49a6912894bc2c4c848d8de1dd8c81ae003b78441fd956c3e205"
         }
       ]
     },
     "kind": "workflow",
     "engine": "lfx",
-    "flowDigest": "6bd2eb928ea182a5a06074efccd351071a96fb93b5048589bf459b8437b756e9",
-    "publishedAt": "2026-11-25T10:08:28.765Z"
+    "flowDigest": "055b5c939008945f31aae5b5e68da6b68f6c509ddf16fc2249a396ce9cd908c5",
+    "publishedAt": "2026-11-25T14:42:14.115Z"
   },
-  "publishedVersionId": "39265fcdb51a1db62f8257fa5ad5949fcec111112a9c3d73f4ee2428f43e1bbe"
+  "publishedVersionId": "342c27609ba09a18b63f11ba8d78c1160df310add1e0cc294e3839d7d1d6e829"
 }

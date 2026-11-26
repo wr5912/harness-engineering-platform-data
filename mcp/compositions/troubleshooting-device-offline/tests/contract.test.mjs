@@ -4,9 +4,10 @@ import { readFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import test from 'node:test'
+import test, { before, describe } from 'node:test'
+import { runInNewContext } from 'node:vm'
 
-// 仅编译本包TS并直接检查组件合同；不构造/模拟LFX，不装依赖，不发真实SOC请求。
+// 只检查本包TS组件、原生flow与正式制品渲染合同；不构造/模拟LFX，不发真实SOC请求。
 const root = dirname(dirname(fileURLToPath(import.meta.url)))
 const programRoot = process.env.HARNESS_PROGRAM_ROOT
 assert.ok(programRoot && isAbsolute(programRoot), 'HARNESS_PROGRAM_ROOT须为研发实际程序根绝对路径')
@@ -403,5 +404,164 @@ test('离线原件与聊天共用固定 v3 模板并保留同 Run 回执', () =>
       assert.ok(report.body.includes(`'sha256-${createHash('sha256').update(original).digest('base64')}'`))
     }
     assert.equal(createHash('sha256').update(script(body, 'renderer')).digest('hex'), detail.report_template.rendererSha256)
+  }
+})
+
+// 只替代渲染器读取模板和挂载片段用到的 DOM；执行的是正式制品内的脚本和原 payload。
+function renderFaultArtifact({ body, filename }) {
+  const renderer = body.match(/<script data-fault-renderer>([\s\S]*?)<\/script>/u)?.[1]
+  const textContent = body.match(/<script id="fault-presentation-data" type="application\/json">([\s\S]*?)<\/script>/u)?.[1]
+  const parts = [...body.matchAll(/<template data-fault-part="([^"]+)">([\s\S]*?)<\/template>/gu)]
+    .map(([, faultPart, innerHTML]) => ({ dataset: { faultPart }, innerHTML }))
+  assert.ok(renderer && textContent && parts.length, `${filename} 缺少正式渲染输入`)
+  const fragment = { content: {}, innerHTML: '' }
+  const mount = { closest: () => null, replaceWith: content => assert.equal(content, fragment.content) }
+  const document = {
+    querySelectorAll: selector => selector === 'template[data-fault-part]' ? parts : [],
+    getElementById: id => id === 'fault-presentation-data' ? { textContent } : id === 'fault-mount' ? mount : null,
+    createElement: tag => { assert.equal(tag, 'template'); return fragment },
+  }
+  runInNewContext(renderer, { document }, { filename, timeout: 1_000 })
+  assert.ok(fragment.innerHTML.includes('<main'), `${filename} 未生成正文`)
+  return fragment.innerHTML
+}
+
+function renderedSection(html, id) {
+  const section = html.match(new RegExp(`<section\\b[^>]*\\bid="${id}"[^>]*>([\\s\\S]*?)<\\/section>`, 'u'))?.[1]
+  assert.ok(section, `渲染后缺少 ${id}`)
+  return section
+}
+
+// 仅检查传入正文片段的逐项文案；允许编号、字段名和值使用独立标签。
+function renderedLines(html) {
+  const blocks = 'li|p|dd|tr|div'
+  const row = new RegExp(`<(${blocks})\\b[^>]*>((?:(?!<\\/?(?:${blocks})\\b)[\\s\\S])*?)<\\/\\1>`, 'gu')
+  const withLabels = html.replace(/<dt\b[^>]*>([^<]*)<\/dt>\s*(<dd\b[^>]*>)/gu, '$2$1 ')
+  return [...withLabels.matchAll(row)].map(([, , body]) => body.replace(/<[^>]*>/gu, ' ').replace(/\s+/gu, ' ').trim())
+}
+
+async function offlineRenderFixture() {
+  const input = { ...originalInput(), asset: { assetId: 42, ip: '192.0.2.42' } }
+  const gaps = [
+    { status: 'unknown', reason: '告警保留期未经核对' },
+    { status: 'not_executed', reason: '应用值班交接记录尚未读取' },
+    { status: 'unavailable', reason: '合成环境未提供业务可用性回执' },
+  ]
+  const workflow = create(async (_server, operation) => {
+    switch (operation) {
+      case 'list_soc_asset': return { code: 200, total: 1, rows: [input.asset] }
+      case 'get_soc_asset_by_asset_id': return { code: 200, data: { ...input.asset, online: 'OFFLINE', message: '本次合成状态原始回执' } }
+      case 'list_detect_alert': return { code: 200, data: snapshot({ groups: [], totalGroups: 0, totalAlerts: 0 }) }
+      default: assert.fail(`离线渲染样本不支持 ${operation}`)
+    }
+  })
+  const shared = workflow.prepare(input, config)
+  const runId = 'run-offline-render-fixture', otherRun = 'run-other-render-fixture'
+  const ctx = node => ({ ...context(shared, `root/${node}`), runId })
+  const { resolve, status, alerts, management, loopFinalReport } = workflow.components
+  await resolve({}, config, ctx('01-resolve'))
+  const state = await status({}, config, ctx('02-status'))
+  const alert = await alerts({}, config, ctx('03-alerts'))
+  const manage = management({}, config, ctx('04-management'))
+  shared.facts[alert.id].gaps = gaps
+  const foreignReceipt = { id: 'foreign-receipt', receipt: '跨 Run 原始回执不应露出' }
+  const foreign = { ...state, id: 'root/other-run-state', run_id: otherRun, reported_state: 'ONLINE',
+    message: '跨 Run 事实不应露出', raw_receipt_refs: [{ run_id: otherRun, receipt_id: foreignReceipt.id }] }
+  state.raw_receipt_refs.push(...foreign.raw_receipt_refs)
+  const report = loopFinalReport({ terminal: 'evidence-loop-stopped' }, config, ctx('summary'))
+  const conclusion = report.unified_conclusion
+  assert.equal(state.reported_state, 'OFFLINE')
+  assert.equal(conclusion.impactScope.objects.asset, input.asset.ip)
+  assert.equal(conclusion.impactLevel.level, 'UNKNOWN')
+  const sourceIds = [state.id, alert.id, manage.id]
+  const evidenceRefs = sourceIds.map(id => {
+    const ref = conclusion.evidenceRefs.find(ref => ref.factId === id)
+    assert.equal(ref?.runId, runId)
+    return ref.factId
+  })
+  // 明确为建议提供可移植的事实 ID；混入旧事实/旧回执以检验隔离，不替换生产结论字段。
+  const recommendation = { ...conclusion.primaryRecommendation, evidenceRefs: [...evidenceRefs, foreign.id] }
+  const artifacts = workflow.artifacts({ ...report,
+    items: [...report.items, foreign],
+    raw_receipts: [...report.raw_receipts, foreignReceipt],
+    unified_conclusion: { ...conclusion, primaryRecommendation: recommendation },
+  })
+  return { artifacts, gaps, recommendation, conclusion, managementId: manage.id, runId, foreign, foreignReceipt, ip: input.asset.ip }
+}
+
+describe('离线正式报告的 VM 渲染', () => {
+  let fixture
+  before(async () => { fixture = await offlineRenderFixture() })
+
+  test('真实离线终态为管理建议引用本 Run 的管理观测', () => {
+    assert.ok(fixture.conclusion.primaryRecommendation.evidenceRefs?.includes(fixture.managementId))
+  })
+
+  for (const artifactId of ['report', 'chat']) {
+    describe(artifactId, () => {
+      let html, overview, checks, next
+      before(() => {
+        const artifact = fixture.artifacts.find(({ id }) => id === artifactId)
+        assert.ok(artifact, `缺少正式 ${artifactId} 制品`)
+        html = renderFaultArtifact(artifact)
+        overview = renderedSection(html, 'overview-section')
+        checks = renderedSection(html, 'checks-section')
+        next = renderedSection(html, 'next-section')
+      })
+
+      test('建议依据逐条显示三个同 Run 来源，各保留自己的证据编号', () => {
+        const [first] = next.split(/(?=<li\b[^>]*class="next-item")/u).filter(part => part.includes(fixture.recommendation.title))
+        assert.ok(first, '缺少首要建议')
+        const lines = renderedLines(first)
+        const expected = [['F2', /SOC\s*状态|状态记录|SOC.{0,8}离线/u], ['F3', /告警/u], ['F4', /管理.{0,4}(?:观测|观察)/u]]
+        for (const [number, source] of expected) {
+          assert.ok(lines.some(line => source.test(line) && [...new Set(line.match(/\bF\d+\b/gu))].join() === number),
+            `建议依据未逐行显示 ${number} 及其来源；实际编号行：${lines.filter(line => line.includes(number)).join(' / ') || '无'}`)
+        }
+      })
+
+      test('结构化缺口逐条呈现在正文，不只藏在回执里或合并成一行', () => {
+        const lines = [overview, checks, next].flatMap(renderedLines)
+        const reasons = fixture.gaps.map(({ reason }) => reason)
+        for (const reason of reasons) {
+          assert.ok(lines.some(line => line.includes(reason) && reasons.filter(entry => line.includes(entry)).length === 1),
+            `未独立显示缺口：${reason}`)
+        }
+        assert.doesNotMatch(lines.join('\n'), /\[object Object\]/u)
+      })
+
+      test('同一设备的 SOC 状态和业务影响分别展示，状态原码附中文', () => {
+        const lines = renderedLines(overview)
+        assert.ok(overview.includes(fixture.ip), '缺少冻结设备地址')
+        const state = lines.find(line => /SOC|设备.{0,8}状态/u.test(line) && line.includes('离线'))
+        const impact = lines.find(line => /(?:业务影响|影响等级|影响范围).*(?:待评估|待核实|未核实|未知)/u.test(line))
+        assert.ok(state, '概况未呈现本次同对象的 SOC 离线记录')
+        assert.ok(impact, `概况未单独显示尚待评估的业务影响；实际可见行：${lines.join(' / ')}`)
+        assert.notEqual(state, impact, '设备状态与业务影响不能合并为同一行')
+        assert.doesNotMatch(impact, /OFFLINE|业务已中断/u)
+        assert.match(overview + checks + next, /OFFLINE\s*[（(]\s*离线\s*[）)]/u, '证据应保留 SOC 原码并附中文说明')
+      })
+
+      test('建议尚未执行；不露出跨 Run 内容；保留原始回执入口且打印默认未选', () => {
+        assert.ok(html.includes(`data-fault-run="${fixture.runId}"`), '未绑定本次 Run')
+        assert.match(next, /建议.{0,20}(?:尚未|未)执行/u)
+        const { foreign, foreignReceipt } = fixture
+        for (const value of [foreign.run_id, foreign.id, foreign.message, foreignReceipt.id, foreignReceipt.receipt]) {
+          assert.ok(!html.includes(value), '渲染结果混入其他 Run 的事实或回执')
+        }
+        assert.doesNotMatch(html, /data-evidence-(?:ref|record)="F5"/u)
+        assert.match(html, /<button\b[^>]*data-evidence-index[^>]*>完整证据目录<\/button>/u)
+        assert.match(html, /<button\b[^>]*data-evidence-expand[^>]*>展开原始证据<\/button>/u)
+        const statusEvidence = html.match(/<article\b[^>]*data-evidence-record="F2"[^>]*>([\s\S]*?)<\/article>/u)?.[1]
+        assert.ok(statusEvidence, '证据目录缺少本 Run 的 F2 状态证据')
+        assert.match(statusEvidence, /data-evidence-raw[^>]*\bhidden\b[\s\S]*本次合成状态原始回执/u)
+        assert.match(html, /data-fault-resource="download"[^>]*>下载原始 HTML/u)
+        assert.match(html, /data-fault-resource="print"[^>]*>打印/u)
+        const printRaw = html.match(/<input\b[^>]*\bdata-print-raw\b[^>]*>/u)?.[0]
+        assert.ok(printRaw, '缺少打印的原始证据选项')
+        assert.match(printRaw, /\btype="checkbox"/u)
+        assert.doesNotMatch(printRaw, /\schecked(?:\s|=|\/?>)/iu, '打印默认不含原始回执')
+      })
+    })
   }
 })
