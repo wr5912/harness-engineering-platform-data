@@ -120,23 +120,53 @@
         "flowDigest": "aa059ce5e72021bfcebce14370e1cc47eb65c347c79e636b5c37fe7944a675aa"
       },
       "implementationDigest": "c7acb217777595681f5a25de6f906aaf01bd9cc7f26e16fd9c6fdde2e0fafe05"
+    },
+    {
+      "versionId": "1c7210ace6aa1a1732df0eecf7a44654bfcc4d716be16fa25c94e22867ecb990",
+      "publishedAt": "2026-11-26T08:38:31.108Z",
+      "config": {
+        "toolName": "policy_change",
+        "title": "策略变更",
+        "description": "策略变更：支持只读预览和保存草稿；业务调用方在原生面板确认后，可按同一预览执行，由编排通过现有 SOC 连接送审、批准原待办、单次下发和回读。简单 IPv4 ACL 使用 aclAdd，复杂或批量变更使用 changes，原草稿使用 taskId。",
+        "connectionId": "platform-compositions",
+        "readonly": false,
+        "implementation": "594a7b20bed72ed08dbc3d1abd0c3a992afbd33c58ec4c49a155259415df977b",
+        "workflow": "policy-change",
+        "connections": {
+          "ingest": "ai-soc-ingest",
+          "workflow": "ai-soc-framework"
+        },
+        "options": {
+          "autoApproveAndDispatch": true,
+          "workflowServiceAccount": "svc_mcp_ro"
+        },
+        "kind": "workflow",
+        "engine": "lfx",
+        "flowDigest": "97f16091e36ffd94fec26ad20627be2e68543e8969db3ef036a940dcf1901b8c"
+      },
+      "implementationDigest": "594a7b20bed72ed08dbc3d1abd0c3a992afbd33c58ec4c49a155259415df977b"
     }
   ],
   "published": {
     "toolName": "policy_change",
     "title": "策略变更",
-    "description": "策略变更：单条简单 IPv4 ACL 可用 aclAdd，由组合核对 SOC 合同并组装；复杂或批量规则用 changes，原任务用 taskId。支持只读预览及确认后续办。",
+    "description": "策略变更：支持只读预览和保存草稿；业务调用方在原生面板确认后，可按同一预览执行，由编排通过现有 SOC 连接送审、批准原待办、单次下发和回读。简单 IPv4 ACL 使用 aclAdd，复杂或批量变更使用 changes，原草稿使用 taskId。",
     "connectionId": "platform-compositions",
     "readonly": false,
-    "implementation": "c7acb217777595681f5a25de6f906aaf01bd9cc7f26e16fd9c6fdde2e0fafe05",
+    "implementation": "594a7b20bed72ed08dbc3d1abd0c3a992afbd33c58ec4c49a155259415df977b",
     "workflow": "policy-change",
     "connections": {
-      "ingest": "ai-soc-ingest"
+      "ingest": "ai-soc-ingest",
+      "workflow": "ai-soc-framework"
+    },
+    "options": {
+      "autoApproveAndDispatch": true,
+      "workflowServiceAccount": "svc_mcp_ro"
     },
     "kind": "workflow",
     "engine": "lfx",
-    "flowDigest": "aa059ce5e72021bfcebce14370e1cc47eb65c347c79e636b5c37fe7944a675aa",
-    "publishedAt": "2026-11-24T12:05:25.927Z"
+    "flowDigest": "97f16091e36ffd94fec26ad20627be2e68543e8969db3ef036a940dcf1901b8c",
+    "publishedAt": "2026-11-26T08:38:31.108Z"
   },
-  "publishedVersionId": "fa75135807481c6a4d5921b1d14edf79303a368acef8569e13dd9be3f0cde231"
+  "publishedVersionId": "1c7210ace6aa1a1732df0eecf7a44654bfcc4d716be16fa25c94e22867ecb990"
 }

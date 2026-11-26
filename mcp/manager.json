@@ -405,6 +405,17 @@
           "resourceTemplates": [
             "http://172.16.138.223:18085/correlate/incident{?status,severity,incidentType,minConfidence,maxConfidence,createdFrom,createdTo,orderBy,source,judgeStatus,judgeVerdict,judgeValidationStatus,pageNum,pageSize}"
           ]
+        },
+        {
+          "serverId": "ai-soc-framework",
+          "names": [
+            "approve_workflow_task"
+          ],
+          "resourceUris": [],
+          "resourceTemplates": [
+            "http://172.16.138.223:18080/workflow/instance/{instanceId}/approval-summary",
+            "http://172.16.138.223:18080/workflow/task/{taskId}"
+          ]
         }
       ]
     },

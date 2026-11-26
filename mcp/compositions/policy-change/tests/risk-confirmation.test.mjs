@@ -35,22 +35,36 @@ const aclFields = [
   { fieldName: 'description', required: false, enumValuesJson: null },
 ]
 
-function fixture({ risky = true, hard = false, altered = false, noFingerprint = false, previewBlocked = false, initialStatus = 'DRAFT', fields = [], render = '规则预览', configs = [{ value: 'ACL', inputMode: 'PARAMETERS' }], controlled = false, trusted = false, lostApproval = false } = {}) {
-  const runConfig = controlled ? { ...config, options: { confirmedDispatch: true }, connections: { ...config.connections, workflowRead: 'workflow-read' } } : config
+function fixture({ risky = true, hard = false, altered = false, noFingerprint = false, previewBlocked = false, initialStatus = 'DRAFT', fields = [], render = '规则预览', configs = [{ value: 'ACL', inputMode: 'PARAMETERS' }], controlled = false, missingWorkflow = false, lostApproval = false, approvalBody = { code: 200, success: true }, lostExecute = false, wrongReadbackId = false, changedDraftAtSubmit = false } = {}) {
   const account = 'svc_mcp_ro', taskNo = 'PDTEST-0123', instanceId = 'workflow-test', approvalId = 'approval-test'
-  let shownFingerprint
+  const runConfig = controlled ? { ...config, options: { autoApproveAndDispatch: true, workflowServiceAccount: account }, connections: { ...config.connections, ...(!missingWorkflow ? { workflow: 'workflow' } : {}) } } : config
   let approvalUsed = false
+  let draftReads = 0
   const writes = []
   const calls = []
   const previews = []
   const taskReads = []
   const draft = { task: { id: 123, status: 'DRAFT' }, changes: [change] }
   let status = initialStatus
-  const invoke = async (_connection, name, args) => {
+  const invoke = async (connection, name, args) => {
     calls.push(name)
+    assert.equal(connection, /^(get_workflow_|approve_workflow_)/.test(name) ? 'workflow' : 'ingest')
+    if (name === 'approve_workflow_task') {
+      assert.equal(status, 'PENDING_APPROVAL')
+      assert.equal(args.taskId, approvalId)
+      writes.push({ name, args })
+      if (approvalBody?.success !== false) { status = 'APPROVED'; approvalUsed = true }
+      if (lostApproval) throw new Error('审批回执超时')
+      return { content: [{ type: 'text', text: JSON.stringify(approvalBody) }] }
+    }
     if (name === 'preview_admin_dispatch_task') previews.push(args.body)
     if (name === 'get_admin_dispatch_task_by_id' || name === 'precheck_admin_dispatch_task') taskReads.push(args.id)
+    if (name === 'get_admin_dispatch_task_by_id' && status === 'DRAFT') draftReads++
     if (/^(create|submit|execute)_/.test(name)) writes.push({ name, args })
+    if (name === 'execute_admin_dispatch_task' && lostExecute) {
+      status = 'EXECUTING'
+      throw new Error('下发回执超时')
+    }
     const result = name === 'get_ingest_dispatch_dispatchable_devices' ? [{ deviceId: change.deviceId }]
       : name === 'get_admin_dispatch_task_policy_configs' ? configs
       : name === 'get_admin_dispatch_task_input_fields' ? fields
@@ -58,7 +72,9 @@ function fixture({ risky = true, hard = false, altered = false, noFingerprint = 
         submissionDecision: { status: risky ? 'REVIEW_REQUIRED' : 'READY', reviewRequired: risky, blocked: false },
         precheck: report }
       : name === 'create_admin_dispatch_task' ? { id: 123 }
-      : name === 'get_admin_dispatch_task_by_id' ? { ...draft, task: { ...draft.task, status, taskNo, workflowInstanceId: status === 'DRAFT' ? null : instanceId,
+      : name === 'get_admin_dispatch_task_by_id' ? { ...draft,
+          ...(changedDraftAtSubmit && draftReads >= 2 ? { changes: [{ ...change, payload: { ...change.payload, port: 8443 } }] } : {}),
+          task: { ...draft.task, ...(wrongReadbackId ? { id: 456 } : {}), status, taskNo, workflowInstanceId: status === 'DRAFT' ? null : instanceId,
           approvedAt: ['APPROVED', 'EXECUTING'].includes(status) ? 'approved' : null, executedAt: status === 'EXECUTING' ? 'executing' : null, finishedAt: null }, deviceRuns: [] }
       : name === 'get_dispatch_task_by_workflow_tracking' ? { id: '123', taskNo, workflowInstanceId: instanceId, status, executeAfterApproval: false, autoState: 'NONE', approvedAt: status === 'APPROVED' ? 'approved' : null, executedAt: null }
       : name === 'get_workflow_instance_approval_summary' ? { instanceId, ticketTypeCode: 'POLICY_DISPATCH', initiator: account, status: 'RUNNING', currentNodeId: 'n2', handledNodes: [],
@@ -73,27 +89,13 @@ function fixture({ risky = true, hard = false, altered = false, noFingerprint = 
       : assert.fail(`未预期调用 ${name}`)
     return { code: 200, data: result }
   }
-  if (trusted) invoke.policyApprovalAdmission = async ({ previewFingerprint }) => {
-    if (!shownFingerprint || previewFingerprint !== shownFingerprint) return
-    shownFingerprint = undefined
-    return { serviceAccount: account, expiresAt: Date.now() + 30_000,
-      async approveOnce(name, args) {
-        assert.equal(status, 'PENDING_APPROVAL')
-        assert.equal(args.taskId, approvalId)
-        writes.push({ name, args }); status = 'APPROVED'; approvalUsed = true
-        if (lostApproval) throw new Error('审批回执超时')
-      },
-    }
-  }
   const source = lfxWorkflow(root, 'policy-change', {}, invoke)
   return { writes, calls, previews, taskReads, async run(input) {
     const workflow = source.native.resolve ? (await source.native.resolve(runConfig)).workflow : source
     input = validateWorkflowInput(entryWorkflow.inputSchema, input)
     const signal = AbortSignal.timeout(60000)
     const shared = await workflow.prepare(input, runConfig, signal)
-    const result = await workflow.execute(input, runConfig, { signal, shared, runId: 'test-no-soc', call: fn => fn(), map: (items, fn) => Promise.all(items.map(fn)), progress() {} })
-    if (trusted && input.stop === 'preview') shownFingerprint = result.dispatchPreviewFingerprint
-    return result
+    return workflow.execute(input, runConfig, { signal, shared, runId: 'test-no-soc', call: fn => fn(), map: (items, fn) => Promise.all(items.map(fn)), progress() {} })
   } }
 }
 const previewInput = { stop: 'preview', changes: [change] }
@@ -253,36 +255,120 @@ test('硬阻断、SOC 指纹缺失与原任务指纹变化都不提交', async (
   }
 })
 
-test('新版组合没有运行时授权时不创建或送审，即使模型有合法预览指纹', async () => {
-  const f = fixture({ controlled: true, fields: aclFields, risky: false })
+const confirmedApply = (preview, input = simpleApply) => ({ ...input,
+  ...(preview.aclPreviewFingerprint ? { aclPreviewFingerprint: preview.aclPreviewFingerprint } : {}),
+  dispatchPreviewFingerprint: preview.dispatchPreviewFingerprint,
+  ...(preview.riskReview ? { riskAck: { fingerprint: preview.riskReview.fingerprint, reason } } : {}),
+})
+
+test('没有相同预览指纹或缺少审批连接时，不创建或送审', async () => {
+  const f = fixture({ controlled: true, missingWorkflow: true, fields: aclFields, risky: false })
   const preview = await f.run(simplePreview)
   assert.match(preview.dispatchPreviewFingerprint, /^dispatch:[a-f0-9]{64}$/)
-  const result = await f.run({ ...simpleApply, aclPreviewFingerprint: preview.aclPreviewFingerprint })
-  assert.equal(result.stage, 'approval-admission-unavailable')
+  const input = confirmedApply(preview)
+  assert.equal((await f.run({ ...input, dispatchPreviewFingerprint: undefined })).stage, 'preview-confirmation-required')
+  assert.equal((await f.run({ ...input, name: '不同的任务名称' })).stage, 'preview-confirmation-required')
+  assert.equal((await f.run(input)).stage, 'approval-connection-unavailable')
   assert.deepEqual(f.writes, [])
 })
 
-test('受信授权使同一个原任务审批一次后自动下发，重放不再写入', async () => {
-  const f = fixture({ controlled: true, trusted: true, fields: aclFields, risky: false })
+test('现有两个 SOC 连接可对同一原任务审批一次并下发，不续办历史任务', async () => {
+  const f = fixture({ controlled: true, fields: aclFields, risky: false })
   const preview = await f.run(simplePreview)
-  const input = { ...simpleApply, aclPreviewFingerprint: preview.aclPreviewFingerprint }
+  const input = confirmedApply(preview)
   const result = await f.run(input)
   assert.equal(result.taskId, '123')
   assert.equal(result.approvalObserved, true)
   assert.equal(result.task.status, 'EXECUTING')
   const operations = ['create_admin_dispatch_task', 'submit_admin_dispatch_task', 'approve_workflow_task', 'execute_admin_dispatch_task']
   assert.deepEqual(f.writes.map(write => write.name), operations)
-  assert.equal((await f.run(input)).stage, 'approval-admission-unavailable')
+  assert.equal((await f.run(draftApplyInput)).stage, 'existing-task-not-draft')
   assert.deepEqual(f.writes.map(write => write.name), operations)
 })
 
-test('审批回执丢失仅查原任务，即使读到批准也不下发或重发审批', async () => {
-  const f = fixture({ controlled: true, trusted: true, lostApproval: true, fields: aclFields, risky: false })
+test('按预览指纹续办同一草稿，不重新建单，也不重办已送审的任务', async () => {
+  const f = fixture({ controlled: true })
+  const preview = await f.run(draftPreviewInput)
+  assert.match(preview.dispatchPreviewFingerprint, /^draft:[a-f0-9]{64}$/)
+  assert.deepEqual(f.writes, [])
+  const input = confirmedApply(preview, draftApplyInput)
+  const result = await f.run(input)
+  assert.equal(result.taskId, '123')
+  assert.equal(result.approvalObserved, true)
+  assert.equal(result.task.status, 'EXECUTING')
+  const operations = ['submit_admin_dispatch_task', 'approve_workflow_task', 'execute_admin_dispatch_task']
+  assert.deepEqual(f.writes.map(write => write.name), operations)
+  assert.equal((await f.run(input)).stage, 'existing-task-not-draft')
+  assert.deepEqual(f.writes.map(write => write.name), operations)
+})
+
+test('风险分支必传说明，并原样转给 SOC', async () => {
+  const f = fixture({ controlled: true, fields: aclFields })
   const preview = await f.run(simplePreview)
-  const result = await f.run({ ...simpleApply, aclPreviewFingerprint: preview.aclPreviewFingerprint })
+  const fixed = '系统记录：用户确认接受本次展示的预检风险，并授权 SOC 服务身份办理本次审批及审批通过后执行一次。'
+  const input = confirmedApply(preview)
+  assert.equal((await f.run({ ...input, riskAck: undefined })).stage, 'risk-confirmation-required')
+  await assert.rejects(f.run({ ...input, riskAck: { fingerprint: input.riskAck.fingerprint } }), /组合输入无效/)
+  assert.deepEqual(f.writes, [])
+  assert.equal((await f.run({ ...input, riskAck: { ...input.riskAck, reason: fixed } })).approvalObserved, true)
+  const [submission] = submitted(f)
+  assert.equal(submission.body.riskAccepted, true)
+  assert.equal(submission.body.riskReason, fixed)
+})
+
+test('审批明确拒绝或业务回执缺字段，都不下发', async () => {
+  for (const [approvalBody, stage] of [[{ code: 403, success: false }, 'approval-rejected'], [{ code: 200 }, 'approval-unknown']]) {
+    const f = fixture({ controlled: true, fields: aclFields, risky: false, approvalBody })
+    const result = await f.run(confirmedApply(await f.run(simplePreview)))
+    assert.equal(result.stage, stage)
+    assert.deepEqual(f.writes.map(write => write.name), ['create_admin_dispatch_task', 'submit_admin_dispatch_task', 'approve_workflow_task'])
+  }
+})
+
+test('SOC 回读串到其他任务时，不预检、送审或审批', async () => {
+  const f = fixture({ controlled: true, fields: aclFields, risky: false, wrongReadbackId: true })
+  const existing = await f.run(draftPreviewInput)
+  assert.equal(existing.stage, 'task-binding-unavailable')
+  assert.deepEqual(f.writes, [])
+  const preview = await f.run(simplePreview)
+  const result = await f.run(confirmedApply(preview))
+  assert.equal(result.stage, 'task-binding-unavailable')
+  assert.equal(result.taskId, '123')
+  assert.deepEqual(f.writes.map(write => write.name), ['create_admin_dispatch_task'])
+  assert.ok(!f.calls.includes('precheck_admin_dispatch_task'))
+})
+
+test('确认后到送审前原草稿规则被修改，不送审或审批', async () => {
+  const f = fixture({ controlled: true, fields: aclFields, risky: false, changedDraftAtSubmit: true })
+  const preview = await f.run(simplePreview)
+  const result = await f.run(confirmedApply(preview))
+  assert.equal(result.stage, 'preview-confirmation-required')
+  assert.equal(result.taskId, '123')
+  assert.deepEqual(f.writes.map(write => write.name), ['create_admin_dispatch_task'])
+  assert.deepEqual(f.taskReads, ['123', '123'])
+  assert.ok(!f.calls.includes('precheck_admin_dispatch_task'))
+})
+
+test('审批回执丢失仅查原任务，即使读到批准也不下发或重发审批', async () => {
+  const f = fixture({ controlled: true, lostApproval: true, fields: aclFields, risky: false })
+  const preview = await f.run(simplePreview)
+  const result = await f.run(confirmedApply(preview))
   assert.equal(result.stage, 'approval-unknown')
   assert.equal(result.approvalObserved, true)
   assert.deepEqual(f.writes.map(write => write.name), ['create_admin_dispatch_task', 'submit_admin_dispatch_task', 'approve_workflow_task'])
+})
+
+test('下发回执丢失只观察同一原任务，不补发或重建', async () => {
+  const f = fixture({ controlled: true, lostExecute: true, fields: aclFields, risky: false })
+  const preview = await f.run(simplePreview)
+  const input = confirmedApply(preview)
+  const result = await f.run(input)
+  assert.equal(result.stage, 'execute-unknown')
+  assert.equal(result.taskId, '123')
+  assert.equal(result.task.status, 'EXECUTING')
+  assert.equal(result.deviceReadback, undefined)
+  assert.equal((await f.run(draftApplyInput)).stage, 'existing-task-not-draft')
+  assert.deepEqual(f.writes.map(write => write.name), ['create_admin_dispatch_task', 'submit_admin_dispatch_task', 'approve_workflow_task', 'execute_admin_dispatch_task'])
 })
 
 test('无风险沿用原提交链，不要求理由或发送风险接受字段', async () => {

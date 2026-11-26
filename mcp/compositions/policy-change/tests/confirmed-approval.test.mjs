@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { confirmPolicyApproval } from '../src/confirmed-approval.ts'
+import { confirmPolicyApproval, policyApprovalReceipt } from '../src/confirmed-approval.ts'
 
 const account = 'svc_mcp_ro'
 const taskId = '650', taskNo = 'PDTEST-0650', instanceId = 'workflow-test', approvalId = 'approval-test'
@@ -11,7 +11,7 @@ const summary = { instanceId, ticketTypeCode: 'POLICY_DISPATCH', status: 'RUNNIN
   activeNodes: [{ nodeId: 'n2', nodeName: '审批', nodeType: 'approval-task', status: 'PENDING' }],
   currentNodes: [{ taskId: approvalId, nodeName: '审批', status: 'PENDING', assignee: null, candidatesTruncated: false, candidateUsers: [account] }], handledNodes: [] }
 
-function fixture({ afterStatus = 'APPROVED', approvalError = false, wrongTask = false, ambiguity = false, wrongActor = false, auto = false, alreadyDispatched = false } = {}) {
+function fixture({ afterStatus = 'APPROVED', approvalError = false, approvalReceipt = { accepted: true }, wrongTask = false, ambiguity = false, wrongActor = false, auto = false, alreadyDispatched = false } = {}) {
   let wrote = false
   const writes = [], progress = []
   const run = () => confirmPolicyApproval({ taskId, task: initial, serviceAccount: account,
@@ -38,18 +38,30 @@ function fixture({ afterStatus = 'APPROVED', approvalError = false, wrongTask = 
     async approveOnce(operation, args) {
       writes.push([operation, args]); wrote = true
       if (approvalError) throw new Error('无有效审批回执')
-      return { code: 200 }
+      return approvalReceipt
     }, progress: event => progress.push(event),
   })
   return { run, writes, progress }
 }
+
+test('审批回执严格区分 ResultVoid 业务接受、拒绝与未知', () => {
+  const accepted = { code: 200, success: true }, denied = { code: 403, success: false }
+  const wrap = body => ({ content: [{ type: 'text', text: JSON.stringify(body) }] })
+  assert.deepEqual(policyApprovalReceipt(wrap(accepted)), { accepted: true })
+  assert.deepEqual(policyApprovalReceipt(wrap(denied)), { accepted: false })
+  for (const raw of [{ code: 200 }, { code: '200', success: true }, { code: 500, success: false },
+    wrap({ code: 200, success: false }), { ...wrap(accepted), isError: true },
+    { ...wrap(accepted), structuredContent: denied }, { content: [{ type: 'text', text: 'HTTP 200' }] }]) {
+    assert.equal(policyApprovalReceipt(raw), undefined)
+  }
+})
 
 test('审批原单一次，并用同一待办和同一下发任务回读确认可执行', async () => {
   const f = fixture(), result = await f.run()
   assert.equal(result.proceed, true)
   assert.equal(result.task.id, taskId)
   assert.equal(result.approvalTaskId, approvalId)
-  assert.deepEqual(f.writes, [['approve_workflow_task', { taskId: approvalId, body: { comment: '平台已核验本次原生执行确认；策略下发任务 PDTEST-0650' } }]])
+  assert.deepEqual(f.writes, [['approve_workflow_task', { taskId: approvalId, body: { comment: '策略变更编排办理原待办；策略下发任务 PDTEST-0650' } }]])
   assert.deepEqual(f.progress.map(event => event.approval), ['dispatching', 'approved'])
 })
 
@@ -64,7 +76,8 @@ test('待办歧义、流程不匹配或启用了 SOC 自动执行时审批零写
 
 test('回执未知、未获批、批准者不对或已有执行均不进入下发', async () => {
   for (const [condition, stage] of [
-    [{ approvalError: true }, 'approval-unknown'], [{ afterStatus: 'PENDING' }, 'approval-not-ready'],
+    [{ approvalError: true }, 'approval-unknown'], [{ approvalReceipt: { code: 200 } }, 'approval-unknown'],
+    [{ approvalReceipt: { accepted: false } }, 'approval-rejected'], [{ afterStatus: 'PENDING' }, 'approval-not-ready'],
     [{ wrongActor: true }, 'approval-not-ready'], [{ alreadyDispatched: true }, 'approval-not-ready'],
   ]) {
     const f = fixture(condition), result = await f.run()
