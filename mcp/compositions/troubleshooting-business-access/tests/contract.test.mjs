@@ -5,6 +5,7 @@ import { createRequire } from 'node:module'
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import test from 'node:test'
+import { runInNewContext } from 'node:vm'
 
 const packageRoot = dirname(dirname(fileURLToPath(import.meta.url)))
 const programRoot = process.env.HARNESS_PROGRAM_ROOT
@@ -12,7 +13,8 @@ assert.ok(programRoot && isAbsolute(programRoot), '请将 HARNESS_PROGRAM_ROOT �
 const require = createRequire(join(programRoot, 'platform/plugin/package.json'))
 const { build } = require('esbuild')
 const publicModules = join(programRoot, 'platform/mcp/security-operations/src')
-const compiled = await build({ absWorkingDir: packageRoot, entryPoints: [join(packageRoot, 'src/index.ts')], bundle: true, format: 'esm', platform: 'node', write: false, metafile: true, logLevel: 'silent', alias: { '@harness-platform/security-operations': publicModules } })
+const dataShared = resolve(packageRoot, '../../shared')
+const compiled = await build({ absWorkingDir: packageRoot, entryPoints: [join(packageRoot, 'src/index.ts')], bundle: true, format: 'esm', platform: 'node', write: false, metafile: true, logLevel: 'silent', alias: { '@harness-platform/security-operations': publicModules, '@mcp-shared': dataShared } })
 const { branchItems, create } = await import(`data:text/javascript;base64,${Buffer.from(compiled.outputFiles[0].text).toString('base64')}`)
 const flow = JSON.parse(await readFile(join(packageRoot, 'flow.json'), 'utf8'))
 const expectedBranches = ['source', 'target', 'path']
@@ -178,7 +180,10 @@ test('原生画布显式循环、四条件、独立终态与原子步骤接线',
 test('入口依赖只使用包内源码和声明的公共模块', async () => {
   const canonicalRoot = await realpath(packageRoot)
   const shared = new Set(await Promise.all(['action-api.ts', 'diagnostic-context.ts', 'diagnostic-atoms.ts', 'controlled-diagnostic-proposal.ts'].map(name => realpath(join(publicModules, name)))))
-  const reports = new Set(await Promise.all(['common.ts', 'troubleshooting.ts', 'conclusion.ts'].map(name => realpath(join(publicModules, 'reports', name)))))
+  const reports = new Set(await Promise.all([
+    ...['common.ts', 'troubleshooting.ts', 'conclusion.ts'].map(name => realpath(join(publicModules, 'reports', name))),
+    ...['report-artifacts.ts', 'fault-template.generated.ts'].map(name => realpath(join(dataShared, 'fault-report-v3', name))),
+  ]))
   const inside = path => { const part = relative(canonicalRoot, path); return part === '' || part !== '..' && !part.startsWith('../') && !isAbsolute(part) }
   assert.equal(flow.metadata.hep.typescript, 'src/index.ts')
   for (const dependency of Object.keys(compiled.metafile.inputs)) {
@@ -196,26 +201,282 @@ test('入口依赖只使用包内源码和声明的公共模块', async () => {
   await checkLinks(packageRoot)
 })
 
-test('报告和details保留候选、轮次、缺口及安全转义', async () => {
+const artifactScript = (html, name) => html.match(new RegExp(`<script data-fault-${name}>([\\s\\S]*?)<\\/script>`, 'u'))?.[1]
+const artifactPayload = html => JSON.parse(html.match(/<script id="fault-presentation-data" type="application\/json">([\s\S]*?)<\/script>/u)[1])
+
+// Execute the frozen renderer against the actual artifact payload and template parts (not a browser test).
+function projectHtml(html) {
+  const parts = [...html.matchAll(/<template data-fault-part="([^"]+)">([\s\S]*?)<\/template>/gu)]
+    .map(([, faultPart, innerHTML]) => ({ dataset: { faultPart }, innerHTML }))
+  const rendered = { innerHTML: '' }
+  const payload = { textContent: JSON.stringify(artifactPayload(html)) }
+  const mount = { closest: () => null, replaceWith() {} }
+  const document = {
+    querySelectorAll: () => parts,
+    getElementById: id => id === 'fault-presentation-data' ? payload : id === 'fault-mount' ? mount : null,
+    createElement: () => rendered,
+  }
+  runInNewContext(artifactScript(html, 'renderer'), { document })
+  return rendered.innerHTML
+}
+
+test('两个 HTML 同 Run、同 v3 文档，不附加重复缺口或旧打印壳', async () => {
   const { workflow, report } = await runKnown({ failOperation: 'get_soc_asset_by_asset_id' })
-  const artifacts = workflow.artifacts(report), html = artifacts.find(item => item.id === 'report'), details = artifacts.find(item => item.id === 'details')
+  const [html, details, chat] = workflow.artifacts(report)
   assert.match(html.contentType, /^text\/html/)
   const parsed = JSON.parse(details.body)
   assert.equal(parsed.run_id, report.run_id)
-  assert.ok(Array.isArray(parsed.causes) && Array.isArray(parsed.rounds))
-  assert.ok(html.body.includes('本Run逐次事实、候选与下一检查记录'))
-  assert.equal(html.body.includes(hostname), false)
-  assert.equal(html.body.includes(message), false)
-  assert.doesNotMatch(html.body, /<img\b|<script>alert/i)
-  const chat = artifacts.find(item => item.id === 'chat')
+  assert.deepEqual(parsed.items, report.items)
+  assert.deepEqual(parsed.causes, report.causes)
+  assert.deepEqual(parsed.rounds, report.rounds)
+  assert.deepEqual(parsed.unified_conclusion, report.unified_conclusion)
   assert.equal(chat.filename, 'business-access-report-chat.html')
   assert.ok(Buffer.byteLength(chat.body) <= 256 * 1024)
+  assert.deepEqual(artifactPayload(html.body), artifactPayload(chat.body))
   for (const artifact of [html, chat]) {
-    const renderer = artifact.body.match(/<script data-fault-renderer>([\s\S]*?)<\/script>/u)?.[1]
-    assert.equal(createHash('sha256').update(renderer).digest('hex'), parsed.report_template.rendererSha256)
-    const payload = JSON.parse(artifact.body.match(/<script id="fault-presentation-data" type="application\/json">([\s\S]*?)<\/script>/u)[1])
-    assert.equal(payload.report.run_id, report.run_id)
-    assert.match(artifact.body, /具体缺口与未执行检查/u)
-    assert.doesNotMatch(artifact.body, /<img\b|<script>alert/i)
+    assert.match(artifact.body, /data-fault-template="fault-diagnosis\/v3"/u)
+    assert.doesNotMatch(artifact.body, /fault-diagnosis\/v2|id="report-print-payload"|id="open-print"/u)
+    assert.doesNotMatch(artifact.body, /id="fault-gaps"|data-fault-gaps|具体缺口与未执行检查/u)
+    for (const name of ['renderer', 'runtime']) {
+      const script = artifactScript(artifact.body, name)
+      assert.equal(script, artifactScript(html.body, name))
+      assert.ok(html.body.includes(`'sha256-${createHash('sha256').update(script).digest('base64')}'`))
+    }
+    assert.equal(createHash('sha256').update(artifactScript(artifact.body, 'renderer')).digest('hex'), parsed.report_template.rendererSha256)
+    const rendered = projectHtml(artifact.body)
+    assert.match(rendered, new RegExp(`data-fault-run="${report.run_id}"`, 'u'))
+    const checks = rendered.match(/<section[^>]*id="checks-section"[^>]*>([\s\S]*?)<\/section>/u)?.[1]
+    assert.ok(checks)
+    assert.deepEqual([...checks.matchAll(/class="item-number">(2\.\d+)</gu)].map(match => match[1]),
+      ['2.1', '2.2', '2.3', '2.4', '2.5', '2.6'])
+    assert.match(checks, /data-evidence-ref="F\d+"/u)
+    assert.match(checks, /本轮没有对应的应用认证检查记录/u)
+    assert.match(rendered, /id="next-section"[\s\S]*复验/u)
+    assert.equal((rendered.match(/>预览报告<\/button>/gu) ?? []).length, 1)
+    assert.match(rendered, /data-fault-resource="download"[^>]*>下载原始 HTML[\s\S]*data-fault-resource="print"/u)
+    assert.match(rendered, /<input type="checkbox" data-print-raw>含原始证据/u)
+    assert.match(rendered, /data-evidence-ref="F\d+"[\s\S]*class="print-reference"/u)
+    assert.doesNotMatch(artifact.body + rendered, /<img\b|<script>alert/i)
   }
+  assert.doesNotMatch(chat.body, /http-equiv="Content-Security-Policy"/u)
+  assert.equal(projectHtml(html.body), projectHtml(chat.body))
+})
+
+test('目录随建议切换；聊天仅裁剪原始回执并拒绝跨 Run 的证据引用', async () => {
+  const { workflow, report } = await runKnown()
+  const raw = '测试回执'.repeat(70_000)
+  const run_id = report.run_id
+  const input = { ...report, unified_conclusion: { rootCause: { statusCode: 'UNKNOWN' } },
+    items: [{ id: 'port', check: 'portEvidence', run_id, execution_status: 'completed', raw_receipt_refs: [
+      { run_id, receipt_id: 'same' }, { run_id: 'other-run', receipt_id: 'other' },
+    ] }],
+    raw_receipts: [{ id: 'same', raw }, { id: 'other', raw: '其他 Run 回执' }],
+  }
+  const [html, , chat] = workflow.artifacts(input)
+  const full = artifactPayload(html.body), bounded = artifactPayload(chat.body)
+  assert.deepEqual(full.report, bounded.report)
+  assert.deepEqual(full.receipts, [{ id: 'same', content: raw, truncated: false }])
+  assert.equal(bounded.receipts[0].id, 'same')
+  assert.equal(bounded.receipts[0].truncated, true)
+  assert.ok(Buffer.byteLength(chat.body) <= 256 * 1024)
+  const withoutNext = projectHtml(chat.body)
+  assert.match(withoutNext, /href="#overview-section"[\s\S]*href="#checks-section"/u)
+  assert.doesNotMatch(withoutNext, /(?:href="#|id=")next-section/u)
+  const [withRecommendation] = workflow.artifacts({ ...input, unified_conclusion: { primaryRecommendation:
+    { title: '核对目标服务', prerequisites: ['目标主机可管理时'], evidenceRefs: ['port'] } } })
+  const withNext = projectHtml(withRecommendation.body)
+  assert.match(withNext, /href="#next-section">3 核查与复验/u)
+  assert.match(withNext, /id="next-section"[\s\S]*核对目标服务[\s\S]*目标主机可管理时/u)
+})
+
+const firewallSamples = [
+  { object: 'OPNsense 边界防火墙（198.51.100.31）', count: 2 },
+  { object: 'OPNsense 园区防火墙（198.51.100.32）', count: 1 },
+].map(({ object, count }) => ({ object, count, status: 'unknown',
+  message: `已采集配置包含放行规则；${count}项规则未能解析，待确认该设备的路径关联及规则适用性` }))
+const otherFirewall = { object: '台账防火墙（198.51.100.31）', status: 'unknown', count: 0, message: '策略数据待核查' }
+const pathGaps = [
+  { reason: '源主机接口与归属证据不足，无法确认实际首跳' },
+  { reason: '缺少 192.0.2.20:443 的回程记录；对照 route.iface == "wan.20"; 保留原值' },
+  { reason: '各跳记录尚未关联为同一会话' },
+]
+const pathCompletion = '核对 192.0.2.10 → 192.0.2.20 的接口、路径与回程；将 route.iface 原值写入记录。'
+
+async function recommendationExample() {
+  const { workflow, report } = await runKnown()
+  const run_id = report.run_id
+  const fact = (id, check, fields) => ({ id, check, run_id, status: 'unknown', execution_status: 'completed', ...fields })
+  const port = fact('port-record', 'portEvidence', {
+    status_detail: 'NO_RECORD', observation_mode: 'SOC_LATEST',
+    message: 'SOC暂无 192.0.2.20:443/TCP 端口记录，待核查监听状态',
+    raw_receipt_refs: [{ run_id, receipt_id: 'port-receipt' }],
+  })
+  const policies = fact('path-policy-record', 'pathEvidence', {
+    observation_mode: 'SOC_LATEST', message: '已查询相关设备 3 台，经过顺序待路径确认',
+    candidate_policy_checks: [...firewallSamples, otherFirewall],
+    evidence: { status: 'AVAILABLE', sameSessionConfirmed: false, trafficEvidence: { hops: [] } },
+  })
+  const routes = fact('route-candidates', 'routeEvidence', {
+    evidence: { status: 'CANDIDATES', candidates: [{}] },
+    gaps: [{ reason: 'SOC路由候选 status=CANDIDATES，candidates=1项' }, pathGaps[0]],
+  })
+  const otherRun = fact('other-run-route', 'routeEvidence', { run_id: 'other-run', message: '其他 Run 的路径记录' })
+  const existingPath = report.items.find(item => item.check === 'configuration-path')
+  assert.ok(existingPath, '同 Run 样本必须包含配置路径事实')
+  // 正式事实同时有结构化 gaps 和拼接摘要；不能把摘要按标点切回若干条。
+  const path = { ...existingPath, observation_mode: 'SOC_LATEST', gaps: pathGaps,
+    message: `SOC 路径判定缺少证据：${pathGaps.map(gap => gap.reason).join('；')}` }
+  const items = [...report.items.map(item => item === existingPath ? path : item), port, policies, routes, otherRun]
+  const recommendation = (title, refs, fields) => ({
+    title, state: 'PENDING', evidenceRefs: refs.map(ref => ref.id), ...fields,
+  })
+  const artifacts = workflow.artifacts({ ...report, items,
+    raw_receipts: [...report.raw_receipts, { id: 'port-receipt', raw: { status: 'NO_RECORD' } }],
+    unified_conclusion: { ...report.unified_conclusion,
+      primaryRecommendation: recommendation('核查目标服务的监听进程与服务状态', [port]),
+      followupRecommendations: [
+        recommendation(`核查未能解析的设备策略：${firewallSamples.map(row => row.object).join('、')}`, [policies], {
+          evidenceObjects: firewallSamples.map(({ object }) => ({ factId: policies.id, kind: 'candidate_policy_checks', object })),
+        }),
+        recommendation('补齐实际首跳、设备与接口路径', [path, routes, otherRun], { completionCriteria: pathCompletion }),
+      ],
+    },
+  })
+  const reportHtml = artifacts.find(artifact => artifact.id === 'report').body
+  const chatHtml = artifacts.find(artifact => artifact.id === 'chat').body
+  const rendered = projectHtml(reportHtml)
+  assert.equal(projectHtml(chatHtml), rendered, '正式 report 和 chat 应渲染出相同正文与证据')
+  const model = artifactPayload(reportHtml).report
+  assert.equal(model.run_id, run_id)
+  const [policyStep, pathStep] = model.unified_conclusion.followupRecommendations
+  assert.deepEqual(policyStep.evidenceObjects?.map(({ object }) => object), firewallSamples.map(({ object }) => object), '两台待核防火墙进入正式投影')
+  assert.deepEqual(pathStep.evidenceRefs, [path.id, routes.id], '路径和路由候选是两个有效同 Run 引用')
+  assert.match(rendered, new RegExp(`data-fault-run="${run_id}"`, 'u'))
+  const aliases = new Map(model.items.map((item, index) => [item.id, `F${index + 1}`]))
+  assert.equal(aliases.has(otherRun.id), false)
+  const alias = item => {
+    assert.ok(aliases.has(item?.id), `同 Run 投影必须保留证据：${item?.check}`)
+    return aliases.get(item.id)
+  }
+  const byCheck = check => alias(items.find(item => item.check === check))
+  return { rendered, reportHtml, chatHtml, byCheck, port: alias(port), policies: alias(policies), path: alias(path), routes: alias(routes) }
+}
+
+function numberedRows(html, sectionId, chapter) {
+  const section = html.match(new RegExp(`<section[^>]*\\bid="${sectionId}"[^>]*>([\\s\\S]*?)<\\/section>`, 'u'))?.[1]
+  assert.ok(section, `必须渲染第 ${chapter} 章`)
+  const headings = [...section.matchAll(new RegExp(`>(${chapter}\\.\\d+)<`, 'gu'))]
+  return { section, rows: new Map(headings.map((heading, index) =>
+    [heading[1], section.slice(heading.index, headings[index + 1]?.index)])) }
+}
+
+// Observe block and explicit line breaks in the rendered markup, not CSS classes or source formatting.
+const lineFragments = html => html.replace(/[\r\n]+/gu, ' ').split(/<br\b[^>]*>|<\/(?:p|li|div|dt|dd|tr|h[1-6])>/giu)
+const lineText = html => html.replace(/<[^>]*>/gu, '').replace(/&(quot|lt|gt|amp|#39);/gu, (_entity, code) =>
+  ({ quot: '"', lt: '<', gt: '>', amp: '&', '#39': "'" })[code]).trim()
+const visibleLines = html => lineFragments(html).map(lineText).filter(Boolean)
+
+function assertCitations(html, aliases, label) {
+  const cited = pattern => new Set([...html.matchAll(pattern)].map(match => match[1]))
+  const expected = new Set(aliases)
+  assert.deepEqual(cited(/<button\b[^>]*\bdata-evidence-ref="(F\d+)"/gu), expected, `${label} 可点引用`)
+  assert.deepEqual(cited(/<span\b[^>]*class="print-reference"[^>]*>\[(F\d+)\]<\/span>/gu), expected, `${label} 打印静态引用`)
+}
+
+function assertSeparateLines(html, phrases) {
+  const lines = visibleLines(html)
+  const matches = phrases.map(parts => ({ parts, line: lines.findIndex(line => parts.every(part => line.includes(part))) }))
+  const present = matches.filter(match => match.line !== -1)
+  const issues = matches.filter(match => match.line === -1).map(match => `缺少完整依据行：${match.parts.join(' / ')}`)
+  if (new Set(present.map(match => match.line)).size !== present.length) issues.push('不同设备/缺口的依据不能挤在同一行')
+  assert.equal(issues.join('\n'), '')
+}
+
+test('业务访问正式 report/chat：核查与复验逐项展示同 Run 依据', async t => {
+  const view = await recommendationExample()
+  const next = numberedRows(view.rendered, 'next-section', 3)
+  assert.deepEqual([...next.rows.keys()], ['3.1', '3.2', '3.3'])
+  assert.match(next.section, /(?:尚未|未)执行/u)
+  await t.test('3.1 端口 NO_RECORD 是一句可见依据，不判为未监听', () => {
+    const row = next.rows.get('3.1')
+    assertCitations(row, [view.port], '3.1')
+    const sentence = '还没查到这个端口的监听记录，先核对目标主机上的服务'
+    const lines = visibleLines(row)
+    const occurrences = lines.reduce((count, line) => count + line.split(sentence).length - 1, 0)
+    assert.equal(occurrences, 1, `3.1 应完整且仅显示一句无记录说明；实际可见行：${lines.join(' / ')}`)
+    assert.doesNotMatch(row, /<details\b|<summary\b|待核查监听状态|端口未监听/u)
+  })
+  await t.test('3.2 两台防火墙各自对应规则解析情况', () => {
+    const row = next.rows.get('3.2')
+    assertCitations(row, [view.policies], '3.2')
+    assertSeparateLines(row, firewallSamples.map(({ object, count }) => [object, `${count}项规则未能解析`]))
+    assert.ok(!row.includes(otherFirewall.object), '不能因 IP 相同而把未选对象混入 3.2')
+    assert.doesNotMatch(row, /<details\b|<summary\b/u)
+  })
+  await t.test('3.3 显示两个同 Run 引用、路径缺口和中文候选状态，保留完整文本', () => {
+    const row = next.rows.get('3.3')
+    assertCitations(row, [view.path, view.routes], '3.3')
+    assert.ok(visibleLines(row).some(line => line.includes(pathCompletion)), '完成标准中的 IP 和自由文本保留在同一段')
+    assertSeparateLines(row, [
+      ...pathGaps.map(({ reason }) => [reason]),
+      ['查到候选路由，实际走哪一条还要核实'],
+    ])
+    const lines = visibleLines(row)
+    for (const reason of [pathGaps[0].reason, '查到候选路由，实际走哪一条还要核实']) {
+      assert.equal(lines.reduce((count, line) => count + line.split(reason).length - 1, 0), 1, `正文应仅显示一次：${reason}`)
+    }
+    assert.doesNotMatch(lines.join('\n'), /candidates=1项/u, '路由原字段留在证据入口，不能重复出现在建议正文')
+    assert.doesNotMatch(row, /<details\b|<summary\b|其他 Run 的路径记录/u)
+  })
+  await t.test('第 2 章保留各排查项的分类及证据归属', () => {
+    const checks = numberedRows(view.rendered, 'checks-section', 2)
+    const expected = [
+      ['发现异常，待确认原因', [view.byCheck('source-soc-state')]],
+      ['已排除', [view.byCheck('target-soc-state')]],
+      ['待核查', [view.path, view.policies]],
+      ['待核查', [view.path, view.policies, view.routes]],
+      ['待核查', [view.port]],
+      ['未覆盖', []],
+    ]
+    assert.deepEqual([...checks.rows.keys()], expected.map((_, index) => `2.${index + 1}`))
+    for (const [index, [state, refs]] of expected.entries()) {
+      const number = `2.${index + 1}`, row = checks.rows.get(number)
+      assert.equal(row.match(/\bdata-state="[^"]+"[^>]*>([^<]+)/u)?.[1], state, `${number} 分类`)
+      assertCitations(row, refs, number)
+    }
+  })
+  await t.test('2.4 路径与候选路由是各带同次引用的独立观测行', () => {
+    const row = numberedRows(view.rendered, 'checks-section', 2).rows.get('2.4')
+    const lines = lineFragments(row)
+    const path = lines.find(line => line.includes(`data-evidence-ref="${view.path}"`))
+    const route = lines.find(line => line.includes(`data-evidence-ref="${view.routes}"`))
+    assert.ok(path && route, '应保留配置路径和候选路由观测')
+    assert.notEqual(path, route, '配置路径和候选路由不可连成一行')
+    assert.match(lineText(path), /路径|首跳/u)
+    assert.match(lineText(route), /查到候选路由，实际走哪一条还要核实/u)
+    assertCitations(path, [view.path], '2.4 配置路径')
+    assertCitations(route, [view.routes], '2.4 候选路由')
+  })
+  await t.test('打印原件和聊天打印版不隐藏第 3 章的可读依据与静态编号', () => {
+    for (const html of [view.reportHtml, view.chatHtml]) {
+      const styles = [...html.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/gu)].map(([, style]) => style).join('\n')
+      assert.doesNotMatch(styles, /[^{}]*\.next-evidence\b[^{}]*\{[^{}]*\bdisplay\s*:\s*none\b/iu,
+        '不可隐藏整块 .next-evidence，否则其子元素 .print-reference 即使设为 display:inline 也不可见')
+    }
+  })
+  await t.test('完整证据目录、原始回执入口和默认打印选项沿用', () => {
+    for (const alias of [view.port, view.policies, view.path, view.routes]) {
+      assert.ok(view.rendered.includes(`data-evidence-record="${alias}"`), `${alias} 应在本次证据目录中可回读`)
+    }
+    assert.match(view.rendered, /<button\b[^>]*\bdata-evidence-index\b[^>]*>完整证据目录/u)
+    assert.match(view.rendered, /<button\b[^>]*\bdata-evidence-expand\b[^>]*>展开原始证据/u)
+    const portRecord = [...view.rendered.matchAll(/<article\b[^>]*\bdata-evidence-record="(F\d+)"[^>]*>([\s\S]*?)<\/article>/gu)]
+      .find(([, alias]) => alias === view.port)?.[2]
+    assert.ok(portRecord, '端口引用应对应同 Run 证据记录')
+    assert.match(portRecord, /<div\b(?=[^>]*\bdata-evidence-raw\b)(?=[^>]*\shidden(?:\s|>))[^>]*>[\s\S]*<pre\b[^>]*>[\s\S]*NO_RECORD/u)
+    const checkbox = view.rendered.match(/<input\b[^>]*\bdata-print-raw\b[^>]*>/u)?.[0]
+    assert.ok(checkbox, '保留含原始证据复选框')
+    assert.match(checkbox, /\btype="checkbox"/u)
+    assert.doesNotMatch(checkbox, /\schecked(?:\s|=|\/?>)/iu, '默认不打印原始证据')
+  })
 })

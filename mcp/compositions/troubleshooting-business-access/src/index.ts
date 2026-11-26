@@ -3,10 +3,12 @@ import { endpointIdentities, evidenceLoop, identityBlocker, identityBlockedCheck
 import { controlledDiagnosticProposal } from '@harness-platform/security-operations/controlled-diagnostic-proposal.ts'
 import { businessConfirmCriteria, normalizeDiagnosticAtoms } from '@harness-platform/security-operations/diagnostic-atoms.ts'
 import { unpack, rows, type Soc } from '@harness-platform/security-operations/action-api.ts'
-import { businessAccessArtifacts } from './report-artifacts.ts'
+import { faultReportArtifacts } from '@mcp-shared/fault-report-v3/report-artifacts.ts'
 import { assessBusinessSupport, candidatePolicyFacts, enrichBusinessConclusion, flowFacts, latestState, pathFacts, policyFacts, portFacts, selectBusinessEvidence } from './business-evidence.ts'
 import { buildConclusion } from '@harness-platform/security-operations/reports/conclusion.ts'
 import { diagnosticTime, candidateStates, evaluateCandidate } from '@harness-platform/security-operations/diagnostic-context.ts'
+import { eligiblePathTraffic, pathEventRead, pathTrafficRead, policyFlowRead, targetPortRead, toolPoolV1 } from './tool-pool-v1.ts'
+import { mergePathEventDetail, projectPathTraffic } from './path-traffic.ts'
 
 type Value = Record<string, any>
 /** 按当前真实响应结构给具体缺口；SOC自带gaps与日志窗原样保留。 */
@@ -61,7 +63,19 @@ const candidateRules = [
   { id: 'authentication', title: '认证问题', support: [{ predicate: 'business-auth', value: 'failed' }], confirm: [], refute: [{ predicate: 'business-auth', value: 'passed' }] },
   { id: 'insufficient-evidence', title: '证据不足', support: [], confirm: [], refute: [] },
 ] as const
-const allowedReads = Object.freeze({ master: ['list_soc_asset', 'get_soc_asset_by_asset_id', 'get_soc_asset_port_evidence', 'get_soc_asset_collection_capability', 'get_soc_asset_online_transitions'], detect: ['list_detect_alert', 'get_detect_alert_group_members'], graph: ['get_reachability_path_by_ip', 'get_reachability_acl_hit', 'get_graph_path_query', 'get_reachability_route_candidates', 'get_reachability_policy_flow_evidence', 'get_graph_path_evidence'] })
+const allowedReads = Object.freeze({ master: ['list_soc_asset', 'get_soc_asset_by_asset_id', targetPortRead.operation, 'get_soc_asset_collection_capability', 'get_soc_asset_online_transitions'], detect: ['list_detect_alert', 'get_detect_alert_group_members'], graph: ['get_reachability_path_by_ip', 'get_reachability_acl_hit', 'get_graph_path_query', 'get_reachability_route_candidates', policyFlowRead.operation, pathTrafficRead.operation], event: [pathEventRead.operation] })
+function readonlyMapping(frozen: Value, targetAssetId?: number): Record<string, [string, string, Value]> {
+  const pair = { srcIp: frozen.source.ip, dstIp: frozen.target.ip }
+  const connection = { ...pair, port: frozen.port, protocol: frozen.protocol }
+  return {
+    ...(targetPortRead.phaseA ? { portEvidence: [targetPortRead.alias, targetPortRead.operation, { ip: frozen.target.ip, port: frozen.port, protocol: frozen.protocol }] as [string, string, Value] } : {}),
+    routeEvidence: ['graph', 'get_reachability_route_candidates', pair],
+    ...(policyFlowRead.phaseA ? { policyEvidence: [policyFlowRead.alias, policyFlowRead.operation, connection] as [string, string, Value] } : {}),
+    ...(eligiblePathTraffic(frozen) ? { pathEvidence: [pathTrafficRead.alias, pathTrafficRead.operation,
+      { ...connection, probeStartMs: Date.parse(frozen.from), probeEndMs: Date.parse(frozen.to) }] as [string, string, Value] } : {}),
+    collectionCapability: ['master', 'get_soc_asset_collection_capability', { assetId: targetAssetId }],
+  }
+}
 const policy = Object.freeze({ readonly: true, active_probes: false, automatic_remediation: false, request_limit: 48, max_branch_rounds: 2 })
 type Context = { runId: string; nodeId: string; signal: AbortSignal; shared: Value; progress(value: Value): void; call<T>(call: () => Promise<T>): Promise<T> }
 const endpoint = { type: 'object', additionalProperties: false, required: ['ip'], properties: { ip: { type: 'string', minLength: 1 }, assetId: { type: 'integer', minimum: 1 } } }
@@ -69,7 +83,8 @@ export const inputSchema = { type: 'object', additionalProperties: false, requir
   source: endpoint, target: endpoint, protocol: { type: 'string', enum: ['tcp', 'udp'] }, port: { type: 'integer', minimum: 1, maximum: 65535 },
   resume_run_id: { type: 'string', pattern: '^run-[0-9a-f-]{36}$', description: '公开延续入口：继承同冻结范围、同版本已保存诊断；未知执行不重放。' },
    faultStartedAt: { type: ['string', 'null'], description: '故障开始时间；未知可省略或null，不阻挡当前状态检查。' },
-  from: { type: 'string', description: '可选历史证据查询窗，与to同时提供；不代表故障起点。' }, to: { type: 'string', description: '固定窗口终点，ISO-8601且带Z或UTC偏移。' },
+  from: { type: 'string', description: '可选历史证据查询窗，与to同时提供；只查已有日志，不发探测，也不代表故障起点。' }, to: { type: 'string', description: '固定窗口终点，ISO-8601且带Z或UTC偏移。' },
+  includeEventDetail: { type: 'boolean', description: '需核实防火墙接口、进出方向或日志规则原文时才设为 true；最多按索引和事件 ID 回读一条匹配的已有记录，不搜索、不探测。' },
 } }
 const timed = (value: unknown): value is string => typeof value === 'string' && /T.*(?:Z|[+-]\d{2}:\d{2})$/i.test(value) && Number.isFinite(Date.parse(value))
 const object = (value: any): value is Value => value !== null && typeof value === 'object' && !Array.isArray(value)
@@ -112,7 +127,10 @@ function store(context: Context, check: string, status: string, facts: Value, re
     applicability: facts.applicability ?? { status: attemptedReceipts.length ? 'applicable' : 'unknown', reason: '只对冻结对象读取既有SOC记录；不推定终端动作可用' },
     source: redact(facts.source) ?? receivedReceipts.map(receipt => ({ source_id: receipt.serverId, name: receipt.operation, id: receipt.id })),
     evidence_sources: receivedReceipts.map(receipt => ({ source_id: receipt.serverId, name: receipt.operation, id: receipt.id })),
-    request_attempts: attemptedReceipts.map(receipt => ({ id: receipt.id, source_id: receipt.serverId, name: receipt.operation, response_received: receipt.response_received, status: receipt.error ? 'failed' : 'completed' })),
+    request_attempts: receipts.map(receipt => ({ id: receipt.id, source_id: receipt.serverId, name: receipt.operation,
+      attempted: receipt.attempted, response_received: receipt.response_received,
+      status: !receipt.attempted ? 'not_executed' : receipt.error ? 'failed' : receipt.response_received ? 'completed' : 'unknown',
+      ...(receipt.error ? { error: receipt.error, error_code: receipt.error_code, http_status: receipt.http_status, mcp_status: receipt.mcp_status, stage: receipt.stage } : {}) })),
     gaps: [...(facts.gaps ?? []), ...(!times.length ? [{ status: 'unknown', reason: '上游未提供可核带时区观测时间；查询窗口和记录时间不替代观测时间' }] : [])],
     conflicts: facts.conflicts ?? [], atoms: Array.isArray(facts.atoms) ? facts.atoms : [], raw_receipt_refs: attemptedReceipts.filter(receipt => receipt.response_received).map(receipt => ({ run_id: context.runId, node_id: context.nodeId, receipt_id: receipt.id })) }
   recordProgress(context, { status: 'completed', completed: 1, total: 1, result: { kind: 'fault-check', status, item_count: 1, items: [fact], raw_receipts: receipts } })
@@ -194,12 +212,12 @@ function report(input: Value, context: Context, terminal: string) {
   }
   return { ...result, unified_conclusion: conclusion }
 }
-const artifacts = businessAccessArtifacts
+const artifacts = faultReportArtifacts
 
 export function create(soc: Soc) {
-  async function read(alias: string, operation: string, args: Value, config: Value, context: Context, receipts: Value[]) {
+  async function read(alias: string, operation: string, args: Value, config: Value, context: Context, receipts: Value[], receiptOffset = 0) {
     const serverId = config.connections[alias], started_at = new Date().toISOString()
-    const id = `${context.nodeId}:round:${context.shared.diagnostic_loop?.round ?? 0}:receipt:${receipts.length + 1}`
+    const id = `${context.nodeId}:round:${context.shared.diagnostic_loop?.round ?? 0}:receipt:${receiptOffset + receipts.length + 1}`
     let raw: any, attempted = false
     try {
       if (!serverId) throw new Error(`未绑定只读连接：${alias}`)
@@ -217,7 +235,20 @@ export function create(soc: Soc) {
     } catch (error: any) {
       if (error?.persistenceFailure) throw error
       context.signal.throwIfAborted()
-      receipts.push({ id, serverId, operation, attempted, response_received: raw !== undefined, arguments: args, started_at, finished_at: new Date().toISOString(), raw: redact(error.receipt ?? raw ?? null), error: redact(String(error.message)), request_id: null, execution_id: null })
+      const httpStatus = (raw ?? error.receipt)?._meta?.['io.deepseek.dsh/openapi-response']?.status
+      const mcpStatus = error.status ?? error.statusCode
+      let upstream = raw?.structuredContent ?? raw
+      if (!raw?.structuredContent && Array.isArray(raw?.content)) {
+        try { upstream = JSON.parse(raw.content.filter((item: Value) => item.type === 'text').map((item: Value) => item.text).join('\n')) }
+        catch { /* 保留原始 MCP 响应及已知 HTTP 状态；不将不可解析内容当无记录。 */ }
+      }
+      const upstreamCode = upstream?.error?.code ?? upstream?.code ?? error.code
+      receipts.push({ id, serverId, operation, attempted, response_received: raw !== undefined, arguments: args, started_at, finished_at: new Date().toISOString(),
+        raw: redact(error.receipt ?? raw ?? null), error: redact(String(error.message)),
+        stage: error.stage ?? (raw !== undefined ? (error instanceof SyntaxError ? 'parse' : 'upstream') : attempted ? 'dispatch' : 'precondition'),
+        error_code: typeof upstreamCode === 'string' || typeof upstreamCode === 'number' ? redact(upstreamCode) : null,
+        http_status: Number.isInteger(httpStatus) ? httpStatus : null, mcp_status: Number.isInteger(mcpStatus) ? mcpStatus : null,
+        request_id: upstream?.requestId ?? upstream?.traceId ?? null, execution_id: null })
       recordProgress(context, { status: 'running', result: { kind: 'fault-evidence', items: [], raw_receipts: receipts } })
       throw error
     }
@@ -366,7 +397,7 @@ export function create(soc: Soc) {
     prepare(input: Value, config: Value) {
       if (!isIP(input.source?.ip ?? '') || !isIP(input.target?.ip ?? '') || !['tcp', 'udp'].includes(input.protocol) || !Number.isSafeInteger(input.port) || input.port < 1 || input.port > 65535) throw new Error('必须提供已确认的源/目标IP、协议和单个端口；缺DNS不猜IP')
       const time = diagnosticTime(input)
-      return { input: structuredClone(input), scope: { time, requested: structuredClone(input), frozen_at: new Date().toISOString(), source: structuredClone(input.source), target: structuredClone(input.target), protocol: input.protocol, port: input.port, from: input.from, to: input.to, playbook: 'soc-existing-business-access', policy, allowed_reads: allowedReads, candidate_states: causeStates }, assets: {}, facts: {}, receipts: {}, evidence_sequence: 0, request_count: 0, diagnostic_loop: { round: 0, round_limit: 24, attempts: {}, pending: null, stop_reason: null }, rounds: [], causes: causeDefinitions.map(([id, title]) => ({ id, title, status: 'unknown', support: { evidence_ids: [] }, refutation: { evidence_ids: [] } })), connection_fingerprints: Object.fromEntries(Object.values<string>(config.connections).map(id => [id, soc.fingerprint?.(id)])) }
+      return { input: structuredClone(input), scope: { time, tool_pool_version: toolPoolV1.version, requested: structuredClone(input), frozen_at: new Date().toISOString(), source: structuredClone(input.source), target: structuredClone(input.target), protocol: input.protocol, port: input.port, from: input.from, to: input.to, playbook: 'soc-existing-business-access', policy, allowed_reads: allowedReads, candidate_states: causeStates }, assets: {}, facts: {}, receipts: {}, evidence_sequence: 0, request_count: 0, diagnostic_loop: { round: 0, round_limit: 24, attempts: {}, pending: null, stop_reason: null }, rounds: [], causes: causeDefinitions.map(([id, title]) => ({ id, title, status: 'unknown', support: { evidence_ids: [] }, refutation: { evidence_ids: [] } })), connection_fingerprints: Object.fromEntries(Object.values<string>(config.connections).map(id => [id, soc.fingerprint?.(id)])) }
     },
     artifacts,
     components: {
@@ -485,26 +516,13 @@ export function create(soc: Soc) {
       },
       evidenceSummary: (input: Value) => evidenceSummary(input),
       controlledProposal(input: Value, config: Value, context: Context) {
-        const frozen=context.shared.input
-        return controlledDiagnosticProposal(soc, {
-          portEvidence:['master','get_soc_asset_port_evidence',{ip:frozen.target.ip,port:frozen.port,protocol:frozen.protocol}],
-          routeEvidence:['graph','get_reachability_route_candidates',{srcIp:frozen.source.ip,dstIp:frozen.target.ip}],
-          policyEvidence:['graph','get_reachability_policy_flow_evidence',{srcIp:frozen.source.ip,dstIp:frozen.target.ip,port:frozen.port,protocol:frozen.protocol}],
-          pathEvidence:['graph','get_graph_path_evidence',{srcIp:frozen.source.ip,dstIp:frozen.target.ip,port:frozen.port,protocol:frozen.protocol}],
-          collectionCapability:['master','get_soc_asset_collection_capability',{assetId:context.shared.assets.target?.assetId}],
-        },input,config,context)
+        return controlledDiagnosticProposal(soc, readonlyMapping(context.shared.input, context.shared.assets.target?.assetId), input, config, context)
       },
       async readonlyEvidence(input: Value, config: Value, context: Context) {
         const receipts: Value[] = []
         const frozen = context.shared.input
-        const mapping: Value = {
-          portEvidence: ['master', 'get_soc_asset_port_evidence', { ip: frozen.target.ip, port: frozen.port, protocol: frozen.protocol }],
-          routeEvidence: ['graph', 'get_reachability_route_candidates', { srcIp: frozen.source.ip, dstIp: frozen.target.ip }],
-          policyEvidence: ['graph', 'get_reachability_policy_flow_evidence', { srcIp: frozen.source.ip, dstIp: frozen.target.ip, port: frozen.port, protocol: frozen.protocol }],
-          pathEvidence: ['graph', 'get_graph_path_evidence', { srcIp: frozen.source.ip, dstIp: frozen.target.ip, port: frozen.port, protocol: frozen.protocol }],
-          collectionCapability: ['master', 'get_soc_asset_collection_capability', { assetId: context.shared.assets.target?.assetId }],
-        }
-        const entry = mapping[input.check]
+        const entry = readonlyMapping(frozen, context.shared.assets.target?.assetId)[input.check]
+        if (!entry && input.check === 'pathEvidence') return store(context, input.check, 'not_checked', { message: '缺少明确历史查询窗，未读取路径流量。' })
         if (!entry) throw new Error('没有已核只读取证映射')
         try {
           const reply = await read(entry[0], entry[1], entry[2], config, context, receipts)
@@ -516,8 +534,38 @@ export function create(soc: Soc) {
             : input.check === 'policyEvidence' ? flowFacts(reply.data, frozen)
               : input.check === 'pathEvidence' ? candidatePolicyFacts(reply.data, frozen)
                 : { atoms, message: '仅保留现有 SOC 记录，不构成因果确认' }
-          const evidence = input.check === 'portEvidence' ? { ...reply.data, status: facts.status_detail } : reply.data
-          return store(context, input.check, 'unknown', { evidence, status_detail: summary.status, source_query_window: summary.source_window,
+          if (input.check === 'pathEvidence') {
+             const { srcIp, dstIp, port, protocol, probeStartMs, probeEndMs } = entry[2]
+             const traffic = projectPathTraffic(reply, { sourceIp: srcIp, targetIp: dstIp, port, protocol, windowStartMs: probeStartMs, windowEndMs: probeEndMs })
+             // 原文回读、策略流和配置路径分别记账，不覆盖已取得的观察。
+             const fact = store(context, input.check, traffic.flowSummary.exact ? 'observed' : 'unknown', { ...facts,
+               path_traffic: traffic, status_detail: traffic.trafficStatus ?? traffic.status, source_query_window: summary.source_window,
+               gaps: [...facts.gaps, ...traffic.gaps.map(gap => ({ check: input.check, ...gap }))] }, receipts)
+             if (pathEventRead.phaseA && frozen.includeEventDetail === true) {
+               const selected = traffic.observations.filter(event => event.match === 'EXACT' && event.observerIp).sort((a, b) =>
+                 Number(b.action === 'DENY') - Number(a.action === 'DENY') || b.eventTimeMs - a.eventTimeMs).slice(0, pathEventRead.maxReads)
+               for (const { index, id } of selected) {
+                 const detailReceipts: Value[] = []
+                 try {
+                   const detail = await read(pathEventRead.alias, pathEventRead.operation, { index, id }, config, context, detailReceipts, receipts.length)
+                   const merged = mergePathEventDetail(traffic, { index, id }, detail)
+                   const observation = merged.observations.find(event => event.index === index && event.id === id)
+                   store(context, 'path-event-detail', observation?.detail ? 'observed' : 'unknown', { path_fact_id: fact.id,
+                     event_ref: { index, id }, event_detail: observation?.detail ?? null, detail_reads: merged.detailReads,
+                     gaps: merged.detailReads.flatMap(row => row.reason ? [{ status: row.status, reason: row.reason }] : []),
+                     message: observation?.detail ? '已按索引和事件ID核对同一条原始日志，不新增流量计数或路径跳。' : '原始日志未通过同一事件核验。' }, detailReceipts)
+                 } catch (error: any) {
+                   if (error?.persistenceFailure) throw error
+                   context.signal.throwIfAborted()
+                   store(context, 'path-event-detail', detailReceipts.some(receipt => receipt.attempted) ? 'failed' : 'not_checked',
+                     { path_fact_id: fact.id, event_ref: { index, id }, message: String(error.message), error: detailReceipts.at(-1)?.error }, detailReceipts)
+                 }
+               }
+             }
+             return fact
+           }
+           const evidence = input.check === 'portEvidence' ? { ...reply.data, status: facts.status_detail } : reply.data
+          return store(context, input.check, summary.status === 'UNAVAILABLE' ? 'unavailable' : 'unknown', { evidence, status_detail: summary.status, source_query_window: summary.source_window,
             ...facts, gaps: [...(facts.gaps ?? []), ...summary.gaps.map((reason: string) => ({ check: input.check, status: 'unknown', reason }))] }, receipts)
         } catch (error: any) {
           if (error?.persistenceFailure) throw error

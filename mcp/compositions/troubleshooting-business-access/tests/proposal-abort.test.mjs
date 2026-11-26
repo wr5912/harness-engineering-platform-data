@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { evidenceLoop } from '../src/evidence-loop.ts'
 import { offlineEvidenceLoop } from '../../troubleshooting-device-offline/src/evidence-loop.ts'
-import { buildConclusion } from '../../../src/reports/conclusion.ts'
+import { buildConclusion } from '@harness-platform/security-operations/reports/conclusion.ts'
 
 const scope = { requested: { source: { ip: '192.0.2.10' }, target: { ip: '192.0.2.20' }, protocol: 'tcp', port: 80 }, time: { fault_started_at: null, query_window: null } }
 function onlineContext(aborted) {
@@ -109,7 +109,8 @@ test('组件序列（非LFX执行器）：已追加多轮事实后提议中止�
   for (let index = 1; index <= 7; index++) {
     const fact = { id: `root/append:${index}`, check: index === 1 ? 'unique-endpoints' : index === 2 ? 'portEvidence' : 'routeEvidence',
       status: index === 2 ? 'unknown' : 'unknown', execution_status: index === 3 ? 'failed' : 'completed', run_id: 'run-full', node_id: 'root/execute',
-      atoms: [], gaps: [{ check: 'portEvidence', reason: 'SOC端口证据 status=NO_RECORD' }], raw_receipt_refs: [{ receipt_id: `r${index}` }],
+      ...(index === 2 ? { status_detail: 'NO_RECORD' } : {}),
+      atoms: [], gaps: [{ check: 'portEvidence', reason: 'SOC端口证据 status=NO_RECORD' }], raw_receipt_refs: [{ run_id: 'run-full', receipt_id: `r${index}` }],
       error: index === 3 ? '503 API Key 认证服务暂不可用' : undefined, observed_at: null, source_timezone: 'unknown' }
     shared.facts[fact.id] = fact
     shared.receipts[`r${index}`] = { id: `r${index}`, serverId: 'm', operation: 'x', attempted: true, response_received: true }
@@ -135,9 +136,14 @@ test('组件序列（非LFX执行器）：已追加多轮事实后提议中止�
   assert.equal(report.items.length, 7)
   assert.ok(report.items.some(item => item.execution_status === 'failed'))
   const artifacts = workflow.artifacts(report)
-  assert.deepEqual(artifacts.map(a => a.id), ['report', 'details'])
-  const html = artifacts[0].body
-  for (const label of ['首屏结论', '根因尚未确认', '部分失败与未覆盖', 'NO_RECORD']) assert.ok(html.includes(label), label)
+  assert.deepEqual(artifacts.map(a => a.id), ['report', 'details', 'chat'])
+  for (const artifact of [artifacts[0], artifacts[2]]) {
+    const payload = JSON.parse(artifact.body.match(/<script id="fault-presentation-data" type="application\/json">([\s\S]*?)<\/script>/u)[1])
+    assert.match(artifact.body, /data-fault-template="fault-diagnosis\/v3"/u)
+    assert.equal(payload.report.unified_conclusion.rootCause.statusCode, 'UNKNOWN')
+    assert.ok(payload.report.items.some(item => item.execution_status === 'failed'))
+    assert.ok(payload.report.items.some(item => item.evidence?.status === 'NO_RECORD'))
+  }
   const details = JSON.parse(artifacts[1].body)
   assert.equal(details.unified_conclusion.partialFailures.failed.length, 1)
   assert.notEqual(details.unified_conclusion.stopStatusCode, 'CONFIRMED_END')
