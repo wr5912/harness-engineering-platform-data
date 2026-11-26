@@ -50,7 +50,7 @@ function mcpFailure(status, code, message) {
 }
 function fixture({ request = replay.request, sourceAssetReply = replay.sourceAssetReply, targetAssetReply = replay.targetAssetReply,
   route = incompletePath(), exact = replay.exactPathReply, sourceRecordsReply = replay.sourceRecordsReply, identityReply = replay.identityReply,
-  searchReply = replay.searchReply, portReply = replay.portReply, config: runConfig = config } = {}) {
+  searchReply = replay.searchReply, portReply = replay.portReply, historicalPath = pathReply, config: runConfig = config } = {}) {
   const calls = [], unexpected = [], signal = new AbortController().signal
   let callDepth = 0
   const rejectCall = (...args) => { unexpected.push(args); throw new Error('替身拒绝未声明的入口或参数') }
@@ -71,7 +71,7 @@ function fixture({ request = replay.request, sourceAssetReply = replay.sourceAss
       case 'ai-soc-master/get_soc_asset_port_evidence': return portReply
       case 'ai-soc-graph/get_reachability_path_by_ip': return route
       case 'ai-soc-graph/get_graph_path_query': return exact
-      case 'ai-soc-graph/get_graph_path_evidence': return pathReply
+      case 'ai-soc-graph/get_graph_path_evidence': return historicalPath
       case 'ai-soc-graph/get_reachability_policy_flow_evidence': return { code: 200, data: { status: 'UNAVAILABLE' } }
       case 'ai-soc-graph/get_reachability_route_candidates': return { code: 200, data: { status: 'CANDIDATES', candidates: [] } }
       case 'ai-soc-detect/list_detect_alert': return { code: 200, data: { groups: [], totalGroups: 0, totalAlerts: 0, truncated: false,
@@ -302,6 +302,41 @@ test('缺失 event 绑定时不尝试目标侧取证，也不替换连接', asyn
   const state = await run({ config: { connections } })
   targetCalls(state, [])
   assert.ok(!state.checks.includes('targetConnection'))
+})
+
+test('显式选择源主机且同 IP WAF 已归属于该主机：NO_RECORD 后仍查原窗口目标事件', async () => {
+  const [source] = replay.sourceAssetReply.rows
+  const component = { ...source, assetId: source.assetId + 1, assetType: 'waf', hostAssetId: source.assetId }
+  const request = { ...replay.request, source: { ip: source.ip, assetId: source.assetId },
+    target: { ip: targetAsset.ip, assetId: targetAsset.assetId } }
+  const state = await run({ request, sourceAssetReply: { code: 200, rows: [source, component], total: 2 },
+    route: replay.natPendingReply, historicalPath: { code: 500, msg: 'fixture: historical path window unavailable' } })
+  assert.equal(state.report.items.find(fact => fact.check === 'pathEvidence').execution_status, 'failed')
+  const identity = state.report.items.find(fact => fact.check === 'unique-endpoints').endpoint_identities.source
+  assert.equal(identity.status, 'resolved')
+  assert.equal(identity.selected.assetId, source.assetId)
+  assert.deepEqual(identity.candidates.map(item => item.assetId), [source.assetId, component.assetId])
+  assert.deepEqual(identity.ownership, [{ componentAssetId: component.assetId, hostAssetId: source.assetId }])
+  assert.equal(state.report.items.find(fact => fact.check === 'portEvidence').status_detail, 'NO_RECORD')
+  assert.ok(state.checks.indexOf('targetConnection') > state.checks.indexOf('portEvidence'))
+  targetCalls(state)
+  targetFact(state, 'CANDIDATE', 5)
+})
+
+test('显式选择源 ID 仍不能把不归属的同 IP 对象当成同一设备', async t => {
+  const [source] = replay.sourceAssetReply.rows
+  const other = { ...source, assetId: source.assetId + 1 }
+  for (const [name, row, selected] of [
+    ['第二台源主机', other, source],
+    ['WAF 未归属该主机', { ...other, assetType: 'waf', hostAssetId: source.assetId + 2 }, source],
+    ['明确选中 WAF 组件而非宿主', { ...other, assetType: 'waf', hostAssetId: source.assetId }, other],
+  ]) await t.test(name, async () => {
+    const request = { ...replay.request, source: { ip: source.ip, assetId: selected.assetId } }
+    const state = await run({ request, sourceAssetReply: { code: 200, rows: [source, row], total: 2 } })
+    assert.equal(state.report.items.find(fact => fact.check === 'unique-endpoints').endpoint_identities.source.selected.assetId, selected.assetId)
+    targetCalls(state, [])
+    assert.ok(!state.checks.includes('targetConnection'))
+  })
 })
 
 test('无显式历史窗、非 TCP 或目标同 IP 多资产时不搜索，不猜目标', async t => {
