@@ -20,6 +20,19 @@ export const toolPoolV1 = {
           permission: '现有 SOC 策略流量只读权限', transform: 'flowFacts' },
       ],
     },
+    targetConnection: {
+      title: '目标进程的入站 TCP 观察',
+      providers: [
+        { source: 'SOC', alias: 'event', serverId: 'ai-soc-event', method: 'POST', path: '/event/evidence/search', operation: 'search_event_evidence',
+          phaseA: true, priority: 69, placement: '唯一目标本机的 Sysmon 网络事件', time: 'explicit-window', maxReads: 1, size: 8,
+          binding: '固定目标观察地址、原源/目的地址、TCP、目的端口及已知源端口；响应二次核对入站方向和来源绑定',
+          permission: '现有 SOC 事件证据读取；POST 只查既有事件，不对模型开放、不走通用搜索、拒绝不换权限', transform: 'targetConnectionPage' },
+      ],
+      identity: {
+        alias: 'master', serverId: 'ai-soc-master', method: 'GET',
+        sources: 'get_soc_asset_source_records', resolve: 'get_soc_asset_source_identities_resolve',
+      },
+    },
     sourceTcp: {
       title: '原客户端 TCP 建连',
       providers: [
@@ -45,6 +58,8 @@ export const toolPoolV1 = {
 
 export const [pathTrafficRead, pathEventRead, policyFlowRead] = toolPoolV1.checks.pathEvidence.providers
 export const [targetPortRead] = toolPoolV1.checks.portEvidence.providers
+export const [targetConnectionRead] = toolPoolV1.checks.targetConnection.providers
+export const targetConnectionIdentity = toolPoolV1.checks.targetConnection.identity
 
 export function eligiblePathTraffic(input: { from?: string; to?: string }) {
   return pathTrafficRead.phaseA && pathTrafficRead.time === 'explicit-window' && Boolean(input.from && input.to)

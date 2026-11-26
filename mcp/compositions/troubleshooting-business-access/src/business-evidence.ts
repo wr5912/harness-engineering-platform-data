@@ -1,4 +1,5 @@
 // 只投影本次已读到的 SOC 结果；不发现能力、不发请求、不生成观测时间。
+import { targetConnectionCheck } from './target-connection.ts'
 type Value = Record<string, any>
 type Side = 'source' | 'target'
 type Device = { id: string; name: string; ip: string; interface?: string }
@@ -67,11 +68,12 @@ export function portFacts(payload: unknown, input: Value, atoms: readonly Value[
   const usable = object(payload) && matches && !unusable(p)
   const noRecord = usable && bound && state === 'NO_RECORD'
   // 在 NO_RECORD 或错对象回执中看到混入的原子也不判监听；原回执由调用方保留。
-  const checkedAtoms = usable && state !== 'NO_RECORD' ? atoms.filter(atom => atom.object_id === pairId(input)
+  const checkedAtoms = usable && !['NO_RECORD', 'CLOSED', 'OPEN'].includes(state) ? atoms.filter(atom => atom.object_id === pairId(input)
     && ['listener-state', 'service-state'].includes(atom.predicate) && atom.applicability === 'applicable'
     && atom.result === 'observed' && atom.provenance_verified === true && timed(atom.observed_at)) : []
   const listenerAtoms = checkedAtoms.filter(atom => atom.predicate === 'listener-state')
-  const reported = bound && usable ? ['LISTENING', 'OPEN'].includes(state) ? 'listening' : ['NOT_LISTENING', 'CLOSED'].includes(state) ? 'not-listening' : null : null
+  // 端口视图没有可核的本机采样来源时，扫描 CLOSED/OPEN 或聚合状态不能替代本机监听观察。
+  const reported = bound && usable && state === 'LISTENING' ? 'listening' : null
   const disagreement = new Set([...listenerAtoms.map(atom => atom.value), ...(reported ? [reported] : [])]).size > 1
   const listener = disagreement ? null : reported ?? (listenerAtoms.length ? listenerAtoms[0].value : null)
   const latest = reported && !disagreement ? [latestAtom('target-latest-listener', pairId(input), 'listener-state', reported)] : []
@@ -162,6 +164,9 @@ export function pathFacts(payload: unknown, input: Value) {
   const nat = (value: Value) => value.natApplied === true || !!text(value.viaSrcIp) && value.viaSrcIp !== input.source.ip
     || !!text(value.viaDstIp) && value.viaDstIp !== input.target.ip
   const translated = same && (nat(p) || !!diagnosis && nat(diagnosis))
+  const translation_unresolved = [p, diagnosis].some(row => row && (/nat_snapshot_pending|nat_publication_incomplete|vip_unresolved/i.test(String(row.reason ?? ''))
+    || records(row.missingEvidence).some(item => item.evidenceType === 'nat_snapshot')
+    || Array.isArray(row.natCandidates) && row.natCandidates.length > 0 && row.natApplied !== false))
   const gaps = same ? uniqueGaps([...gapRecords(diagnosis?.gaps), ...gapRecords(p.gaps)]) : []
   const hasModelGaps = gaps.length > 0
   const complete = !failed && same && !translated && route !== null && ids.every(validDeviceId) && new Set(ids).size === ids.length
@@ -196,7 +201,7 @@ export function pathFacts(payload: unknown, input: Value) {
   // 精确配置模型的拒绝只支持候选，不构造成生效判据；不从 reachable=false 推导拒绝。
   const deny = diagnosis && exact && !failed && !translated && diagnosis.portEvaluated === true && ['DENY', 'BLOCKED'].includes(enumOf(diagnosis.verdict))
   return { business_path: { complete, nodes, devices, status: modelNormal ? 'normal' : 'unknown', message }, link_checks, devices,
-    translated: Boolean(translated), message, gaps,
+    translated: Boolean(translated), translation_unresolved, message, gaps,
     atoms: deny ? [latestAtom('configuration-model-deny', pairId(input), 'path-verdict', 'DENY')] : [], observation_mode: SOC_LATEST }
 }
 
@@ -308,6 +313,8 @@ export function enrichBusinessConclusion(report: Value, previous: Value) {
   if (!text(input?.source?.ip) || !text(input?.target?.ip) || !text(input?.protocol) || !Number.isSafeInteger(input?.port)) return previous
   const items = savedItems(report), observed = observedItems(report), causes = assessBusinessSupport(report)
   const path = last(observed, item => item.check === 'configuration-path' && object(item.business_path))
+  const targetRead = last(items, item => item.check === targetConnectionCheck)
+  const targetObservations = records(targetRead?.target_connection?.observations)
   const { flow_summary: flows, path_traffic: traffic } = selectBusinessEvidence(report)
   const historicalFact = last(observed, item => item.check === 'pathEvidence' && item.path_traffic?.flowSummary?.exact > 0)
   const exactObservations = records(traffic?.observations).filter(event => event.match === 'EXACT' && text(event.observerIp))
@@ -325,6 +332,7 @@ export function enrichBusinessConclusion(report: Value, previous: Value) {
     ...(path && hasAbnormal(path, 'link_checks') ? ['SOC路径记录有链路异常'] : []),
     ...(path && hasPathBlock(input, path) ? ['SOC配置有策略阻断线索'] : []),
     ...(listenerClosed ? ['SOC记录目标端口未监听'] : listenerNoRecord ? ['SOC暂无目标端口记录'] : []),
+    ...(targetRead && text(targetRead.message) ? [targetRead.message] : []),
   ]
   const root = object(previous.rootCause) ? previous.rootCause : { status: 'UNKNOWN(未知)', statusCode: 'UNKNOWN', title: '根因尚未确认' }
   const supported = causes.find(cause => cause.status === 'supported' && cause.id !== 'insufficient-evidence')
@@ -343,8 +351,14 @@ export function enrichBusinessConclusion(report: Value, previous: Value) {
     : { ...root, ...(remaining.length && root.statusCode !== 'CONFIRMED' && root.statusCode !== 'CONFLICT' ? { note } : {}) }
   const currentStatus = rootCause.statusCode === 'CONFIRMED' ? previous.currentStatus
     : observations.length ? `${observations.join('；')}；当前连接待核实` : '尚未核实该连接是否失败'
+  const partialFailures = structuredClone(previous.partialFailures)
+  if (partialFailures && targetRead?.status_detail === 'NO_MATCH' && targetRead.execution_status === 'completed') {
+    for (const key of ['noData', 'successNoMatch']) partialFailures[key] = [...new Set([...(partialFailures[key] ?? []), targetConnectionCheck])]
+    partialFailures.inconclusive = records(partialFailures.inconclusive).filter(item => item.check !== targetConnectionCheck)
+    partialFailures.unknownEvidence = (partialFailures.unknownEvidence ?? []).filter((check: string) => check !== targetConnectionCheck)
+  }
   const projected = { ...previous, currentStatus, ...(useSupport ? { currentStatusCode: 'SUPPORTED' } : {}),
-    incidentSummary: `业务访问排查：${input.source.ip} 访问 ${service(input)}`, rootCause }
+    ...(partialFailures ? { partialFailures } : {}), incidentSummary: `业务访问排查：${input.source.ip} 访问 ${service(input)}`, rootCause }
   const primary = previous.primaryRecommendation
   // 端点归属阻塞优先；若身份同事尚未覆盖，本函数也不从未执行的链路造首建议。
   const identityBlocked = report.identity_blocker?.kind === 'endpoint-identity-ambiguity'
@@ -363,12 +377,29 @@ export function enrichBusinessConclusion(report: Value, previous: Value) {
   const objectRefs = (item: Value, kind: EvidenceObjectKind, rows: Value[]) => rows.map(row => ({ factId: text(item.id), kind, object: text(row.object) }))
   if (denyLog && logSource) add(`核对原客户端同次失败是否命中设备 ${denyLog.event_detail.observerIp} 的规则 ${denyLog.event_detail.ruleId}`,
     '客户端或网络设备维护人员', '只读关联原客户端同次失败回执与该设备的已核拒绝原文；没有对应回执则保留候选支持，不确认根因。', [denyLog])
-  if (historicalFact && flows.passed_count > 0 && flows.failed_count === 0 && observerIps.length === 1) {
+  const tcp = targetObservations.at(-1)
+  if (tcp && targetRead) {
+    const candidate = targetRead.target_connection.association === 'CANDIDATE'
+    const process = tcp.process?.name
+    const timestamp = tcp.observedAt
+    add(`${candidate ? '先核后端与失败请求，再' : ''}核对 ${service(input)} ${process} 的应用访问与错误日志`, '原客户端与目标应用维护人员',
+      `目标 ${service(input)} 的 ${process} 在 ${timestamp} 有观察（源端口 ${tcp.sourcePort} 为例）；请先提供原客户端失败时间、源端口、失败阶段和请求/会话 ID，${candidate ? '核对 NAT/VIP 对应的同一后端后，' : ''}再按同请求 ID 从已有应用访问/错误日志核查。该具体访问尚无已核的应用日志读取入口；不将 TCP 事件当成应用成功或失败。`, [targetRead])
+  } else if (targetRead) {
+    const window = targetRead.source_query_window ?? report.scope?.time?.query_window
+    const attempt = records(targetRead.request_attempts).findLast(item => item.status === 'failed')
+    const denied = [401, 403].includes(attempt?.http_status) || [401, 403, '401', '403', 'FORBIDDEN', 'UNAUTHORIZED'].includes(attempt?.error_code)
+    if (targetRead.status_detail === 'READ_FAILED') add(`核对 ${service(input)} 的 SOC 目标侧读证据停点`, 'SOC 平台维护责任方',
+      `${window?.from ?? '原窗口'} 至 ${window?.to ?? '原窗口'}；${targetRead.message}${denied ? '。仅核对现有授权，不换凭据、不重试。' : '。按原回执核对失败阶段，不扩窗。'}`, [targetRead])
+    else if (['SOURCE_MISMATCH', 'BINDING_UNAVAILABLE'].includes(targetRead.status_detail)) add(`核清 ${service(input)} 的后端和观察设备绑定`, '资产与目标主机维护人员',
+      `${window?.from ?? '原窗口'} 至 ${window?.to ?? '原窗口'}；${targetRead.message} 请核原资产、采集来源和网卡，不以同 IP 代替同设备。`, [targetRead])
+    else add(`核对 ${service(input)} 的原客户端失败与同时间本机记录`, '原客户端与目标主机维护人员',
+      `${window?.from ?? '原窗口'} 至 ${window?.to ?? '原窗口'}；${targetRead.message} 请提供原错误、源端口、失败阶段和同一后端当时保存的记录。`, [targetRead])
+  } else if (historicalFact && flows.passed_count > 0 && flows.failed_count === 0 && observerIps.length === 1) {
     add(`核对目标 ${service(input)} 是否收到该连接或返回响应`, '目标主机或网络维护人员',
       '从目标既有日志核对原连接同次入站或回包；仅有防火墙放行不能证明目标收到或故障已恢复。', [historicalFact])
   }
   const pending = last(items, item => item.check === 'portEvidence' && item.execution_status !== 'not_executed')
-  if (pending && (!observedListener(input, pending, 'listening') || observedListener(input, pending, 'not-listening'))) {
+  if (!tcp && pending && (!observedListener(input, pending, 'listening') || observedListener(input, pending, 'not-listening'))) {
     add(`核查目标服务 ${service(input)} 的监听进程与服务状态`, '目标主机系统管理员',
       '取得对应端口的监听进程、服务运行状态及主机防火墙的只读记录', [pending])
   }
@@ -382,11 +413,11 @@ export function enrichBusinessConclusion(report: Value, previous: Value) {
     '补齐相应规则的解析结果，并核对其与实际业务路径的关系', [related], objectRefs(related, 'candidate_policy_checks', incomplete))
   const attemptedPath = last(items, item => item.check === 'configuration-path' && item.execution_status !== 'not_executed')
   const route = last(observed, item => item.check === 'routeEvidence')
-  if (attemptedPath && !path?.business_path.complete) add(path?.translated
+  if (!tcp && attemptedPath && !path?.business_path.complete) add(path?.translated
     ? `核对 ${input.source.ip} → ${input.target.ip} 的NAT映射及转换前后设备路径与策略`
     : `补齐 ${input.source.ip} → ${input.target.ip} 的实际首跳、设备与接口路径`, '网络维护人员',
     '按顺序核对实际经过的设备和相邻接口，并核实回程；有NAT时关联转换前后连接', route ? [attemptedPath, route] : [attemptedPath])
-  else if (path) {
+  else if (!tcp && path) {
     const unclear = records(path.link_checks).filter(check => check.status !== 'normal' && text(check.object))
     if (unclear.length) add('核查已列路径中的相邻设备接口与链路状态', '网络维护人员',
       '取得这些相邻接口各自带来源的链路状态，或注明缺失范围', [path], objectRefs(path, 'link_checks', unclear))
