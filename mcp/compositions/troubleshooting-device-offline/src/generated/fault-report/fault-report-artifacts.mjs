@@ -1,6 +1,10 @@
 import { createHash } from 'node:crypto'
 import { injectJsonData } from './business-html.mjs'
 
+const faultReportSource = 'business:security-operations-expert'
+export const FAULT_REPORT_TEMPLATE_PATH = 'agents/security-operations-expert/dsh/workspace/.agents/skills/fault-analysis/assets/fault-diagnosis.html'
+const rendererScript = /<script data-fault-renderer>([\s\S]*?)<\/script>/u
+const runtimeScript = /<script data-fault-runtime>([\s\S]*?)<\/script>/u
 const records = value => Array.isArray(value)
   ? value.filter(entry => entry && typeof entry === 'object' && !Array.isArray(entry))
   : []
@@ -188,9 +192,23 @@ function presentation(result) {
   return { report, receipts }
 }
 
+// 调用者从指定 Git 提交读取模板原文，再生成随组合版本冻结的来源。
+export function describeFaultReportTemplate(template, commit) {
+  if (typeof commit !== 'string' || !/^[a-f0-9]{40}$/u.test(commit)) throw new Error('排故模板来源必须使用完整业务提交')
+  const renderer = template.match(rendererScript)?.[1]
+  if (!renderer || !template.match(runtimeScript)?.[1]) throw new Error('排故模板缺少渲染或运行脚本')
+  return Object.freeze({
+    source: faultReportSource,
+    commit,
+    path: FAULT_REPORT_TEMPLATE_PATH,
+    sha256: hash(template),
+    rendererSha256: hash(renderer),
+  })
+}
+
 export function createFaultReportArtifacts(template, templateSource) {
-  const renderer = template.match(/<script data-fault-renderer>([\s\S]*?)<\/script>/u)?.[1]
-  const runtime = template.match(/<script data-fault-runtime>([\s\S]*?)<\/script>/u)?.[1]
+  const renderer = template.match(rendererScript)?.[1]
+  const runtime = template.match(runtimeScript)?.[1]
   if (!renderer || !runtime || !/^[a-f0-9]{40}$/u.test(templateSource?.commit ?? '')
     || hash(template) !== templateSource.sha256 || hash(renderer) !== templateSource.rendererSha256) {
     throw new Error('排故模板快照与来源摘要或制品接线不一致')
@@ -199,7 +217,7 @@ export function createFaultReportArtifacts(template, templateSource) {
   const source = Object.freeze({ ...templateSource })
   const templateMetadata = `<meta name="fault-template-source" content="${source.commit}">`
     + `<meta name="fault-template-renderer-sha256" content="${source.rendererSha256}">`
-    + `<meta name="report-template-source" content="business:security-operations-expert@${source.commit}">`
+    + `<meta name="report-template-source" content="${faultReportSource}@${source.commit}">`
     + `<meta name="report-template-sha256" content="${source.sha256}">`
   const scriptHashes = [renderer, runtime].map(script => `'sha256-${hash(script, 'base64')}'`).join(' ')
   const standaloneCsp = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src ${scriptHashes}; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">`

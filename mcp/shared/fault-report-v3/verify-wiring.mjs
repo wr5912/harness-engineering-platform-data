@@ -3,12 +3,14 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { copyFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, isAbsolute, join, resolve, sep } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
-const [mode, ...extra] = process.argv.slice(2)
-assert.ok(!extra.length && (mode === '--freeze' || mode === '--check'), '用法：node verify-wiring.mjs --freeze|--check')
+const [mode, offlineVersion, ...extra] = process.argv.slice(2)
+assert.ok(!extra.length && ['--freeze', '--check', '--published'].includes(mode)
+  && (offlineVersion === undefined || (mode !== '--published' && /^[a-f0-9]{64}$/u.test(offlineVersion))),
+  '用法：node verify-wiring.mjs --freeze|--check [配套离线发布版本]；或 --published')
 const root = fileURLToPath(new URL('../../../', import.meta.url))
 const program = process.env.HARNESS_PROGRAM_ROOT
 assert.ok(program && isAbsolute(program), '需使用实际程序根 HARNESS_PROGRAM_ROOT')
@@ -16,23 +18,32 @@ const fromProgram = path => pathToFileURL(join(program, path)).href
 const { freezeLfxBundle, lfxDigest, loadLfxBundle } = await import(fromProgram('platform/plugin/src/mcp/lfx-assets.ts'))
 const { readCompositions, versionConfig } = await import(fromProgram('platform/plugin/src/mcp/compositions.ts'))
 const { workflowRuns } = await import(fromProgram('platform/plugin/src/mcp/workflow-runs.ts'))
-const ids = ['troubleshooting-business-access', 'troubleshooting-device-offline']
+const ids = ['troubleshooting-device-offline', 'troubleshooting-business-access']
 const json = file => JSON.parse(readFileSync(file, 'utf8'))
 const sha = value => createHash('sha256').update(value).digest('hex')
 const base = id => join(root, 'mcp', 'compositions', id)
 const network = () => { throw new Error('离线制品验证不调用外部服务') }
 const noRetiredAlias = source => assert.doesNotMatch(source, /@mcp-shared\/fault-report-v3/u)
-const { catalog } = readCompositions(join(root, 'mcp/compositions.json'))
-const scratchRoot = join(base(ids[0]), '.local')
+const index = join(root, 'mcp/compositions.json')
+const { catalog } = readCompositions(index)
+const scratchRoot = join(root, '.local')
+const expectedSource = (await import(pathToFileURL(join(base(ids[0]), 'src/generated/fault-report/index.mjs')).href)).templateSource
+assert.match(expectedSource.commit, /^[a-f0-9]{40}$/u)
+assert.deepEqual(expectedSource, (await import(pathToFileURL(join(base(ids[1]), 'src/generated/fault-report/index.mjs')).href)).templateSource)
+const offline = json(join(base(ids[0]), 'composition.json'))
+const requiredOfflineVersion = mode === '--published' ? offline.publishedVersionId : offlineVersion
 mkdirSync(scratchRoot, { recursive: true })
 assert.equal(realpathSync(scratchRoot), resolve(scratchRoot), '离线工作目录不得经过软链接')
 const scratch = mkdtempSync(join(scratchRoot, 'fault-report-wiring-'))
 const checks = []
 try {
-  const index = join(root, 'mcp/compositions.json')
+  // Narrow the isolated build to this release pair. Do not read or build in-flight inspection edits.
+  const catalogIndex = json(index)
+  const releaseEntries = catalogIndex.compositions.filter(({ id }) => ids.includes(id))
+  assert.equal(releaseEntries.length, ids.length)
   mkdirSync(join(scratch, 'mcp'), { recursive: true })
-  copyFileSync(index, join(scratch, 'mcp/compositions.json'))
-  for (const { path } of json(index).compositions) {
+  writeFileSync(join(scratch, 'mcp/compositions.json'), JSON.stringify({ ...catalogIndex, compositions: releaseEntries }))
+  for (const { path } of releaseEntries) {
     const source = dirname(join(root, 'mcp', path))
     const destination = dirname(join(scratch, 'mcp', path))
     mkdirSync(destination, { recursive: true })
@@ -53,19 +64,33 @@ try {
   try {
     plugin.apply({ platformMcp: { compositionExtension: extension, servers: { get: () => [] }, dispatch: network }, effect: fn => { cleanup = fn() } })
     assert.equal(extension.id, 'security-operations-compositions')
-    const expectedWorkflows = new Set(catalog.compositions.flatMap(entry => [entry.draft, entry.published, ...(entry.versions ?? []).map(item => item.config)]).flatMap(config => config?.workflow ? [config.workflow] : []))
-    assert.deepEqual(new Set(Object.keys(extension.workflows)), expectedWorkflows)
+    assert.deepEqual(Object.keys(extension.workflows).sort(), [...ids].sort())
     for (const id of ids) {
       const workflow = extension.workflows[id]
       const record = json(join(base(id), 'composition.json'))
       const published = record.published
-      const fresh = loadLfxBundle(root, id, { ...published, flowDigest: undefined })
-      const digest = lfxDigest(fresh)
-      assert.equal(workflow.native.digest({ ...published, flowDigest: undefined }), digest)
-      if (mode === '--freeze') assert.equal(freezeLfxBundle(root, id, published), digest)
-      const fixed = { ...published, flowDigest: digest }
-      const bundle = loadLfxBundle(root, id, fixed)
-      assert.deepEqual(bundle, fresh)
+      const config = mode === '--published' ? published : { ...(record.draft ?? published), flowDigest: undefined }
+      const bundle = loadLfxBundle(root, id, config)
+      const digest = lfxDigest(bundle)
+      assert.equal(workflow.native.digest(config), digest)
+      if (mode === '--published') assert.equal(digest, published.flowDigest)
+      if (mode === '--freeze') assert.equal(freezeLfxBundle(root, id, config), digest)
+      const fixed = { ...config, flowDigest: digest }
+      if (mode !== '--check') assert.deepEqual(loadLfxBundle(root, id, fixed), bundle)
+      if (id === ids[1]) {
+        const dependencies = config.options?.fixedDependencies?.filter(item => item.compositionId === ids[0])
+        assert.equal(dependencies?.length, 1, '业务访问必须且仅固定一个设备离线版本')
+        const [dependency] = dependencies
+        const child = versionConfig(catalog, ids[0], dependency.versionId)
+        const childBundle = loadLfxBundle(root, ids[0], child)
+        assert.equal(lfxDigest(childBundle), child.flowDigest)
+        if (requiredOfflineVersion) {
+          assert.equal(dependency.versionId, requiredOfflineVersion, '业务访问未绑定配套设备离线发布版本')
+          assert.equal(child.flowDigest, checks[0].digest, '配套设备离线发布包与已验收候选不一致')
+        }
+        checks[0].referencedByBusinessAccess = { version: dependency.versionId, digest: child.flowDigest,
+          paired: dependency.versionId === requiredOfflineVersion && child.flowDigest === checks[0].digest }
+      }
       noRetiredAlias(bundle.typescript)
       const kind = id.slice('troubleshooting-'.length)
       const runId = `run-00000000-0000-4000-8000-${String(checks.length + 1).padStart(12, '0')}`
@@ -76,10 +101,21 @@ try {
       const [report, details, chat] = fromFrozen
       assert.deepEqual(fromFrozen.map(item => item.id), ['report', 'details', 'chat'])
       assert.deepEqual(fromFrozen.map(item => item.filename), [`${kind}-report.html`, `${kind}-details.json`, `${kind}-report-chat.html`])
-      const source = JSON.parse(details.body).report_template
-      assert.match(report.body, new RegExp(`name="fault-template-source" content="${source.commit}"`))
-      assert.match(chat.body, new RegExp(`name="fault-template-source" content="${source.commit}"`))
-      assert.equal(JSON.parse(details.body).run_id, result.run_id)
+      const detailsBody = JSON.parse(details.body)
+      const source = detailsBody.report_template
+      assert.deepEqual(source, expectedSource, `${id} 冻结 details 的模板来源不一致`)
+      for (const { id: artifactId, body } of [report, chat]) {
+        for (const [name, value] of Object.entries({
+          'fault-template-source': source.commit,
+          'fault-template-renderer-sha256': source.rendererSha256,
+          'report-template-source': `${source.source}@${source.commit}`,
+          'report-template-sha256': source.sha256,
+        })) {
+          assert.deepEqual([...body.matchAll(new RegExp(`<meta name="${name}" content="([^"]+)">`, 'gu'))].map(match => match[1]),
+            [value], `${id}/${artifactId} 的 ${name} 不一致`)
+        }
+      }
+      assert.equal(detailsBody.run_id, result.run_id)
       assert.ok(Buffer.byteLength(chat.body) <= 256 * 1024)
       assert.ok(report.body.includes('Content-Security-Policy') && !chat.body.includes('Content-Security-Policy'))
       for (const name of ['renderer', 'runtime']) {
@@ -95,24 +131,28 @@ try {
         assert.equal(lfxDigest(loadLfxBundle(root, id, cfg)), cfg.flowDigest)
         return item.versionId
       })
-      const old = loadLfxBundle(root, id, published)
-      const oldItems = await workflow.artifacts(result, { runId: result.run_id, shared: { lfxBundle: old }, config: published })
-      assert.notEqual(JSON.parse(oldItems.find(item => item.id === 'details').body).report_template.commit, source.commit)
+      const prior = record.versions.findLast(item => item.config.flowDigest !== digest)
+      assert.ok(prior, '需要可回读的上一版报告冻结包')
+      const old = loadLfxBundle(root, id, prior.config)
+      const oldItems = await workflow.artifacts(result, { runId: result.run_id, shared: { lfxBundle: old }, config: prior.config })
+      const oldDetails = JSON.parse(oldItems.find(item => item.id === 'details').body)
+      assert.match(oldDetails.report_template.commit, /^[a-f0-9]{40}$/u)
+      assert.ok(oldItems.find(item => item.id === 'report').body.includes(`name="fault-template-source" content="${oldDetails.report_template.commit}"`))
       // Synthetic terminal record only: the platform reads stored artifact bytes, not the current renderer.
-      assert.equal(JSON.parse(oldItems.find(item => item.id === 'details').body).run_id, runId)
+      assert.equal(oldDetails.run_id, runId)
       const stored = join(scratch, 'mcp/.local/runs', `${runId}.json`)
       mkdirSync(dirname(stored), { recursive: true })
       writeFileSync(stored, JSON.stringify({ engine: 'workflow', status: 'completed', run_id: runId,
-        version: { versionId: record.publishedVersionId }, result, nodes: {}, artifacts: oldItems }))
+        version: { versionId: prior.versionId }, result, nodes: {}, artifacts: oldItems }))
       const runs = workflowRuns(scratch)
-      assert.equal(runs.inspect(runId).version.versionId, record.publishedVersionId)
+      assert.equal(runs.inspect(runId).version.versionId, prior.versionId)
       for (const { id: artifactId, filename, contentType, body } of oldItems) {
         assert.deepEqual(runs.artifact(runId, artifactId), { filename, contentType, body })
       }
-      checks.push({ id, digest, executionSha256: sha(bundle.typescript), template: source.sha256, oldPublished: record.publishedVersionId,
-        oldFrozenVersionsReadable: historical.length, savedArtifactReplay: 'byte-identical, isolated fixture' })
+      checks.push({ id, digest, executionSha256: sha(bundle.typescript), source, currentPublished: record.publishedVersionId,
+        historyReplayVersion: prior.versionId, frozenVersionsReadable: historical.length, savedArtifactReplay: 'byte-identical, isolated fixture' })
     }
-    console.log(JSON.stringify({ extension: { workflows: expectedWorkflows.size, sha256: sha(readFileSync(pluginFile)) }, bundles: checks }, null, 2))
+    console.log(JSON.stringify({ mode, extension: { workflows: ids.length, sha256: sha(readFileSync(pluginFile)) }, bundles: checks }, null, 2))
   } finally {
     cleanup?.()
     if (assetRoot === undefined) delete process.env.HARNESS_ASSET_ROOT
