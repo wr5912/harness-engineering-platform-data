@@ -28,7 +28,7 @@ Python只使用公开HepInput/HepBatch、原生条件端口及`component(name,pa
 
 ## 报告、依赖与验证状态
 
-`report` 和 `chat` 通过[共享排故渲染模块](../../../shared/fault-report-v3/README.md)固定同一个业务模板，展示同一 Run 的对象、状态、缺口、证据与复验；`details` 保留完整事实。`incomplete` 不表示恢复。查原进度或原报告不重跑；不主动 TCP/ICMP/HTTP、扫描、修复、写配置、重启或调用 Java 旧服务。
+`report` 和 `chat` 通过[本包的固定业务派生制品](../../../shared/fault-report-v3/README.md)使用同一个业务模板，展示同一 Run 的对象、状态、缺口、证据与复验；`details` 保留完整事实。`incomplete` 不表示恢复。查原进度或原报告不重跑；不主动 TCP/ICMP/HTTP、扫描、修复、写配置、重启或调用 Java 旧服务。
 
 仅使用已声明的共享模块和平台 workflow/LFX 桥，不导入兄弟包私有模块。组件测试见[测试说明](<../tests/README.md>)，仅替换 SOC 外部边界。
 

@@ -2,7 +2,7 @@ import { isIP } from 'node:net'
 import { offlineEvidenceLoop } from './evidence-loop.ts'
 import { controlledDiagnosticProposal } from '@harness-platform/security-operations/controlled-diagnostic-proposal.ts'
 import { unpack, rows, type Soc } from '@harness-platform/security-operations/action-api.ts'
-import { faultReportArtifacts } from '@mcp-shared/fault-report-v3/report-artifacts.ts'
+import { faultReportArtifacts } from './generated/fault-report/index.mjs'
 import { buildConclusion } from '@harness-platform/security-operations/reports/conclusion.ts'
 import { diagnosticTime, candidateStates, evaluateCandidate } from '@harness-platform/security-operations/diagnostic-context.ts'
 

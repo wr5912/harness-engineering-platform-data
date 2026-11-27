@@ -13,8 +13,7 @@ assert.ok(programRoot && isAbsolute(programRoot), '请将 HARNESS_PROGRAM_ROOT �
 const require = createRequire(join(programRoot, 'platform/plugin/package.json'))
 const { build } = require('esbuild')
 const publicModules = join(programRoot, 'platform/mcp/security-operations/src')
-const dataShared = resolve(packageRoot, '../../shared')
-const compiled = await build({ absWorkingDir: packageRoot, entryPoints: [join(packageRoot, 'src/index.ts')], bundle: true, format: 'esm', platform: 'node', write: false, metafile: true, logLevel: 'silent', alias: { '@harness-platform/security-operations': publicModules, '@mcp-shared': dataShared } })
+const compiled = await build({ absWorkingDir: packageRoot, entryPoints: [join(packageRoot, 'src/index.ts')], bundle: true, format: 'esm', platform: 'node', write: false, metafile: true, logLevel: 'silent', alias: { '@harness-platform/security-operations': publicModules } })
 const { branchItems, create } = await import(`data:text/javascript;base64,${Buffer.from(compiled.outputFiles[0].text).toString('base64')}`)
 const flow = JSON.parse(await readFile(join(packageRoot, 'flow.json'), 'utf8'))
 const expectedBranches = ['source', 'target', 'path']
@@ -180,10 +179,10 @@ test('原生画布显式循环、四条件、独立终态与原子步骤接线',
 test('入口依赖只使用包内源码和声明的公共模块', async () => {
   const canonicalRoot = await realpath(packageRoot)
   const shared = new Set(await Promise.all(['action-api.ts', 'diagnostic-context.ts', 'diagnostic-atoms.ts', 'controlled-diagnostic-proposal.ts'].map(name => realpath(join(publicModules, name)))))
-  const reports = new Set(await Promise.all([
-    ...['common.ts', 'troubleshooting.ts', 'conclusion.ts'].map(name => realpath(join(publicModules, 'reports', name))),
-    ...['report-artifacts.ts', 'fault-template.generated.ts'].map(name => realpath(join(dataShared, 'fault-report-v3', name))),
-  ]))
+  const reports = new Set(await Promise.all(['common.ts', 'troubleshooting.ts', 'conclusion.ts'].map(name => realpath(join(publicModules, 'reports', name)))))
+  for (const name of ['index.mjs', 'fault-report-artifacts.mjs', 'business-html.mjs']) {
+    assert.ok(Object.hasOwn(compiled.metafile.inputs, `src/generated/fault-report/${name}`))
+  }
   const inside = path => { const part = relative(canonicalRoot, path); return part === '' || part !== '..' && !part.startsWith('../') && !isAbsolute(part) }
   assert.equal(flow.metadata.hep.typescript, 'src/index.ts')
   for (const dependency of Object.keys(compiled.metafile.inputs)) {
@@ -431,12 +430,12 @@ test('业务访问正式 report/chat：核查与复验逐项展示同 Run 依据
   await t.test('第 2 章保留各排查项的分类及证据归属', () => {
     const checks = numberedRows(view.rendered, 'checks-section', 2)
     const expected = [
-      ['发现异常，待确认原因', [view.byCheck('source-soc-state')]],
+      ['查到离线记录', [view.byCheck('source-soc-state')]],
       ['已排除', [view.byCheck('target-soc-state')]],
-      ['待核查', [view.path, view.policies]],
-      ['待核查', [view.path, view.policies, view.routes]],
-      ['待核查', [view.port]],
-      ['未覆盖', []],
+      ['规则是否影响连接尚未确认', [view.path, view.policies]],
+      ['缺少实际经过设备和接口', [view.path, view.policies, view.routes]],
+      ['没有端口监听记录', [view.port]],
+      ['本次未检查应用登录', []],
     ]
     assert.deepEqual([...checks.rows.keys()], expected.map((_, index) => `2.${index + 1}`))
     for (const [index, [state, refs]] of expected.entries()) {
