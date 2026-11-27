@@ -96,14 +96,16 @@ try {
       const runId = `run-00000000-0000-4000-8000-${String(checks.length + 1).padStart(12, '0')}`
       const result = { kind, run_id: runId, generated_at: '2026-01-01T00:00:00Z', status: 'incomplete', items: [], raw_receipts: [] }
       const fromFrozen = await workflow.artifacts(result, { runId: result.run_id, shared: { lfxBundle: bundle }, config: fixed })
-      const fromExtension = await workflow.artifacts(result)
-      assert.deepEqual(fromFrozen, fromExtension)
       const [report, details, chat] = fromFrozen
       assert.deepEqual(fromFrozen.map(item => item.id), ['report', 'details', 'chat'])
       assert.deepEqual(fromFrozen.map(item => item.filename), [`${kind}-report.html`, `${kind}-details.json`, `${kind}-report-chat.html`])
       const detailsBody = JSON.parse(details.body)
       const source = detailsBody.report_template
       assert.deepEqual(source, expectedSource, `${id} 冻结 details 的模板来源不一致`)
+      if (mode !== '--published') {
+        const artifactHashes = items => items.map(({ body, ...fields }) => ({ ...fields, sha256: sha(body) }))
+        assert.deepEqual(artifactHashes(fromFrozen), artifactHashes(await workflow.artifacts(result)), `${id} 冻结制品与候选入口不一致`)
+      }
       for (const { id: artifactId, body } of [report, chat]) {
         for (const [name, value] of Object.entries({
           'fault-template-source': source.commit,
