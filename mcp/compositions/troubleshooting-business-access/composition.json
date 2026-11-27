@@ -623,6 +623,37 @@
         "flowDigest": "df8b55cdba52381521e921755d5f14e1b496e337b815b4d981dfe6519d49e692"
       },
       "implementationDigest": "f437a4673ae1e0bb616610bd2b159c13d37b30b8aef40325c4eb58d9122ef495"
+    },
+    {
+      "versionId": "799244acb958dc362b72adb632f5a737ac06d5e940232f8e89d9fdb62b6daffd",
+      "publishedAt": "2026-11-26T16:33:29.477Z",
+      "config": {
+        "toolName": "diagnose_business_access",
+        "title": "业务访问故障排查",
+        "description": "使用既有 SOC 记录逐轮只读排查业务访问。按资产归属归并同设备条目；有多个设备时返回端点候选与未执行检查。原 Run 留存已核实事实、根因依据、缺口与可复核建议。不主动探测、不写配置、不处置。",
+        "connectionId": "platform-compositions",
+        "readonly": true,
+        "implementation": "3b3d35d5021a0004723254ddf41d180263f6c5e261751ee7624dc391240d94ad",
+        "workflow": "troubleshooting-business-access",
+        "connections": {
+          "detect": "ai-soc-detect",
+          "graph": "ai-soc-graph",
+          "master": "ai-soc-master",
+          "event": "ai-soc-event"
+        },
+        "options": {
+          "fixedDependencies": [
+            {
+              "compositionId": "troubleshooting-device-offline",
+              "versionId": "60dc003e5b6e49a6912894bc2c4c848d8de1dd8c81ae003b78441fd956c3e205"
+            }
+          ]
+        },
+        "kind": "workflow",
+        "engine": "lfx",
+        "flowDigest": "7349ae28c1d032efc3550b38df17f8d1a2407f20b4122b47636f577570be1f23"
+      },
+      "implementationDigest": "3b3d35d5021a0004723254ddf41d180263f6c5e261751ee7624dc391240d94ad"
     }
   ],
   "published": {
@@ -631,7 +662,7 @@
     "description": "使用既有 SOC 记录逐轮只读排查业务访问。按资产归属归并同设备条目；有多个设备时返回端点候选与未执行检查。原 Run 留存已核实事实、根因依据、缺口与可复核建议。不主动探测、不写配置、不处置。",
     "connectionId": "platform-compositions",
     "readonly": true,
-    "implementation": "f437a4673ae1e0bb616610bd2b159c13d37b30b8aef40325c4eb58d9122ef495",
+    "implementation": "3b3d35d5021a0004723254ddf41d180263f6c5e261751ee7624dc391240d94ad",
     "workflow": "troubleshooting-business-access",
     "connections": {
       "detect": "ai-soc-detect",
@@ -649,8 +680,8 @@
     },
     "kind": "workflow",
     "engine": "lfx",
-    "flowDigest": "df8b55cdba52381521e921755d5f14e1b496e337b815b4d981dfe6519d49e692",
-    "publishedAt": "2026-11-26T14:06:29.211Z"
+    "flowDigest": "7349ae28c1d032efc3550b38df17f8d1a2407f20b4122b47636f577570be1f23",
+    "publishedAt": "2026-11-26T16:33:29.477Z"
   },
-  "publishedVersionId": "565799d229f1bceb70cd34afd6c8a489749b2b33174426a8662dad13957b30f8"
+  "publishedVersionId": "799244acb958dc362b72adb632f5a737ac06d5e940232f8e89d9fdb62b6daffd"
 }

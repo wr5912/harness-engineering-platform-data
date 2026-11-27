@@ -13,6 +13,22 @@ const fromIso = (v: unknown) => typeof v === 'string' && /T.*(?:Z|[+-]\d{2}:\d{2
 const tcpClass = 4001
 const sysmonChannel = 'Microsoft-Windows-Sysmon/Operational'
 
+function uniqueResolvedSource(identity: Value, source: Value) {
+  const { selected, candidates, ownership } = identity
+  if (!id(selected?.assetId) || selected.ip !== source.ip || source.assetId !== undefined && selected.assetId !== source.assetId
+    || !Array.isArray(candidates) || candidates.some(row => !id(row?.assetId) || row.ip !== source.ip)
+    || new Set(candidates.map(row => row.assetId)).size !== candidates.length
+    || !candidates.some(row => row.assetId === selected.assetId)) return false
+  if (candidates.length === 1) return true
+  // 显式 ID 的候选保留完整台账。只使用端点解析已核实的直属归属，不按同 IP 或名称合并。
+  if (source.assetId === undefined || !['host', 'server'].includes(String(selected.assetType).trim().toLowerCase()) || !Array.isArray(ownership)) return false
+  return candidates.every(row => {
+    if (row.assetId === selected.assetId) return true
+    const parents = ownership.filter(edge => edge?.componentAssetId === row.assetId)
+    return row.hostAssetId === selected.assetId && parents.length === 1 && parents[0].hostAssetId === selected.assetId
+  })
+}
+
 /** 本轮条件。路径配线未知不否定本机可观测；已发现的地址转换/归属风险只降级关联，不改搜索地址。 */
 export function targetConnectionPlan(shared: Value) {
   const input = shared.scope?.requested, target = shared.assets?.target, facts = Object.values<Value>(shared.facts ?? {})
@@ -32,7 +48,7 @@ export function targetConnectionPlan(shared: Value) {
   if (toIdentity?.status !== 'resolved' || toIdentity.selected?.assetId !== target?.assetId || target?.ip !== input.target.ip || !id(target?.assetId)
     || toIdentity.candidates?.length !== 1 || !['host', 'server'].includes(target.assetType) || toIdentity.secondary_address_conflicts?.length
     || !['resolved', 'not_found'].includes(fromIdentity?.status) || fromIdentity.status === 'not_found' && input.source.assetId !== undefined
-    || fromIdentity.status === 'resolved' && fromIdentity.candidates?.length !== 1) {
+    || fromIdentity.status === 'resolved' && !uniqueResolvedSource(fromIdentity, input.source)) {
     return { ready: false as const, reason: '实际后端或原源地址归属未唯一核实；可能是同 IP 不同设备，不按 IP 猜测设备。' }
   }
   const addresses = Array.isArray(target.ips) ? target.ips.filter((row: Value) => row.ip === input.target.ip) : []
