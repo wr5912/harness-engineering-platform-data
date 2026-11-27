@@ -685,6 +685,37 @@
         "flowDigest": "e3695d58b516dc35f793c759269ab9b00a429fe8463fc1377c1222148f40641f"
       },
       "implementationDigest": "df921f9b112f338fa34dcf53c5c548b5cc953b721212cb3b5e45e97e1ada0059"
+    },
+    {
+      "versionId": "03e071ba88e74f598228773d02bea32d49d47092389481bf4f1fd8eac37865fa",
+      "publishedAt": "2026-11-27T11:27:10.875Z",
+      "config": {
+        "toolName": "diagnose_business_access",
+        "title": "业务访问故障排查",
+        "description": "使用既有 SOC 记录逐轮只读排查业务访问。按资产归属归并同设备条目；有多个设备时返回端点候选与未执行检查。原 Run 留存已核实事实、根因依据、缺口与可复核建议。不主动探测、不写配置、不处置。",
+        "connectionId": "platform-compositions",
+        "readonly": true,
+        "implementation": "7a77fde54955deb70c714e4dfcdb4c0c5ad58b07c206ec982e36f6e672558181",
+        "workflow": "troubleshooting-business-access",
+        "connections": {
+          "detect": "ai-soc-detect",
+          "graph": "ai-soc-graph",
+          "master": "ai-soc-master",
+          "event": "ai-soc-event"
+        },
+        "options": {
+          "fixedDependencies": [
+            {
+              "compositionId": "troubleshooting-device-offline",
+              "versionId": "afe19c337629d416e298a1295ef6a4b5ae765430faf281b62d2e5038f883974e"
+            }
+          ]
+        },
+        "kind": "workflow",
+        "engine": "lfx",
+        "flowDigest": "cd7b5a81409cdeffe931142f61b25bce4b7d02311529246a8f01bd639993d6e4"
+      },
+      "implementationDigest": "7a77fde54955deb70c714e4dfcdb4c0c5ad58b07c206ec982e36f6e672558181"
     }
   ],
   "published": {
@@ -693,7 +724,7 @@
     "description": "使用既有 SOC 记录逐轮只读排查业务访问。按资产归属归并同设备条目；有多个设备时返回端点候选与未执行检查。原 Run 留存已核实事实、根因依据、缺口与可复核建议。不主动探测、不写配置、不处置。",
     "connectionId": "platform-compositions",
     "readonly": true,
-    "implementation": "df921f9b112f338fa34dcf53c5c548b5cc953b721212cb3b5e45e97e1ada0059",
+    "implementation": "7a77fde54955deb70c714e4dfcdb4c0c5ad58b07c206ec982e36f6e672558181",
     "workflow": "troubleshooting-business-access",
     "connections": {
       "detect": "ai-soc-detect",
@@ -705,14 +736,14 @@
       "fixedDependencies": [
         {
           "compositionId": "troubleshooting-device-offline",
-          "versionId": "5e44f5318df2cb89eee250935596bb4c42e1bf4cf0fed2423d1770f45d00d953"
+          "versionId": "afe19c337629d416e298a1295ef6a4b5ae765430faf281b62d2e5038f883974e"
         }
       ]
     },
     "kind": "workflow",
     "engine": "lfx",
-    "flowDigest": "e3695d58b516dc35f793c759269ab9b00a429fe8463fc1377c1222148f40641f",
-    "publishedAt": "2026-11-27T10:37:28.916Z"
+    "flowDigest": "cd7b5a81409cdeffe931142f61b25bce4b7d02311529246a8f01bd639993d6e4",
+    "publishedAt": "2026-11-27T11:27:10.875Z"
   },
-  "publishedVersionId": "3ff10bdf4e6b57022cdb0fdf1abc1940dad12c6ccfa8c1387fb3d3a02733c443"
+  "publishedVersionId": "03e071ba88e74f598228773d02bea32d49d47092389481bf4f1fd8eac37865fa"
 }
