@@ -252,7 +252,7 @@ test('两个 HTML 同 Run、同 v3 文档，不附加重复缺口或旧打印壳
     assert.match(checks, /本轮没有对应的应用认证检查记录/u)
     assert.match(rendered, /id="next-section"[\s\S]*复验/u)
     assert.equal((rendered.match(/>预览报告<\/button>/gu) ?? []).length, 1)
-    assert.match(rendered, /data-fault-resource="download"[^>]*>下载原始 HTML[\s\S]*data-fault-resource="print"/u)
+    assert.match(rendered, /data-fault-resource="download"[^>]*>下载<\/button>[\s\S]*data-fault-resource="print"/u)
     assert.match(rendered, /<input type="checkbox" data-print-raw>含原始证据/u)
     assert.match(rendered, /data-evidence-ref="F\d+"[\s\S]*class="print-reference"/u)
     assert.doesNotMatch(artifact.body + rendered, /<img\b|<script>alert/i)

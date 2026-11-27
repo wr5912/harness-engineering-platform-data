@@ -556,7 +556,7 @@ describe('离线正式报告的 VM 渲染', () => {
         const statusEvidence = html.match(/<article\b[^>]*data-evidence-record="F2"[^>]*>([\s\S]*?)<\/article>/u)?.[1]
         assert.ok(statusEvidence, '证据目录缺少本 Run 的 F2 状态证据')
         assert.match(statusEvidence, /data-evidence-raw[^>]*\bhidden\b[\s\S]*本次合成状态原始回执/u)
-        assert.match(html, /data-fault-resource="download"[^>]*>下载原始 HTML/u)
+        assert.match(html, /data-fault-resource="download"[^>]*>下载<\/button>/u)
         assert.match(html, /data-fault-resource="print"[^>]*>打印/u)
         const printRaw = html.match(/<input\b[^>]*\bdata-print-raw\b[^>]*>/u)?.[0]
         assert.ok(printRaw, '缺少打印的原始证据选项')
