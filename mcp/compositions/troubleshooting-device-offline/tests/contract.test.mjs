@@ -14,7 +14,8 @@ assert.ok(programRoot && isAbsolute(programRoot), 'HARNESS_PROGRAM_ROOT须为研
 const require = createRequire(join(programRoot, 'platform/plugin/package.json'))
 const { build } = require('esbuild')
 const built = await build({ entryPoints: [join(root, 'src/index.ts')], bundle: true, format: 'esm', platform: 'node', write: false, metafile: true, logLevel: 'silent',
-  alias: { '@harness-platform/security-operations': join(programRoot, 'platform/mcp/security-operations/src'), '@mcp-shared': join(root, '../../shared') } })
+  alias: { '@harness-platform/security-operations': join(programRoot, 'platform/mcp/security-operations/src') } })
+assert.ok(Object.keys(built.metafile.inputs).some(path => path.endsWith('src/generated/fault-report/fault-report-artifacts.mjs')))
 const { create, inputSchema } = await import(`data:text/javascript;base64,${Buffer.from(built.outputFiles[0].text).toString('base64')}`)
 const flow = JSON.parse(await readFile(join(root, 'flow.json'), 'utf8'))
 const source = await readFile(join(root, 'src/index.ts'), 'utf8')

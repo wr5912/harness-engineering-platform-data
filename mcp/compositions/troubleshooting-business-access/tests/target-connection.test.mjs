@@ -12,8 +12,7 @@ assert.ok(programRoot && isAbsolute(programRoot), 'HARNESS_PROGRAM_ROOT 必须�
 const { build } = createRequire(join(programRoot, 'platform/plugin/package.json'))('esbuild')
 const packageRoot = dirname(dirname(fileURLToPath(import.meta.url)))
 const compiled = await build({ absWorkingDir: packageRoot, entryPoints: ['src/index.ts'], bundle: true, format: 'esm',
-  platform: 'node', write: false, sourcemap: 'inline', alias: { '@harness-platform/security-operations': join(programRoot, 'platform/mcp/security-operations/src'),
-    '@mcp-shared': join(packageRoot, '../../shared') } })
+  platform: 'node', write: false, sourcemap: 'inline', alias: { '@harness-platform/security-operations': join(programRoot, 'platform/mcp/security-operations/src') } })
 process.setSourceMapsEnabled(true)
 const { create } = await import(`data:text/javascript;base64,${Buffer.from(compiled.outputFiles[0].text).toString('base64')}`)
 
