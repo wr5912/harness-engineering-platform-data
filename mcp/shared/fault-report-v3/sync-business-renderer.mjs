@@ -5,26 +5,24 @@ import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSy
 import { join, sep } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
-const [repository, mode, ...extra] = process.argv.slice(2)
-if (!repository || !['--write', '--check'].includes(mode) || extra.length) {
-  throw new Error('用法：node sync-business-renderer.mjs <business-agents 路径> --write|--check')
+const [repository, mode, commit, ...extra] = process.argv.slice(2)
+if (!repository || !['--write', '--check'].includes(mode) || !/^[a-f0-9]{40}$/u.test(commit ?? '') || extra.length) {
+  throw new Error('用法：node sync-business-renderer.mjs <business-agents 路径> --write|--check <完整业务提交>')
 }
 
-const commit = '6efc0467ee573de7360ffb0a4fb14157854d87e7'
 const root = 'agents/security-operations-expert/'
-const templateSha256 = '66bd9f4f368912d7ba2a63cd5fa9d3e0b52b0aad3fc16c692f40b888c1497168'
 const hash = value => createHash('sha256').update(value).digest('hex')
-function readPinned(path, sha256) {
-  const bytes = execFileSync('git', ['-C', repository, 'show', `${commit}:${path}`])
-  if (hash(bytes) !== sha256) throw new Error(`固定业务文件摘要不符：${path}`)
-  return bytes
+const resolvedCommit = execFileSync('git', ['-C', repository, 'rev-parse', '--verify', `${commit}^{commit}`], { encoding: 'utf8' }).trim()
+if (resolvedCommit !== commit) throw new Error('业务来源必须是固定 Git 提交')
+function readPinned(path) {
+  return execFileSync('git', ['-C', repository, 'show', `${commit}:${path}`])
 }
 
 const files = {
-  'fault-report-artifacts.mjs': readPinned(root + 'dsh/managed/fault-report-artifacts.mjs', '2badd944a22701b0fb93bdf6bb7ea19fe64f44c937f92ce56a46f5bc9da4d5bb'),
-  'business-html.mjs': readPinned(root + 'dsh/managed/business-html.mjs', '9f2c1d7cb80b9f04700925667d1a86a4f76abf508519b3e6799faedbc4100dbf'),
+  'fault-report-artifacts.mjs': readPinned(root + 'dsh/managed/fault-report-artifacts.mjs'),
+  'business-html.mjs': readPinned(root + 'dsh/managed/business-html.mjs'),
 }
-// Only import verified bytes from this commit, never the business working tree or an older projection.
+// Read the renderer, its dependency and the template from the same Git snapshot.
 const temporaryRoot = fileURLToPath(new URL('../../../.local', import.meta.url))
 mkdirSync(temporaryRoot, { recursive: true })
 if (realpathSync(temporaryRoot) !== temporaryRoot) throw new Error('离线工作目录不得经过软链接')
@@ -35,12 +33,12 @@ try {
   for (const [name, bytes] of Object.entries(files)) writeFileSync(join(scratch, name), bytes)
   const { FAULT_REPORT_TEMPLATE_PATH, describeFaultReportTemplate, createFaultReportArtifacts } =
     await import(pathToFileURL(join(scratch, 'fault-report-artifacts.mjs')).href)
-  const raw = readPinned(FAULT_REPORT_TEMPLATE_PATH, templateSha256)
+  const raw = readPinned(FAULT_REPORT_TEMPLATE_PATH)
   template = raw.toString('utf8')
   if (!raw.equals(Buffer.from(template))) throw new Error('固定排故模板不是完整的 UTF-8 文档')
   source = describeFaultReportTemplate(template, commit)
   if (source.source !== 'business:security-operations-expert' || source.commit !== commit
-    || source.path !== FAULT_REPORT_TEMPLATE_PATH || source.sha256 !== templateSha256) {
+    || source.path !== FAULT_REPORT_TEMPLATE_PATH || source.sha256 !== hash(raw)) {
     throw new Error('业务模板描述与固定来源不一致')
   }
   createFaultReportArtifacts(template, source)

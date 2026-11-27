@@ -46,6 +46,37 @@ test('目标离线记录可支持本次报告候选，但不填观测时区、�
   assert.equal(latestState('target', { ...input.target, online: false, status: 'PARTIAL' }, input.target).atoms.length, 0)
 })
 
+test('同资产的 SOC 当前可达记录可排除本轮目标离线，过期心跳与历史窗不改变该证据的适用范围', () => {
+  const signal = { source: 'PROBE_OR_COLLECTION_CONFIRMATION', outcome: 'reachable', validity: 'CURRENT',
+    observedAt: '2026-11-27T18:05:20.118321', validUntil: '2026-11-27T18:20:20.118321', supportsOnline: true }
+  const upstream = { ...input.target, online: 'online', stateEvidence: {
+    timeBasis: 'DATABASE_LOCAL', evaluatedAt: '2026-11-27T18:07:25.371543', online: 'online',
+    signals: [signal, { source: 'AGENT_HEARTBEAT', validity: 'EXPIRED', observedAt: '2026-11-10T08:57:59.298349', supportsOnline: false }],
+  } }
+  const makeReport = reply => ({ run_id, input, items: [check('target-soc-state', latestState('target', reply, input.target)),
+    check('portEvidence', portFacts(port, input))], causes: [candidate('target-offline'), candidate('service-not-listening')] })
+  const report = makeReport(upstream)
+  const [device, service] = assessBusinessSupport(report)
+  assert.equal(device.status, 'refuted')
+  assert.deepEqual(device.refutation.evidence_ids, ['target-current-probe'])
+  assert.equal(service.status, 'unknown')
+  assert.equal(report.items[0].source_observations[0].observedAt, signal.observedAt)
+  assert.equal(report.items[0].source_observations[1].validity, 'EXPIRED')
+  for (const delta of [{ validUntil: '2026-11-27T18:06:20.118321' }, { validity: 'EXPIRED' },
+    { outcome: 'unreachable' }, { observedAt: null }]) {
+    const invalid = { ...upstream, stateEvidence: { ...upstream.stateEvidence, signals: [{ ...signal, ...delta }] } }
+    assert.equal(assessBusinessSupport(makeReport(invalid))[0].status, 'unknown')
+  }
+  const contradictingProbe = { ...signal, outcome: 'unreachable', supportsOnline: false }
+  assert.equal(assessBusinessSupport(makeReport({ ...upstream,
+    stateEvidence: { ...upstream.stateEvidence, signals: [signal, contradictingProbe] },
+  }))[0].status, 'unknown')
+  assert.equal(assessBusinessSupport(makeReport({ ...upstream, assetId: 99 }))[0].status, 'unknown')
+  assert.equal(assessBusinessSupport({ ...report, scope: { time: { query_window: {
+    from: '2026-11-25T00:00:00Z', to: '2026-11-25T01:00:00Z',
+  } } } })[0].status, 'unknown')
+})
+
 test('精确流量去重并保留不同动作，不同目的项、失败及未知动作不伪造成因果或零匹配', () => {
   const [pass, deny, unset] = logs(['pass', 'reject', 'unset'])
   const reordered = Object.fromEntries(Object.entries(pass).reverse())

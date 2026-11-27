@@ -10,6 +10,8 @@ const records = (v: unknown): Value[] => Array.isArray(v) ? v.filter(object) : [
 const text = (v: unknown) => typeof v === 'string' ? v.trim() : ''
 const enumOf = (v: unknown) => text(v).toUpperCase()
 const timed = (v: unknown): v is string => typeof v === 'string' && /T.*(?:Z|[+-]\d{2}:\d{2})$/i.test(v) && Number.isFinite(Date.parse(v))
+export const socLocalTime = (v: unknown): v is string => typeof v === 'string'
+  && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?$/u.test(v) && Number.isFinite(Date.parse(`${v}Z`))
 const pairId = (input: Value) => `pair:${input.source.ip}->${input.target.ip}`
 const endpointLabel = (ip: string, port: number, protocol: string) => `${ip.includes(':') ? `[${ip}]` : ip}:${port}/${protocol.toUpperCase()}`
 const service = (input: Value) => endpointLabel(input.target.ip, input.port, input.protocol)
@@ -30,6 +32,18 @@ const latestAtom = (id: string, objectId: string, predicate: string, value: unkn
 const onlineValue = (value: unknown) => value === true || ['ONLINE', '在线'].includes(enumOf(value)) ? true
   : value === false || ['OFFLINE', '离线'].includes(enumOf(value)) ? false : null
 
+function currentProbe(signal: Value, evidence: Value) {
+  if (signal.source !== 'PROBE_OR_COLLECTION_CONFIRMATION' || signal.validity !== 'CURRENT') return false
+  const outcome = text(signal.outcome).toLowerCase()
+  if (outcome !== 'reachable' && outcome !== 'unreachable' || signal.supportsOnline !== (outcome === 'reachable')) return false
+  const clock = [signal.observedAt, evidence.evaluatedAt, signal.validUntil]
+  // Z is only an ordering aid for three values on the same SOC clock. Keep the original timestamps.
+  const values = evidence.timeBasis === 'DATABASE_LOCAL' && clock.every(socLocalTime)
+    ? clock.map(value => Date.parse(`${value}Z`)) : clock.map(value => timed(value) ? Date.parse(value) : NaN)
+  const [observed, evaluated, validUntil] = values
+  return observed <= evaluated && evaluated < validUntil
+}
+
 export function latestState(which: Side, current: unknown, asset: Value) {
   const p = object(current) ? current : {}, evidence = object(p.stateEvidence) ? p.stateEvidence : null
   const bound = p.assetId === asset.assetId && p.ip === asset.ip && Number.isSafeInteger(asset.assetId) && !!text(asset.ip)
@@ -40,19 +54,23 @@ export function latestState(which: Side, current: unknown, asset: Value) {
   const observedSignals = valid ? signals.filter(signal => signal.validity === 'VALID' && timed(signal.observedAt) && typeof signal.supportsOnline === 'boolean') : []
   const online = valid ? onlineValue(p.online) : null
   const evidenceOnline = onlineValue(evidence?.online)
+  const currentProbes = valid && evidence ? signals.filter(signal => currentProbe(signal, evidence)) : []
+  const probeConflict = new Set(currentProbes.map(signal => signal.supportsOnline)).size > 1
   const inconsistent = online !== null && evidenceOnline !== null && online !== evidenceOnline
     || online !== null && observedSignals.some(signal => signal.supportsOnline !== online)
-    || new Set(observedSignals.map(signal => signal.supportsOnline)).size > 1
+    || new Set(observedSignals.map(signal => signal.supportsOnline)).size > 1 || probeConflict
+  const hasCurrentProbe = online === true && !inconsistent && currentProbes.some(signal => signal.supportsOnline === true)
   const label = which === 'source' ? '源端' : '目标'
   const gaps: Gap[] = []
   if (!bound) gaps.push(gap('SOC状态返回对象与已核资产不一致'))
   else if (!valid) gaps.push(gap('SOC状态结果失败或不完整，当前状态待核查'))
   else if (inconsistent) gaps.push(gap('SOC在线标签和可核状态记录不一致，需核对各记录的适用时间与来源'))
   else if (online === null) gaps.push(gap('SOC未返回明确在线状态'))
-  if (valid && online !== null && !observedSignals.length) gaps.push(gap('SOC在线/离线标签仅为已有记录；无可核带时区状态信号，不等于本次真实响应或访问根因'))
+  if (valid && online !== null && !observedSignals.length && !hasCurrentProbe) gaps.push(gap('SOC在线/离线标签仅为已有记录；缺少可核的当前状态信号，不能确认设备响应或访问根因'))
   const atoms: Value[] = observedSignals.map((signal, index) => ({ ...latestAtom(`${which}-online-${index}`, `asset:${asset.assetId}`, `${which}-online`, signal.supportsOnline),
     cause_id: which === 'source' ? 'source-abnormal' : 'target-offline', observed_at: signal.observedAt }))
   if (online !== null && !inconsistent) atoms.push(latestAtom(`${which}-soc-latest`, `asset:${asset.assetId}`, `${which}-online`, online))
+  if (hasCurrentProbe) atoms.push(latestAtom(`${which}-current-probe`, `asset:${asset.assetId}`, `${which}-online`, true))
   return { assetId: asset.assetId, ip: asset.ip, online: valid && !inconsistent ? p.online : null, onlineBasis: valid ? p.onlineBasis : null,
     assetType: (bound && p.assetType) || asset.assetType || null, os: (bound && (p.os ?? p.osType)) || asset.os || null,
     stateEvidence: bound ? evidence : null, observation_mode: SOC_LATEST, source_observations, atoms, gaps,
@@ -271,7 +289,7 @@ const hasPathBlock = (input: Value, item: Value) => item.check === 'configuratio
   && (item.business_path?.complete === true && hasAbnormal(item, 'policy_checks')
     || observedAtom(item, pairId(input), 'path-verdict', v => v === 'DENY' || v === 'BLOCKED'))
 
-/** 只补足报告中的候选支持：SOC 最新记录无时区时不是时序判据，不进入确认/反驳，不驱动新请求。 */
+/** 只补足当前报告的候选，历史故障和新取证由各自的合同判断。 */
 export function assessBusinessSupport(report: Value) {
   const causes = records(report.causes), input = report.input
   if (!input?.source || !input.target || report.scope?.time?.query_window || input.from || input.to) return causes
@@ -284,6 +302,13 @@ export function assessBusinessSupport(report: Value) {
       case 'target-offline': {
         const side: Side = cause.id === 'source-abnormal' ? 'source' : 'target'
         const states = observed.filter(item => !records(item.conflicts).length && boundState(report, item, side, false))
+        const probe = `${side}-current-probe`
+        if (!input.faultStartedAt && !report.scope?.time?.fault_started_at && !states.length
+          && observed.some(item => !records(item.conflicts).length && boundState(report, item, side, true)
+          && records(item.atoms).some(atom => atom.id === probe))) {
+          return { ...cause, status: 'refuted', message: 'SOC 当前探测证据排除本轮设备离线；业务连接仍按独立证据判断。',
+            refutation: { status: 'refuted', evidence_ids: [probe] }, refutation_evidence_ids: [probe] }
+        }
         if (!observed.some(item => boundState(report, item, side, true))) support = states
         reason = 'SOC最新离线记录支持这一候选；未确认当前设备状态或该访问的因果关系。'
         break

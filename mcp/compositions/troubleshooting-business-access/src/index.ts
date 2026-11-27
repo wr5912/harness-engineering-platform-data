@@ -4,7 +4,7 @@ import { controlledDiagnosticProposal } from '@harness-platform/security-operati
 import { businessConfirmCriteria, normalizeDiagnosticAtoms } from '@harness-platform/security-operations/diagnostic-atoms.ts'
 import { unpack, rows, type Soc } from '@harness-platform/security-operations/action-api.ts'
 import { faultReportArtifacts } from './generated/fault-report/index.mjs'
-import { assessBusinessSupport, candidatePolicyFacts, enrichBusinessConclusion, flowFacts, latestState, pathFacts, policyFacts, portFacts, selectBusinessEvidence } from './business-evidence.ts'
+import { assessBusinessSupport, candidatePolicyFacts, enrichBusinessConclusion, flowFacts, latestState, pathFacts, policyFacts, portFacts, selectBusinessEvidence, socLocalTime } from './business-evidence.ts'
 import { buildConclusion } from '@harness-platform/security-operations/reports/conclusion.ts'
 import { diagnosticTime, candidateStates, evaluateCandidate } from '@harness-platform/security-operations/diagnostic-context.ts'
 import { eligiblePathTraffic, pathEventRead, pathTrafficRead, policyFlowRead, targetConnectionIdentity, targetConnectionRead, targetPortRead, toolPoolV1 } from './tool-pool-v1.ts'
@@ -119,9 +119,11 @@ function store(context: Context, check: string, status: string, facts: Value, re
   const sequence = ++context.shared.evidence_sequence
   const id = `${context.runId}:${context.nodeId}:${sequence}`
   // 快照asOf是读取快照时间，不冒充告警发生或终端观测时间。
-  const times = [...(facts.source_observations ?? []).map((entry: Value) => entry.observedAt)].filter(timed)
+  const sourceTimes = (facts.source_observations ?? []).map((entry: Value) => entry.observedAt)
+  const times = sourceTimes.filter(timed)
+  const usesSocClock = facts.stateEvidence?.timeBasis === 'DATABASE_LOCAL' && sourceTimes.some(socLocalTime)
   const fact = { ...redact(facts), id, node_id: context.nodeId, check, status, run_id: context.runId, recorded_at: new Date().toISOString(),
-    observed_at: times.length === 1 ? times[0] : null, source_timezone: times.length === 1 ? times[0].match(/(?:Z|[+-]\d{2}:\d{2})$/i)?.[0] : 'unknown',
+    observed_at: times.length === 1 ? times[0] : null, source_timezone: times.length === 1 ? times[0].match(/(?:Z|[+-]\d{2}:\d{2})$/i)?.[0] : usesSocClock ? 'DATABASE_LOCAL' : 'unknown',
     executed: receivedReceipts.length > 0 ? true : requestStarted ? null : false,
     execution_status: !requestStarted ? 'not_executed' : requestFailed ? 'failed' : receivedReceipts.length ? 'completed' : 'unknown',
     business_result: 'inconclusive', protocol: context.shared.input.protocol, port: context.shared.input.port,
@@ -133,7 +135,7 @@ function store(context: Context, check: string, status: string, facts: Value, re
       attempted: receipt.attempted, response_received: receipt.response_received,
       status: !receipt.attempted ? 'not_executed' : receipt.error ? 'failed' : receipt.response_received ? 'completed' : 'unknown',
       ...(receipt.error ? { error: receipt.error, error_code: receipt.error_code, http_status: receipt.http_status, mcp_status: receipt.mcp_status, stage: receipt.stage } : {}) })),
-    gaps: [...(facts.gaps ?? []), ...(!times.length ? [{ status: 'unknown', reason: '上游未提供可核带时区观测时间；查询窗口和记录时间不替代观测时间' }] : [])],
+    gaps: [...(facts.gaps ?? []), ...(!times.length && !usesSocClock ? [{ status: 'unknown', reason: '上游未提供可核观测时间；查询窗口和记录时间不替代观测时间' }] : [])],
     conflicts: facts.conflicts ?? [], atoms: Array.isArray(facts.atoms) ? facts.atoms : [], raw_receipt_refs: attemptedReceipts.filter(receipt => receipt.response_received).map(receipt => ({ run_id: context.runId, node_id: context.nodeId, receipt_id: receipt.id })) }
   recordProgress(context, { status: 'completed', completed: 1, total: 1, result: { kind: 'fault-check', status, item_count: 1, items: [fact], raw_receipts: receipts } })
   if (context.shared.diagnostic_loop?.defer_append) {
@@ -414,7 +416,8 @@ export function create(soc: Soc) {
       const reply = await read('master', 'get_soc_asset_by_asset_id', { assetId: asset.assetId }, config, context, receipts), current = reply.data
       if (current?.assetId !== asset.assetId || current?.ip !== asset.ip) throw new Error('状态返回对象与冻结资产不一致')
       const facts = latestState(which, current, asset)
-      return store(context, `${which}-soc-state`, 'unknown', { ...facts,
+      const status = facts.atoms.some(atom => atom.id === `${which}-current-probe`) ? 'observed' : 'unknown'
+      return store(context, `${which}-soc-state`, status, { ...facts,
         applicability: { status: 'applicable', reason: '既有SOC资产状态查询；不推定该形态具有心跳或终端动作能力', assetType: facts.assetType, os: facts.os },
       }, receipts)
     } catch (error: any) { if (error?.persistenceFailure) throw error; context.signal.throwIfAborted(); return store(context, `${which}-soc-state`, 'failed', { assetId: asset.assetId, ip: asset.ip, message: String(error.message) }, receipts) }

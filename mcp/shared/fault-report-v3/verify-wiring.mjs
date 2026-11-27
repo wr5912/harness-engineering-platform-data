@@ -7,10 +7,15 @@ import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync
 import { dirname, isAbsolute, join, resolve, sep } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
-const [mode, offlineVersion, ...extra] = process.argv.slice(2)
+const [mode, ...args] = process.argv.slice(2)
+const commitFlag = args.indexOf('--business-commit')
+const [, businessCommit] = commitFlag === -1 ? [] : args.splice(commitFlag, 2)
+const [offlineVersion, ...extra] = args
 assert.ok(!extra.length && ['--freeze', '--check', '--published'].includes(mode)
+  && (commitFlag === -1 || /^[a-f0-9]{40}$/u.test(businessCommit ?? ''))
+  && (mode !== '--published' || businessCommit)
   && (offlineVersion === undefined || (mode !== '--published' && /^[a-f0-9]{64}$/u.test(offlineVersion))),
-  '用法：node verify-wiring.mjs --freeze|--check [配套离线发布版本]；或 --published')
+  '用法：node verify-wiring.mjs --freeze|--check [配套离线发布版本] [--business-commit <完整业务提交>]；或 --published --business-commit <完整业务提交>')
 const root = fileURLToPath(new URL('../../../', import.meta.url))
 const program = process.env.HARNESS_PROGRAM_ROOT
 assert.ok(program && isAbsolute(program), '需使用实际程序根 HARNESS_PROGRAM_ROOT')
@@ -29,6 +34,7 @@ const { catalog } = readCompositions(index)
 const scratchRoot = join(root, '.local')
 const expectedSource = (await import(pathToFileURL(join(base(ids[0]), 'src/generated/fault-report/index.mjs')).href)).templateSource
 assert.match(expectedSource.commit, /^[a-f0-9]{40}$/u)
+if (businessCommit) assert.equal(expectedSource.commit, businessCommit, '包内模板来源与本次业务交付提交不一致')
 assert.deepEqual(expectedSource, (await import(pathToFileURL(join(base(ids[1]), 'src/generated/fault-report/index.mjs')).href)).templateSource)
 const offline = json(join(base(ids[0]), 'composition.json'))
 const requiredOfflineVersion = mode === '--published' ? offline.publishedVersionId : offlineVersion
