@@ -71,6 +71,19 @@
         "sourceAssetId",
         "externalId"
       ]
+    },
+    {
+      "serverId": "ai-soc-master",
+      "operationId": "list_soc_asset",
+      "kind": "read",
+      "target": "http://172.16.138.223:18087/soc/asset/list",
+      "method": "GET",
+      "queryParameters": [
+        "ip",
+        "pageNum",
+        "pageSize",
+        "includeUnits"
+      ]
     }
   ],
   "gateway": {
