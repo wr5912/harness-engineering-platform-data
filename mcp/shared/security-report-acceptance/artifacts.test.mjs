@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { renderArtifacts as inspection } from './inspection.ts'
 import { renderArtifacts as fault } from './fault.ts'
+import { renderArtifacts as faultWithTemplateProvenance } from './fault-with-template-provenance.ts'
 import { faultTemplate, inspectionTemplate } from './templates.generated.ts'
 
 const html = 'text/html; charset=utf-8', json = 'application/json', markdown = 'text/markdown; charset=utf-8'
@@ -78,6 +79,41 @@ for (const [composition, digest, kind] of [
   })
 }
 
+const fixedFaultSha = '66bd9f4f368912d7ba2a63cd5fa9d3e0b52b0aad3fc16c692f40b888c1497168'
+const fixedFaultSource = 'business:security-operations-expert@8b3ae70acbac876cb7605bcea6f5ba6fe287c96f'
+
+function assertCompleteFaultTemplate(body) {
+  // Recover all source bytes, not just the meta digest, stylesheet, or executable scripts.
+  const authored = body.replace(/<meta http-equiv="Content-Security-Policy" content="[^"]+">/u, '')
+    .replace(`<meta name="report-template-source" content="${fixedFaultSource}">`, '')
+    .replace(`<meta name="report-template-sha256" content="${fixedFaultSha}">`, '')
+    .replace(/(<title>)[^<]*(<\/title>)/u, '$1{{TITLE}}$2')
+    .replace(/(<script type="application\/json" id="evidence-data">)\[\](<\/script>)/u, '$1{{EVIDENCE_DATA}}$2')
+    .replace(/(<script id="fault-presentation-data" type="application\/json">)[\s\S]*?(<\/script>)/u, '$1__FAULT_PRESENTATION_DATA__$2')
+  assert.equal(authored, faultTemplate.html)
+  assert.equal(createHash('sha256').update(authored).digest('hex'), fixedFaultSha)
+  assert.match(body, /data-fault-resource="print"/u)
+  assert.match(body, /<input type="checkbox" data-print-raw>含原始证据/u)
+  assert.match(body, /await window\.dsh\.requestResource\(action, 'report'\)/u)
+  assert.match(body, /const includeRaw = printView && printRaw\.checked;\s*printEvidence\.querySelectorAll\('\[data-evidence-raw\]'\)\.forEach\(raw => \{ raw\.hidden = !includeRaw; \}\)/u)
+  assert.match(body, /@media print\s*\{[\s\S]*?\.report-toc a,\.ref\) \{ display:none !important; \}[\s\S]*?\.print-control\) \{ display:none !important; \}/u)
+}
+
+function assertCandidateDetails(oldArtifacts, candidateArtifacts) {
+  assert.deepEqual(candidateArtifacts.filter(item => item.id !== 'details'), oldArtifacts.filter(item => item.id !== 'details'))
+  const old = oldArtifacts.find(item => item.id === 'details')
+  const candidate = candidateArtifacts.find(item => item.id === 'details')
+  const { report_template: base, ...oldEvidence } = JSON.parse(old.body)
+  const { report_template: actual, base_report_template, ...evidence } = JSON.parse(candidate.body)
+  assert.deepEqual(actual, { source: fixedFaultSource, path: faultTemplate.path, sha256: fixedFaultSha })
+  assert.notEqual(base.sha256, actual.sha256)
+  assert.deepEqual(base_report_template, base)
+  assert.deepEqual(evidence, oldEvidence)
+  assert.deepEqual({ ...candidate, body: candidate.body
+    .replace(/\n  "report_template": \{[\s\S]*?\n  \},/u, '')
+    .replace('\n  "base_report_template": ', '\n  "report_template": ') }, old)
+}
+
 function faultInputs(kind, raw = '原始回执') {
   const result = { run_id: runId, kind, raw_receipts: [{ id: 'receipt-1', privateKey: '不会进入 HTML' }], items: [] }
   const scope = kind === 'business-access' ? { source: { ip: '192.0.2.10' }, target: { ip: '192.0.2.11' } } : { asset: { assetId: 12, ip: '192.0.2.20' } }
@@ -109,6 +145,27 @@ for (const kind of ['business-access', 'device-offline']) {
   })
 }
 
+test('新派生入口仅替换基础元数据，不重排其他明细字节，拒绝不明确的基础来源', () => {
+  const { result, artifacts } = faultInputs('business-access')
+  const [report, details, chat] = artifacts
+  const base = { source: 'business:security-operations-expert', commit: 'base-commit', path: faultTemplate.path,
+    sha256: '1'.repeat(64), rendererSha256: '2'.repeat(64) }
+  const data = { ...result, nested: { report_template: base }, sample: 1, report_template: base }
+  const withDetails = value => [report, { ...details, body: value }, chat]
+  const original = withDetails(JSON.stringify(data, null, 2).replace('"sample": 1', '"sample": 1.00') + '\n')
+  assert.strictEqual(fault(result, original)[1], original[1])
+  assertCandidateDetails(fault(result, original), faultWithTemplateProvenance(result, original))
+  for (const invalid of [result, { ...data, base_report_template: base }, { ...data, report_template: { ...base, sha256: fixedFaultSha } }]) {
+    assert.throws(() => faultWithTemplateProvenance(result, withDetails(JSON.stringify(invalid, null, 2))), /基础模板元数据/u)
+  }
+  assert.throws(() => faultWithTemplateProvenance(result, withDetails(JSON.stringify(data))), /缺少唯一的基础模板元数据字段/u)
+  const body = JSON.stringify(data, null, 2).replace('\n  "sample": 1,', '\n  "report_template": null,')
+  assert.throws(() => faultWithTemplateProvenance(result, withDetails(body)), /缺少唯一的基础模板元数据字段/u)
+  const member = `\n  "report_template": ${JSON.stringify(base, null, 2).replaceAll('\n', '\n  ')}`
+  const nestedOnly = `{"run_id":"${runId}","kind":"business-access","nested":{${member}\n},"report_template":${JSON.stringify(base)}}`
+  assert.throws(() => faultWithTemplateProvenance(result, withDetails(nestedOnly)), /不是顶层字段/u)
+})
+
 test('拒绝排故异 Run、异类型、异事实及错配回执，不恢复任何旧报告', () => {
   const { result, artifacts, projected, compact, doc } = faultInputs('business-access')
   const [report, details, chat] = artifacts
@@ -135,6 +192,9 @@ for (const [composition, digest, kind] of [
     }
     const original = await workflow.artifacts(result)
     const projected = fault(result, original)
+    const candidate = faultWithTemplateProvenance(result, original)
+    assertCandidateDetails(projected, candidate)
+    for (const id of ['report', 'chat']) assertCompleteFaultTemplate(candidate.find(item => item.id === id).body)
     const oldReport = original.find(item => item.id === 'report')
     const newReport = projected.find(item => item.id === 'report')
     const oldBody = dataIsland(oldReport.body, 'fault-presentation-data')
