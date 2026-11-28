@@ -1,10 +1,9 @@
 import { createHash } from 'node:crypto'
 import { realpathSync } from 'node:fs'
 import { access, mkdir, readFile, readdir, symlink, writeFile } from 'node:fs/promises'
-import { createRequire } from 'node:module'
+import { createRequire, isBuiltin, registerHooks } from 'node:module'
 import { dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { registerHooks } from 'node:module'
 
 const directory = dirname(fileURLToPath(import.meta.url))
 const programRoot = process.env.HARNESS_PROGRAM_ROOT ? realpathSync(process.env.HARNESS_PROGRAM_ROOT) : undefined
@@ -120,6 +119,15 @@ const compiled = await build({ absWorkingDir: programRoot, entryPoints: [join(di
   } }],
 })
 const compiledInputs = new Map(Object.entries(compiled.metafile.inputs).map(([path, input]) => [resolve(programRoot, path), input]))
+// 组合内部模块随制品交付，只有程序仓声明的依赖和内置模块可以留作外部导入。
+const platformManifest = programRequire('./package.json')
+const platformDependencies = new Set(['dependencies', 'optionalDependencies', 'peerDependencies', 'devDependencies']
+  .flatMap(field => Object.keys(platformManifest[field] ?? {})))
+for (const { path, external } of Object.values(compiled.metafile.outputs).flatMap(entry => entry.imports)) {
+  if (!external || isBuiltin(path)) continue
+  const packageName = path.split('/').slice(0, path.startsWith('@') ? 2 : 1).join('/')
+  if (!platformDependencies.has(packageName)) throw new Error(`安全运营扩展引用了未声明的外部依赖：${path}；组合内部模块应随制品打包`)
+}
 // esbuild 将对象常量记为虚拟导入，静态业务导出无额外模块依赖。
 for (const { file, label } of extensionLeaves) {
   const input = compiledInputs.get(file)

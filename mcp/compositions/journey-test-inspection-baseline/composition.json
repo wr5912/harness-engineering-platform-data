@@ -1,0 +1,42 @@
+{
+  "id": "journey-test-inspection-baseline",
+  "versions": [
+    {
+      "versionId": "514ecb53653512cbafdb4d318564d8b0c0e005dee4dd680374af8d3de0376109",
+      "publishedAt": "2026-11-27T02:48:25.930Z",
+      "config": {
+        "toolName": "journey-test-inspection_baseline",
+        "title": "旅程测试 · 基线检查",
+        "description": "旅程测试。使用本机 Mock 上游执行原有流程。按SOC原子状态检查：未绑定模板和未采集数据为明确业务结论，不作为通过，也不单凭unknown认定未完成；失败独立保留。",
+        "connectionId": "platform-compositions",
+        "implementation": "2be5bf3be805123b9c19575c4086cdbd002ad61504ce3cd7d755eb5a1fe2478a",
+        "workflow": "journey-test-inspection-baseline",
+        "connections": {
+          "master": "journey-test-ai-soc-master",
+          "ingest": "journey-test-ai-soc-ingest"
+        },
+        "kind": "workflow",
+        "engine": "lfx",
+        "flowDigest": "b25ddd96a0c84337e3e57350b0c6c4227b5e75756e87c058e2c9c222df261de4"
+      },
+      "implementationDigest": "2be5bf3be805123b9c19575c4086cdbd002ad61504ce3cd7d755eb5a1fe2478a"
+    }
+  ],
+  "published": {
+    "toolName": "journey-test-inspection_baseline",
+    "title": "旅程测试 · 基线检查",
+    "description": "旅程测试。使用本机 Mock 上游执行原有流程。按SOC原子状态检查：未绑定模板和未采集数据为明确业务结论，不作为通过，也不单凭unknown认定未完成；失败独立保留。",
+    "connectionId": "platform-compositions",
+    "implementation": "2be5bf3be805123b9c19575c4086cdbd002ad61504ce3cd7d755eb5a1fe2478a",
+    "workflow": "journey-test-inspection-baseline",
+    "connections": {
+      "master": "journey-test-ai-soc-master",
+      "ingest": "journey-test-ai-soc-ingest"
+    },
+    "kind": "workflow",
+    "engine": "lfx",
+    "flowDigest": "b25ddd96a0c84337e3e57350b0c6c4227b5e75756e87c058e2c9c222df261de4",
+    "publishedAt": "2026-11-27T02:48:25.930Z"
+  },
+  "publishedVersionId": "514ecb53653512cbafdb4d318564d8b0c0e005dee4dd680374af8d3de0376109"
+}

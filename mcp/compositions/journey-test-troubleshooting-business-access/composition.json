@@ -1,0 +1,62 @@
+{
+  "id": "journey-test-troubleshooting-business-access",
+  "versions": [
+    {
+      "versionId": "a5e44b19344c2bcf35384752e0a18f3806c992433a6e1f3c49a1245af2bd4169",
+      "publishedAt": "2026-11-27T02:51:17.876Z",
+      "config": {
+        "toolName": "journey-test-diagnose_business_access",
+        "title": "旅程测试 · 业务访问故障排查",
+        "description": "旅程测试。使用本机 Mock 上游执行原有流程。使用既有 SOC 记录逐轮只读排查业务访问。按资产归属归并同设备条目；有多个设备时返回端点候选与未执行检查。原 Run 留存已核实事实、根因依据、缺口与可复核建议。不主动探测、不写配置、不处置。",
+        "connectionId": "platform-compositions",
+        "readonly": true,
+        "implementation": "882651fc5966a8a827b3814eb1ddf06764e6592014ce4aa058fea5336c19f42e",
+        "workflow": "journey-test-troubleshooting-business-access",
+        "connections": {
+          "detect": "journey-test-ai-soc-detect",
+          "graph": "journey-test-ai-soc-graph",
+          "master": "journey-test-ai-soc-master"
+        },
+        "options": {
+          "fixedDependencies": [
+            {
+              "compositionId": "journey-test-troubleshooting-device-offline",
+              "versionId": "45c43233ce92d0e26de89bbb0b0d022dccca403f811de333fa43b24e6d175601"
+            }
+          ]
+        },
+        "kind": "workflow",
+        "engine": "lfx",
+        "flowDigest": "25dfa36a97de85d72a871b5f9dacccf5b361afe4dfb6227b7c78d6b06aa093e1"
+      },
+      "implementationDigest": "882651fc5966a8a827b3814eb1ddf06764e6592014ce4aa058fea5336c19f42e"
+    }
+  ],
+  "published": {
+    "toolName": "journey-test-diagnose_business_access",
+    "title": "旅程测试 · 业务访问故障排查",
+    "description": "旅程测试。使用本机 Mock 上游执行原有流程。使用既有 SOC 记录逐轮只读排查业务访问。按资产归属归并同设备条目；有多个设备时返回端点候选与未执行检查。原 Run 留存已核实事实、根因依据、缺口与可复核建议。不主动探测、不写配置、不处置。",
+    "connectionId": "platform-compositions",
+    "readonly": true,
+    "implementation": "882651fc5966a8a827b3814eb1ddf06764e6592014ce4aa058fea5336c19f42e",
+    "workflow": "journey-test-troubleshooting-business-access",
+    "connections": {
+      "detect": "journey-test-ai-soc-detect",
+      "graph": "journey-test-ai-soc-graph",
+      "master": "journey-test-ai-soc-master"
+    },
+    "options": {
+      "fixedDependencies": [
+        {
+          "compositionId": "journey-test-troubleshooting-device-offline",
+          "versionId": "45c43233ce92d0e26de89bbb0b0d022dccca403f811de333fa43b24e6d175601"
+        }
+      ]
+    },
+    "kind": "workflow",
+    "engine": "lfx",
+    "flowDigest": "25dfa36a97de85d72a871b5f9dacccf5b361afe4dfb6227b7c78d6b06aa093e1",
+    "publishedAt": "2026-11-27T02:51:17.876Z"
+  },
+  "publishedVersionId": "a5e44b19344c2bcf35384752e0a18f3806c992433a6e1f3c49a1245af2bd4169"
+}

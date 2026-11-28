@@ -144,6 +144,102 @@
         "name": "Authorization",
         "value": "1"
       }
+    },
+    {
+      "id": "journey-test-ai-soc-correlate",
+      "enabled": false,
+      "specUrl": "http://127.0.0.1:18085/v3/api-docs/mcp",
+      "tools": {
+        "mode": "all",
+        "names": []
+      },
+      "auth": {
+        "type": "none"
+      }
+    },
+    {
+      "id": "journey-test-ai-soc-detect",
+      "enabled": false,
+      "specUrl": "http://127.0.0.1:18084/v3/api-docs/mcp",
+      "tools": {
+        "mode": "all",
+        "names": []
+      },
+      "auth": {
+        "type": "none"
+      }
+    },
+    {
+      "id": "journey-test-ai-soc-event",
+      "enabled": false,
+      "specUrl": "http://127.0.0.1:8083/v3/api-docs/mcp",
+      "tools": {
+        "mode": "all",
+        "names": []
+      },
+      "auth": {
+        "type": "none"
+      }
+    },
+    {
+      "id": "journey-test-ai-soc-graph",
+      "enabled": false,
+      "specUrl": "http://127.0.0.1:18088/v3/api-docs/mcp",
+      "tools": {
+        "mode": "all",
+        "names": []
+      },
+      "auth": {
+        "type": "none"
+      }
+    },
+    {
+      "id": "journey-test-ai-soc-ingest",
+      "enabled": false,
+      "specUrl": "http://127.0.0.1:18081/v3/api-docs/mcp",
+      "tools": {
+        "mode": "all",
+        "names": []
+      },
+      "auth": {
+        "type": "none"
+      }
+    },
+    {
+      "id": "journey-test-ai-soc-master",
+      "enabled": false,
+      "specUrl": "http://127.0.0.1:18087/v3/api-docs/mcp",
+      "tools": {
+        "mode": "all",
+        "names": []
+      },
+      "auth": {
+        "type": "none"
+      }
+    },
+    {
+      "id": "journey-test-ai-soc-response",
+      "enabled": false,
+      "specUrl": "http://127.0.0.1:18083/v3/api-docs/mcp",
+      "tools": {
+        "mode": "all",
+        "names": []
+      },
+      "auth": {
+        "type": "none"
+      }
+    },
+    {
+      "id": "journey-test-host",
+      "enabled": false,
+      "specUrl": "https://127.0.0.1:8443/app/v2/api-docs",
+      "tools": {
+        "mode": "all",
+        "names": []
+      },
+      "auth": {
+        "type": "none"
+      }
     }
   ],
   "groups": [
@@ -162,8 +258,8 @@
           ],
           "resourceUris": [],
           "resourceTemplates": [
-            "http://172.17.0.1:18085/correlate/incident/{incidentId}",
-            "http://172.17.0.1:18085/correlate/reasoning/rules/{ruleId}"
+            "http://172.16.138.223:18085/correlate/incident/{incidentId}",
+            "http://172.16.138.223:18085/correlate/reasoning/rules/{ruleId}"
           ]
         },
         {
@@ -182,18 +278,18 @@
           ],
           "resourceUris": [],
           "resourceTemplates": [
-            "http://172.17.0.1:18088/graph/enrich/topology/{assetId}",
-            "http://172.17.0.1:18088/graph/identity/asset/{assetId}/accounts"
+            "http://172.16.138.223:18088/graph/enrich/topology/{assetId}",
+            "http://172.16.138.223:18088/graph/identity/asset/{assetId}/accounts"
           ]
         },
         {
           "serverId": "ai-soc-detect",
           "names": [],
           "resourceUris": [
-            "http://172.17.0.1:18084/detect/whitelist/list"
+            "http://172.16.138.223:18084/detect/whitelist/list"
           ],
           "resourceTemplates": [
-            "http://172.17.0.1:18084/detect/alert/{alertId}"
+            "http://172.16.138.223:18084/detect/alert/{alertId}"
           ]
         },
         {
@@ -201,7 +297,7 @@
           "names": [],
           "resourceUris": [],
           "resourceTemplates": [
-            "http://172.17.0.1:18081/admin/ingest/devices/by-asset/{assetId}"
+            "http://172.16.138.223:18081/admin/ingest/devices/by-asset/{assetId}"
           ]
         },
         {
@@ -209,9 +305,9 @@
           "names": [],
           "resourceUris": [],
           "resourceTemplates": [
-            "http://172.17.0.1:18087/soc/asset/{assetId}",
-            "http://172.17.0.1:18087/soc/asset/{assetId}/importance",
-            "http://172.17.0.1:18087/soc/asset/{assetId}/biz-systems"
+            "http://172.16.138.223:18087/soc/asset/{assetId}",
+            "http://172.16.138.223:18087/soc/asset/{assetId}/importance",
+            "http://172.16.138.223:18087/soc/asset/{assetId}/biz-systems"
           ]
         }
       ]
@@ -228,10 +324,10 @@
           "names": [],
           "resourceUris": [],
           "resourceTemplates": [
-            "http://172.17.0.1:18085/correlate/reasoning/rules/{ruleId}",
-            "http://172.17.0.1:18085/correlate/incident/{incidentId}",
-            "http://172.17.0.1:18085/correlate/incident/{incidentId}/judgements",
-            "http://172.17.0.1:18085/correlate/incident/judgement/{judgementId}/report"
+            "http://172.16.138.223:18085/correlate/reasoning/rules/{ruleId}",
+            "http://172.16.138.223:18085/correlate/incident/{incidentId}",
+            "http://172.16.138.223:18085/correlate/incident/{incidentId}/judgements",
+            "http://172.16.138.223:18085/correlate/incident/judgement/{judgementId}/report"
           ]
         }
       ]
@@ -245,10 +341,10 @@
             "get_resp_actions_device_agents"
           ],
           "resourceUris": [
-            "http://172.17.0.1:18083/resp/action-defs"
+            "http://172.16.138.223:18083/resp/action-defs"
           ],
           "resourceTemplates": [
-            "http://172.17.0.1:18083/resp/actions/{actionKey}/target-candidates"
+            "http://172.16.138.223:18083/resp/actions/{actionKey}/target-candidates"
           ]
         },
         {
@@ -269,9 +365,9 @@
           ],
           "resourceUris": [],
           "resourceTemplates": [
-            "http://172.17.0.1:18087/soc/asset/{assetId}",
-            "http://172.17.0.1:18087/soc/asset/{assetId}/vulnerabilities",
-            "http://172.17.0.1:18087/soc/asset/{assetId}/source-records"
+            "http://172.16.138.223:18087/soc/asset/{assetId}",
+            "http://172.16.138.223:18087/soc/asset/{assetId}/vulnerabilities",
+            "http://172.16.138.223:18087/soc/asset/{assetId}/source-records"
           ]
         },
         {
@@ -281,7 +377,7 @@
           ],
           "resourceUris": [],
           "resourceTemplates": [
-            "http://172.17.0.1:18081/admin/ingest/devices/by-asset/{assetId}"
+            "http://172.16.138.223:18081/admin/ingest/devices/by-asset/{assetId}"
           ]
         }
       ]
@@ -319,10 +415,10 @@
           ],
           "resourceUris": [],
           "resourceTemplates": [
-            "http://172.17.0.1:18087/soc/discovery/tasks/{taskId}",
-            "http://172.17.0.1:18087/soc/discovery/tasks/{taskId}/scope",
-            "http://172.17.0.1:18087/soc/asset/{assetId}",
-            "http://172.17.0.1:18087/soc/asset/list{?pageNum,pageSize,ip,hostname,keyword,source,layerId,excludeLayerId,online,assetType,vendor,status,techStatus,deptId,sortField,sortOrder,collectionStatus,collectAnomaly,modelIds,includeUnits,assetView,rootOnly,hostAssetId,bizIds,bizAssociation}"
+            "http://172.16.138.223:18087/soc/discovery/tasks/{taskId}",
+            "http://172.16.138.223:18087/soc/discovery/tasks/{taskId}/scope",
+            "http://172.16.138.223:18087/soc/asset/{assetId}",
+            "http://172.16.138.223:18087/soc/asset/list{?pageNum,pageSize,ip,hostname,keyword,source,layerId,excludeLayerId,online,assetType,vendor,status,techStatus,deptId,sortField,sortOrder,collectionStatus,collectAnomaly,modelIds,includeUnits,assetView,rootOnly,hostAssetId,bizIds,bizAssociation}"
           ]
         },
         {
@@ -350,14 +446,14 @@
           ],
           "resourceUris": [],
           "resourceTemplates": [
-            "http://172.17.0.1:18081/admin/ingest/dispatch/dispatchable-devices{?configKind,operation}",
-            "http://172.17.0.1:18081/admin/dispatch/task/policy-configs{?deviceId,configKind,operation}",
-            "http://172.17.0.1:18081/admin/dispatch/task/input-fields{?deviceId,configKind,operation,policyConfigKey}",
-            "http://172.17.0.1:18081/admin/dispatch/task/{id}",
-            "http://172.17.0.1:18081/admin/dispatch/task{?status,name,operator,createTimeBegin,createTimeEnd,pageNum,pageSize}",
-            "http://172.17.0.1:18081/admin/dispatch/task/{id}/tracking",
-            "http://172.17.0.1:18081/admin/dispatch/task/{id}/dry-run",
-            "http://172.17.0.1:18081/admin/dispatch/task/by-workflow/{instanceId}/tracking"
+            "http://172.16.138.223:18081/admin/ingest/dispatch/dispatchable-devices{?configKind,operation}",
+            "http://172.16.138.223:18081/admin/dispatch/task/policy-configs{?deviceId,configKind,operation}",
+            "http://172.16.138.223:18081/admin/dispatch/task/input-fields{?deviceId,configKind,operation,policyConfigKey}",
+            "http://172.16.138.223:18081/admin/dispatch/task/{id}",
+            "http://172.16.138.223:18081/admin/dispatch/task{?status,name,operator,createTimeBegin,createTimeEnd,pageNum,pageSize}",
+            "http://172.16.138.223:18081/admin/dispatch/task/{id}/tracking",
+            "http://172.16.138.223:18081/admin/dispatch/task/{id}/dry-run",
+            "http://172.16.138.223:18081/admin/dispatch/task/by-workflow/{instanceId}/tracking"
           ]
         },
         {
@@ -366,17 +462,17 @@
             "execute_resp_agent_actions"
           ],
           "resourceUris": [
-            "http://172.17.0.1:18083/resp/action-defs"
+            "http://172.16.138.223:18083/resp/action-defs"
           ],
           "resourceTemplates": [
-            "http://172.17.0.1:18083/resp/action-defs/{actionKey}",
-            "http://172.17.0.1:18083/resp/actions/{actionKey}/target-candidates",
-            "http://172.17.0.1:18083/resp/actions/device-agents{?deviceId}",
-            "http://172.17.0.1:18083/resp/agent/actions/executions{?requestId}",
-            "http://172.17.0.1:18083/resp/actions/executions{?pageNum,pageSize,incidentId}",
-            "http://172.17.0.1:18083/resp/actions/executions/{id}",
-            "http://172.17.0.1:18083/resp/actions/by-workflow/{instanceId}/tracking",
-            "http://172.17.0.1:18083/resp/actions/recommend{?incidentId}"
+            "http://172.16.138.223:18083/resp/action-defs/{actionKey}",
+            "http://172.16.138.223:18083/resp/actions/{actionKey}/target-candidates",
+            "http://172.16.138.223:18083/resp/actions/device-agents{?deviceId}",
+            "http://172.16.138.223:18083/resp/agent/actions/executions{?requestId}",
+            "http://172.16.138.223:18083/resp/actions/executions{?pageNum,pageSize,incidentId}",
+            "http://172.16.138.223:18083/resp/actions/executions/{id}",
+            "http://172.16.138.223:18083/resp/actions/by-workflow/{instanceId}/tracking",
+            "http://172.16.138.223:18083/resp/actions/recommend{?incidentId}"
           ]
         },
         {
@@ -387,8 +483,8 @@
           ],
           "resourceUris": [],
           "resourceTemplates": [
-            "http://172.17.0.1:18088/graph/assets/search{?q,limit,assetTypes}",
-            "http://172.17.0.1:18088/graph/resolve/ip-host{?ip}"
+            "http://172.16.138.223:18088/graph/assets/search{?q,limit,assetTypes}",
+            "http://172.16.138.223:18088/graph/resolve/ip-host{?ip}"
           ]
         },
         {
@@ -396,7 +492,7 @@
           "names": [],
           "resourceUris": [],
           "resourceTemplates": [
-            "http://172.17.0.1:18085/correlate/incident{?status,severity,incidentType,minConfidence,maxConfidence,createdFrom,createdTo,orderBy,source,judgeStatus,judgeVerdict,judgeValidationStatus,pageNum,pageSize}"
+            "http://172.16.138.223:18085/correlate/incident{?status,severity,incidentType,minConfidence,maxConfidence,createdFrom,createdTo,orderBy,source,judgeStatus,judgeVerdict,judgeValidationStatus,pageNum,pageSize}"
           ]
         }
       ]
@@ -440,8 +536,8 @@
           "names": [],
           "resourceUris": [],
           "resourceTemplates": [
-            "http://172.17.0.1:18087/soc/asset/list{?pageNum,pageSize,ip,hostname,keyword,source,layerId,excludeLayerId,online,assetType,vendor,status,techStatus,deptId,sortField,sortOrder,collectionStatus,collectAnomaly,modelIds,includeUnits,assetView,rootOnly,hostAssetId,bizIds,bizAssociation}",
-            "http://172.17.0.1:18087/soc/asset/{assetId}"
+            "http://172.16.138.223:18087/soc/asset/list{?pageNum,pageSize,ip,hostname,keyword,source,layerId,excludeLayerId,online,assetType,vendor,status,techStatus,deptId,sortField,sortOrder,collectionStatus,collectAnomaly,modelIds,includeUnits,assetView,rootOnly,hostAssetId,bizIds,bizAssociation}",
+            "http://172.16.138.223:18087/soc/asset/{assetId}"
           ]
         },
         {
@@ -449,9 +545,9 @@
           "names": [],
           "resourceUris": [],
           "resourceTemplates": [
-            "http://172.17.0.1:18088/graph/composed{?bizId,zoneId,showEndpoints,timeFrom,timeTo,deptId,assetIds,includeSegments,relationType}",
-            "http://172.17.0.1:18088/graph/coverage{?bizId,zoneId,showEndpoints,timeFrom,timeTo,deptId,assetIds}",
-            "http://172.17.0.1:18088/graph/node-detail{?vid}"
+            "http://172.16.138.223:18088/graph/composed{?bizId,zoneId,showEndpoints,timeFrom,timeTo,deptId,assetIds,includeSegments,relationType}",
+            "http://172.16.138.223:18088/graph/coverage{?bizId,zoneId,showEndpoints,timeFrom,timeTo,deptId,assetIds}",
+            "http://172.16.138.223:18088/graph/node-detail{?vid}"
           ]
         },
         {
@@ -459,15 +555,15 @@
           "names": [],
           "resourceUris": [],
           "resourceTemplates": [
-            "http://172.17.0.1:18085/correlate/incident{?status,severity,incidentType,minConfidence,maxConfidence,createdFrom,createdTo,orderBy,source,judgeStatus,judgeVerdict,judgeValidationStatus,pageNum,pageSize}",
-            "http://172.17.0.1:18085/correlate/incident/stats{?status,severity,incidentType,createdFrom,createdTo}",
-            "http://172.17.0.1:18085/correlate/incident/trend{?days,status,severity,incidentType,createdFrom,createdTo}",
-            "http://172.17.0.1:18085/correlate/incident/severity-distribution{?status,severity,incidentType,createdFrom,createdTo}",
-            "http://172.17.0.1:18085/correlate/incident/{incidentId}",
-            "http://172.17.0.1:18085/correlate/incident/{incidentId}/reasoning-chain",
-            "http://172.17.0.1:18085/correlate/incident/{incidentId}/judgements",
-            "http://172.17.0.1:18085/correlate/incident/{incidentId}/evidence/{ref}{?includeAlertOriginal}",
-            "http://172.17.0.1:18085/correlate/incident/judgement/{judgementId}/report"
+            "http://172.16.138.223:18085/correlate/incident{?status,severity,incidentType,minConfidence,maxConfidence,createdFrom,createdTo,orderBy,source,judgeStatus,judgeVerdict,judgeValidationStatus,pageNum,pageSize}",
+            "http://172.16.138.223:18085/correlate/incident/stats{?status,severity,incidentType,createdFrom,createdTo}",
+            "http://172.16.138.223:18085/correlate/incident/trend{?days,status,severity,incidentType,createdFrom,createdTo}",
+            "http://172.16.138.223:18085/correlate/incident/severity-distribution{?status,severity,incidentType,createdFrom,createdTo}",
+            "http://172.16.138.223:18085/correlate/incident/{incidentId}",
+            "http://172.16.138.223:18085/correlate/incident/{incidentId}/reasoning-chain",
+            "http://172.16.138.223:18085/correlate/incident/{incidentId}/judgements",
+            "http://172.16.138.223:18085/correlate/incident/{incidentId}/evidence/{ref}{?includeAlertOriginal}",
+            "http://172.16.138.223:18085/correlate/incident/judgement/{judgementId}/report"
           ]
         }
       ]
@@ -506,6 +602,350 @@
           "resourceUris": [],
           "resourceTemplates": [
             "http://172.16.138.223:18087/soc/asset/{assetId}"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "journey-test-threat-analysis",
+      "members": [
+        {
+          "serverId": "journey-test-ai-soc-correlate",
+          "names": [
+            "get_correlate_incident_judge_pending",
+            "create_incident_judgement_claim",
+            "update_incident_judgement_result",
+            "create_correlate_incident_judgement_fail",
+            "get_correlate_threat_intel",
+            "get_correlate_intel_check"
+          ],
+          "resourceUris": [],
+          "resourceTemplates": [
+            "http://127.0.0.1:18085/correlate/incident/{incidentId}",
+            "http://127.0.0.1:18085/correlate/reasoning/rules/{ruleId}"
+          ]
+        },
+        {
+          "serverId": "journey-test-ai-soc-event",
+          "names": [
+            "search_event"
+          ],
+          "resourceUris": [],
+          "resourceTemplates": []
+        },
+        {
+          "serverId": "journey-test-ai-soc-graph",
+          "names": [
+            "get_graph_lm_login_sequence",
+            "get_graph_flow_host_pair_ports"
+          ],
+          "resourceUris": [],
+          "resourceTemplates": [
+            "http://127.0.0.1:18088/graph/enrich/topology/{assetId}",
+            "http://127.0.0.1:18088/graph/identity/asset/{assetId}/accounts"
+          ]
+        },
+        {
+          "serverId": "journey-test-ai-soc-detect",
+          "names": [],
+          "resourceUris": [
+            "http://127.0.0.1:18084/detect/whitelist/list"
+          ],
+          "resourceTemplates": [
+            "http://127.0.0.1:18084/detect/alert/{alertId}"
+          ]
+        },
+        {
+          "serverId": "journey-test-ai-soc-ingest",
+          "names": [],
+          "resourceUris": [],
+          "resourceTemplates": [
+            "http://127.0.0.1:18081/admin/ingest/devices/by-asset/{assetId}"
+          ]
+        },
+        {
+          "serverId": "journey-test-ai-soc-master",
+          "names": [],
+          "resourceUris": [],
+          "resourceTemplates": [
+            "http://127.0.0.1:18087/soc/asset/{assetId}",
+            "http://127.0.0.1:18087/soc/asset/{assetId}/importance",
+            "http://127.0.0.1:18087/soc/asset/{assetId}/biz-systems"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "journey-test-policy-config",
+      "members": []
+    },
+    {
+      "id": "journey-test-emergency-action",
+      "members": [
+        {
+          "serverId": "journey-test-ai-soc-correlate",
+          "names": [],
+          "resourceUris": [],
+          "resourceTemplates": [
+            "http://127.0.0.1:18085/correlate/reasoning/rules/{ruleId}",
+            "http://127.0.0.1:18085/correlate/incident/{incidentId}"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "journey-test-soc-readonly",
+      "members": [
+        {
+          "serverId": "journey-test-ai-soc-response",
+          "names": [
+            "get_resp_actions_device_agents"
+          ],
+          "resourceUris": [
+            "http://127.0.0.1:18083/resp/action-defs"
+          ],
+          "resourceTemplates": [
+            "http://127.0.0.1:18083/resp/actions/{actionKey}/target-candidates"
+          ]
+        },
+        {
+          "serverId": "journey-test-ai-soc-graph",
+          "names": [
+            "search_graph_assets",
+            "get_graph_resolve_ip_host",
+            "get_graph_path_query"
+          ],
+          "resourceUris": [],
+          "resourceTemplates": []
+        },
+        {
+          "serverId": "journey-test-ai-soc-master",
+          "names": [
+            "list_soc_asset",
+            "get_soc_asset_source_identities_resolve"
+          ],
+          "resourceUris": [],
+          "resourceTemplates": [
+            "http://127.0.0.1:18087/soc/asset/{assetId}",
+            "http://127.0.0.1:18087/soc/asset/{assetId}/vulnerabilities"
+          ]
+        },
+        {
+          "serverId": "journey-test-ai-soc-ingest",
+          "names": [
+            "get_admin_baseline_report_latest"
+          ],
+          "resourceUris": [],
+          "resourceTemplates": [
+            "http://127.0.0.1:18081/admin/ingest/devices/by-asset/{assetId}"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "journey-test-inspection",
+      "members": [
+        {
+          "serverId": "platform-compositions",
+          "names": [
+            "journey-test-inspection_baseline",
+            "journey-test-inspection_vulnerabilities",
+            "journey-test-inspection_reachability",
+            "journey-test-inspection_routine",
+            "journey-test-inspection_deep",
+            "get_composition_run",
+            "get_composition_artifact",
+            "get_composition_details"
+          ],
+          "resourceUris": [],
+          "resourceTemplates": []
+        }
+      ]
+    },
+    {
+      "id": "journey-test-asset-management",
+      "members": [
+        {
+          "serverId": "journey-test-ai-soc-master",
+          "names": [
+            "create_soc_asset_probe",
+            "create_soc_discovery_identify",
+            "create_soc_discovery_tasks",
+            "start_soc_discovery_tasks",
+            "create_soc_discovery_tasks_adopt",
+            "create_soc_asset"
+          ],
+          "resourceUris": [],
+          "resourceTemplates": [
+            "http://127.0.0.1:18087/soc/discovery/tasks/{taskId}",
+            "http://127.0.0.1:18087/soc/discovery/tasks/{taskId}/scope",
+            "http://127.0.0.1:18087/soc/asset/{assetId}",
+            "http://127.0.0.1:18087/soc/asset/list{?pageNum,pageSize,ip,hostname,keyword,source,layerId,excludeLayerId,online,assetType,vendor,status,techStatus,deptId,sortField,sortOrder,collectionStatus,collectAnomaly,modelIds,includeUnits,assetView,rootOnly,hostAssetId,bizIds,bizAssociation}"
+          ]
+        },
+        {
+          "serverId": "platform-compositions",
+          "names": [
+            "journey-test-discover_assets",
+            "get_composition_run",
+            "get_composition_artifact"
+          ],
+          "resourceUris": [],
+          "resourceTemplates": []
+        }
+      ]
+    },
+    {
+      "id": "journey-test-policy-response",
+      "members": [
+        {
+          "serverId": "journey-test-ai-soc-ingest",
+          "names": [
+            "preview_admin_dispatch_task",
+            "create_admin_dispatch_task",
+            "precheck_admin_dispatch_task",
+            "submit_admin_dispatch_task",
+            "execute_admin_dispatch_task",
+            "rollback_admin_dispatch_task"
+          ],
+          "resourceUris": [],
+          "resourceTemplates": [
+            "http://127.0.0.1:18081/admin/ingest/dispatch/dispatchable-devices{?configKind,operation}",
+            "http://127.0.0.1:18081/admin/dispatch/task/policy-configs{?deviceId,configKind,operation,policyConfigKey}",
+            "http://127.0.0.1:18081/admin/dispatch/task/input-fields{?deviceId,configKind,operation,policyConfigKey}",
+            "http://127.0.0.1:18081/admin/dispatch/task/{id}"
+          ]
+        },
+        {
+          "serverId": "journey-test-ai-soc-response",
+          "names": [
+            "execute_resp_agent_actions"
+          ],
+          "resourceUris": [
+            "http://127.0.0.1:18083/resp/action-defs"
+          ],
+          "resourceTemplates": [
+            "http://127.0.0.1:18083/resp/action-defs/{actionKey}",
+            "http://127.0.0.1:18083/resp/actions/{actionKey}/target-candidates",
+            "http://127.0.0.1:18083/resp/actions/device-agents{?deviceId}",
+            "http://127.0.0.1:18083/resp/agent/actions/executions{?requestId}",
+            "http://127.0.0.1:18083/resp/actions/executions{?pageNum,pageSize,incidentId}",
+            "http://127.0.0.1:18083/resp/actions/executions/{id}",
+            "http://127.0.0.1:18083/resp/actions/by-workflow/{instanceId}/tracking",
+            "http://127.0.0.1:18083/resp/actions/recommend{?incidentId}"
+          ]
+        },
+        {
+          "serverId": "journey-test-ai-soc-graph",
+          "names": [
+            "search_graph_assets",
+            "get_graph_resolve_ip_host"
+          ],
+          "resourceUris": [],
+          "resourceTemplates": [
+            "http://127.0.0.1:18088/graph/assets/search{?q,limit,assetTypes}",
+            "http://127.0.0.1:18088/graph/resolve/ip-host{?ip}"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "journey-test-policy-response-uat",
+      "members": [
+        {
+          "serverId": "platform-compositions",
+          "names": [
+            "journey-test-policy_change",
+            "journey-test-emergency_action"
+          ],
+          "resourceUris": [],
+          "resourceTemplates": []
+        }
+      ]
+    },
+    {
+      "id": "journey-test-troubleshooting",
+      "members": [
+        {
+          "serverId": "platform-compositions",
+          "names": [
+            "journey-test-diagnose_business_access",
+            "journey-test-diagnose_device_offline",
+            "get_composition_run",
+            "get_composition_artifact",
+            "get_composition_details"
+          ],
+          "resourceUris": [],
+          "resourceTemplates": []
+        }
+      ]
+    },
+    {
+      "id": "journey-test-network-monitoring",
+      "members": [
+        {
+          "serverId": "journey-test-ai-soc-master",
+          "names": [],
+          "resourceUris": [],
+          "resourceTemplates": [
+            "http://127.0.0.1:18087/soc/asset/list{?pageNum,pageSize,ip,hostname,keyword,source,layerId,excludeLayerId,online,assetType,vendor,status,techStatus,deptId,sortField,sortOrder,collectionStatus,collectAnomaly,modelIds,includeUnits,assetView,rootOnly,hostAssetId,bizIds,bizAssociation}",
+            "http://127.0.0.1:18087/soc/asset/{assetId}"
+          ]
+        },
+        {
+          "serverId": "journey-test-ai-soc-graph",
+          "names": [],
+          "resourceUris": [],
+          "resourceTemplates": [
+            "http://127.0.0.1:18088/graph/composed{?assetIds,deptId,bizId,zoneId,showEndpoints,timeFrom,timeTo,includeSegments,relationType}",
+            "http://127.0.0.1:18088/graph/coverage{?assetIds,deptId,bizId,zoneId,showEndpoints,timeFrom,timeTo}",
+            "http://127.0.0.1:18088/graph/node-detail{?vid}"
+          ]
+        },
+        {
+          "serverId": "journey-test-ai-soc-correlate",
+          "names": [],
+          "resourceUris": [],
+          "resourceTemplates": [
+            "http://127.0.0.1:18085/correlate/incident/{incidentId}"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "journey-test-xx-device-uat",
+      "members": [
+        {
+          "serverId": "platform-compositions",
+          "names": [
+            "journey-test-xx_device_command",
+            "journey-test-xx_device_policy"
+          ],
+          "resourceUris": [],
+          "resourceTemplates": []
+        }
+      ]
+    },
+    {
+      "id": "journey-test-host-management",
+      "members": [
+        {
+          "serverId": "journey-test-host",
+          "names": [
+            "sendHmCmdUsingPOST",
+            "sendHmPolicyUsingPOST"
+          ],
+          "resourceUris": [],
+          "resourceTemplates": []
+        },
+        {
+          "serverId": "journey-test-ai-soc-master",
+          "names": [
+            "list_soc_asset"
+          ],
+          "resourceUris": [],
+          "resourceTemplates": [
+            "http://127.0.0.1:18087/soc/asset/{assetId}"
           ]
         }
       ]

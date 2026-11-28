@@ -6,10 +6,11 @@ import { basename, join, relative } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { createRequire } from 'node:module'
 import test, { after } from 'node:test'
-import { reportModuleBindings, REPORT_ADVICE_IMPORT } from '../../../extensions/business-module.mts'
-import { workflowImports } from '../../../plugin/src/mcp/workflow-imports.ts'
 
-const publicMcp = join(process.env.HARNESS_PROGRAM_ROOT, 'platform/plugin/src/mcp')
+const programRoot = process.env.HARNESS_PROGRAM_ROOT
+const publicMcp = join(programRoot, 'platform/plugin/src/mcp')
+const { reportModuleBindings, REPORT_ADVICE_IMPORT } = await import(pathToFileURL(join(programRoot, 'platform/extensions/business-module.mts')))
+const { workflowImports } = await import(pathToFileURL(join(publicMcp, 'workflow-imports.ts')))
 const assets = process.env.HARNESS_ASSET_ROOT
 const root = join(assets, 'mcp')
 const buildScript = relative(assets, fileURLToPath(new URL('../build.mjs', import.meta.url)))
@@ -114,6 +115,13 @@ test('实现摘要跟踪实际共享依赖，未引用的源码不改变工作�
   const file = join(fixture, 'mcp/compositions.json'), state = readCompositions(file)
   state.catalog.compositions.push({ id, draft: { kind: 'workflow', workflow: id, toolName: id, title: id, description: '' } })
   writeCompositions(file, state.catalog, state.revision)
+  const index = join(source, 'index.ts')
+  const workflow = await readFile(index, 'utf8')
+  await writeFile(index, `import '@mcp-fixture/undeclared-asset-module'\n${workflow}`)
+  assert.throws(() => execFileSync(process.execPath, [join(fixture, buildScript)], {
+    encoding: 'utf8', env: { ...process.env, HARNESS_ASSET_ROOT: fixture }, stdio: ['ignore', 'pipe', 'pipe'],
+  }), error => error.status !== 0 && error.stderr.includes('安全运营扩展引用了未声明的外部依赖：@mcp-fixture/undeclared-asset-module'))
+  await writeFile(index, workflow)
   async function fingerprint() {
     const output = execFileSync(process.execPath, [join(fixture, buildScript)], { encoding: 'utf8', env: {...process.env,HARNESS_ASSET_ROOT:fixture} }).trim()
     const plugin = await import(pathToFileURL(join(output, 'plugin.js')).href), extension = {}
