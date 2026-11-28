@@ -13,6 +13,7 @@ function fixture({ candidates = [{ mode: 'device', value: 'wrong', ip: '192.0.2.
     if (operation === 'get_resp_actions_target_candidates') return { code: 200, data: candidates }
     if (operation === 'get_soc_asset_port_evidence') return { code: 200, data: { ...args, status: 'NO_RECORD' } }
     if (operation === 'get_reachability_policy_flow_evidence') return { code: 200, data: { ...args, dstPort: args.port, status: 'AVAILABLE', exact: [], destination: [] } }
+    if (operation === 'get_reachability_route_candidates') return { code: 200, data: { status: 'UNKNOWN', candidates: [] } }
     assert.fail(`Unexpected operation ${operation}`)
   })
   const shared = workflow.prepare(input, config)
@@ -42,7 +43,7 @@ test('NO_RECORD schedules a bounded runtime lookup and records distinct source a
   assert.equal(report.active_probes_executed, false)
 })
 
-test('complete IP-only connection retains both read operations after exact inventory misses', async () => {
+test('exact inventory misses retain port, policy and route reads for a complete IP connection', async () => {
   const f = fixture()
   f.shared.assets = {}
   delete f.shared.facts.port
@@ -50,7 +51,7 @@ test('complete IP-only connection retains both read operations after exact inven
     source: { status: 'not_found', requested: input.source }, target: { status: 'not_found', requested: input.target },
   } }
   f.shared.diagnostic_loop.last = { check: 'identity', result: { ready: false } }
-  for (const check of ['portEvidence', 'policyEvidence']) {
+  for (const check of ['portEvidence', 'policyEvidence', 'routeEvidence']) {
     const decision = f.invoke('loopDecision')
     assert.equal(decision.check, check)
     assert.equal(f.invoke('loopRule', decision).validated, true)
@@ -61,10 +62,14 @@ test('complete IP-only connection retains both read operations after exact inven
   assert.deepEqual(f.calls, [
     { server: 'ai-soc-master', operation: 'get_soc_asset_port_evidence', args: { ip: input.target.ip, protocol: 'tcp', port: 8080 } },
     { server: 'ai-soc-graph', operation: 'get_reachability_policy_flow_evidence', args: { srcIp: input.source.ip, dstIp: input.target.ip, protocol: 'tcp', port: 8080 } },
+    { server: 'ai-soc-graph', operation: 'get_reachability_route_candidates', args: { srcIp: input.source.ip, dstIp: input.target.ip } },
   ])
   const report = f.invoke('loopFinalReport')
   assert.equal(report.items.find(x => x.check === 'portEvidence')?.status_detail, 'NO_RECORD')
   assert.equal(report.items.find(x => x.check === 'policyEvidence')?.flow_summary?.count, 0)
+  const route = report.items.find(x => x.check === 'routeEvidence')
+  assert.equal(route?.execution_status, 'completed')
+  assert.deepEqual(route.evidence, { status: 'UNKNOWN', candidates: [] })
 })
 
 test('an exact SOC inventory miss still selects the capability pool without inventing an asset', async () => {
