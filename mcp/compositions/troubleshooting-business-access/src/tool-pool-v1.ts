@@ -44,6 +44,24 @@ export const toolPoolV1 = {
           placement: '原客户端', time: 'execution-time-only', binding: '原客户端及原连接', permission: '独立验收及设备授权', transform: '同次源端连接结果或未知，不替代历史故障证据' },
       ],
     },
+    instanceComparison: {
+      title: '实例侧单点对照',
+      providers: [
+        { source: 'Skill', placement: '实例运行时', time: 'execution-time-only', phaseA: false,
+          entrypoint: { tool: 'export_security_report', view: 'verification' },
+          binding: '当前用户明确请求，复用同会话已核实的原 Run 目标和端口',
+          transform: '分别保存 SOC 原查询和实例实测，结论限定实例观察点' },
+      ],
+    },
+    deviceComparison: {
+      title: '指定旁路设备单端口对照',
+      providers: [
+        { source: 'SOC', serverId: 'ai-soc-response', actionKey: 'diagnose-source-tcp', phaseA: false,
+          placement: '用户明确指定并与 SOC 合格候选唯一匹配的旁路设备', time: 'execution-time-only',
+          binding: '独立候选资格，本会话原 Run 的同一目的、协议和服务端口',
+          transform: '区分原端和旁路回执。缺同次实际观测时保留各自测试边界' },
+      ],
+    },
     portEvidence: {
       title: '目标指定端口监听',
       providers: [
