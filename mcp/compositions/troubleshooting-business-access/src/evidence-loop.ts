@@ -73,10 +73,16 @@ export function evidenceLoop(components: Value, policy: Value, reassess: (contex
   const blockerOf = (context: Value) => identityBlocker(endpointIdentities(Object.values<Value>(context.shared.facts)))
   const independentStatus = (check: string, context: Value) =>
     (check === 'sourceState' && Boolean(context.shared.assets.source)) || (check === 'targetState' && Boolean(context.shared.assets.target))
+  const addressReady = (side: Side, context: Value) => {
+    if (context.shared.assets[side]) return true
+    const requested = context.shared.scope.requested[side]
+    const identity = endpointIdentities(Object.values<Value>(context.shared.facts))?.[side]
+    return identity?.status === 'not_found' && requested?.assetId === undefined && !!requested?.ip
+      && identity.requested?.ip === requested.ip && !identity.secondary_address_conflicts?.length
+  }
+  const addressPairReady = (context: Value) => sides.every(side => addressReady(side, context))
   const historicalTrafficReady = (context: Value) => {
-    const identities = endpointIdentities(Object.values<Value>(context.shared.facts))
-    return eligiblePathTraffic(context.shared.scope.requested) && sides.every(side => identities?.[side]?.status === 'resolved'
-      || identities?.[side]?.status === 'not_found' && context.shared.scope.requested[side]?.assetId === undefined)
+    return eligiblePathTraffic(context.shared.scope.requested) && addressPairReady(context)
   }
   // 每轮重算可用规则和区分价值；不是必执行清单，不等待所有分支汇总。
   function nextRule(context: Value, config: Value) {
@@ -86,10 +92,10 @@ export function evidenceLoop(components: Value, policy: Value, reassess: (contex
       { check: 'sourceState', ready: !!assets.source, value: 80, ids: ['source-abnormal'], reason: '源身份已唯一，当前状态可区分源端候选' },
       { check: 'targetState', ready: !!assets.target, value: 80, ids: ['target-offline'], reason: '目标身份已唯一，状态检查不依赖源状态结论或时间原子' },
       { check: 'path', ready: !!assets.source && !!assets.target, value: 75, ids: ['link-abnormal', 'policy-block'], reason: '两端已唯一，核对原连接的已有配置路径模型，不发起探测' },
-      { check: 'portEvidence', ready: targetPortRead.phaseA && !!assets.target && !!context.shared.scope.requested.port, value: targetPortRead.priority, ids: ['service-not-listening'], reason: '原目标与服务已冻结，已有监听记录只适用于其观测时刻' },
+      { check: 'portEvidence', ready: targetPortRead.phaseA && addressReady('target', context) && !!context.shared.scope.requested.port, value: targetPortRead.priority, ids: ['service-not-listening'], reason: '按冻结的目标 IP、协议和端口读取既有证据；台账无匹配时仍可查询' },
       { check: targetConnectionCheck, ready: config.connections?.event === targetConnectionRead.serverId && targetConnectionPlan(context.shared).ready,
         value: targetConnectionRead.priority, ids: [], reason: '已有路径或端口证据不能判明目标接收；在原窗口复核目标本机入站 TCP 观察' },
-      { check: 'policyEvidence', ready: policyFlowRead.phaseA && !!assets.source && !!assets.target, value: policyFlowRead.priority, ids: ['policy-block'], reason: '读取独立的 SOC 策略流记录；其查询窗不替代历史窗' },
+      { check: 'policyEvidence', ready: policyFlowRead.phaseA && addressPairReady(context), value: policyFlowRead.priority, ids: ['policy-block'], reason: '按冻结的源、目标、协议和端口读取独立策略流记录；其查询窗不替代历史窗' },
       { check: 'pathEvidence', ready: historicalTrafficReady(context), value: pathTrafficRead.priority, ids: ['link-abnormal', 'policy-block'], reason: '以原连接和明确历史窗读取已有网络设备观察，不依赖客户端动作资格，也不发探测' },
       { check: 'routeEvidence', ready: !!assets.source && !!assets.target, value: 50, ids: ['link-abnormal'], reason: '两端已唯一，路由候选可补充尚未解释的链路缺口' },
       { check: 'sourceAlerts', ready: !!assets.source && !!context.shared.scope.time.query_window, value: 40, ids: ['source-abnormal'], reason: '已有明确历史窗，读取同源告警补充状态缺口' },
@@ -120,12 +126,13 @@ export function evidenceLoop(components: Value, policy: Value, reassess: (contex
     if (value.check === 'endpointVerification' && !endpointVerificationAvailable(context.shared, config)) {
       return stop(context, '当前没有适用的端点补证检查或未绑定动作目录')
     }
-    const bothSides = ['path', 'policyEvidence', 'routeEvidence', 'availability'].includes(value.check)
+    const bothSides = ['path', 'routeEvidence', 'availability'].includes(value.check)
     if (value.check !== 'identity') {
       if (bothSides && (!context.shared.assets.source || !context.shared.assets.target)) return stop(context, '该检查需要两端对象唯一解析；缺一端时保留 unknown，不绕过')
       if (/^target/.test(value.check) && !context.shared.assets.target) return stop(context, '目标身份未唯一解析，无法执行目标侧检查')
       if (/^source/.test(value.check) && !context.shared.assets.source) return stop(context, '源身份未唯一解析，无法执行源侧检查')
-      if (value.check === 'portEvidence' && !context.shared.assets.target) return stop(context, '目标身份未唯一解析，无法读取端口证据')
+      if (value.check === 'portEvidence' && !addressReady('target', context)) return stop(context, '目标地址有冲突或解析失败，无法读取端口证据')
+      if (value.check === 'policyEvidence' && !addressPairReady(context)) return stop(context, '原连接端点有冲突或解析失败，无法读取策略流记录')
       if (value.check === 'collectionCapability' && !context.shared.assets.target) return stop(context, '目标身份未唯一解析，无法核对采集能力')
     }
     if (/Alerts$/.test(value.check) && !context.shared.scope.time.query_window) return stop(context, '历史窗缺失；不猜时间')
@@ -198,7 +205,7 @@ export function evidenceLoop(components: Value, policy: Value, reassess: (contex
       }
       if (causes.some((cause: Value) => cause.status === 'confirmed') && !causes.some((cause: Value) => cause.status === 'conflict')) return snapshot(context, { route: 'sufficient' })
       if (context.shared.request_count >= policy.request_limit || loop.round >= loop.round_limit) return stop(context, '预算耗尽')
-      if (loop.last?.check === 'identity' && loop.last.result.ready !== true && !historicalTrafficReady(context)
+      if (loop.last?.check === 'identity' && loop.last.result.ready !== true && !addressReady('target', context)
         && !endpointVerificationAvailable(context.shared, config)) return stop(context, '对象身份缺口或读取错误')
       const offline = causes.find((cause: Value) => ['source-abnormal', 'target-offline'].includes(cause.id) && cause.status === 'supported')
       if (offline && !loop.offline_reuse) loop.offline_reuse = {candidate_id:offline.id,status:'requested',evidence_ids:offline.support?.evidence_ids??[]}

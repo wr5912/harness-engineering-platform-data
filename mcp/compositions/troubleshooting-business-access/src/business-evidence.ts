@@ -80,7 +80,7 @@ export function latestState(which: Side, current: unknown, asset: Value) {
 
 export function portFacts(payload: unknown, input: Value, atoms: readonly Value[] = []) {
   const p = object(payload) ? payload : {}, state = enumOf(p.status)
-  const matches = echo(p, ['ip'], input.target.ip) && echo(p, ['assetId', 'targetAssetId'], input.target.assetId)
+  const matches = echo(p, ['ip'], input.target.ip) && (input.target.assetId === undefined || echo(p, ['assetId', 'targetAssetId'], input.target.assetId))
     && echo(p, ['port'], input.port) && echo(p, ['protocol'], input.protocol)
   const bound = matches && p.ip === input.target.ip && p.port !== undefined && p.protocol !== undefined
   const usable = object(payload) && matches && !unusable(p)
