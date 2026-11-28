@@ -780,6 +780,38 @@
         "flowDigest": "5fa31fe4347aa904d87c7bd95db04536dbe123b451bcbecdf0c5f8ffafc258a6"
       },
       "implementationDigest": "bebaebfe022794961d7c58db805a885c0e9433d090eeff837d649cbc4d0b7676"
+    },
+    {
+      "versionId": "173969237115b88efa9964028f7f32fd2aa6fb0b3156538aad75ae8e04d30354",
+      "publishedAt": "2026-11-28T04:25:23.531Z",
+      "config": {
+        "toolName": "diagnose_business_access",
+        "title": "业务访问故障排查",
+        "description": "使用既有 SOC 记录逐轮只读排查业务访问。证据不足或冲突时核对原客户端 TCP 动作的资格与目标监听采集的可用性。记录候选和停点。现场探测使用独立授权动作。",
+        "connectionId": "platform-compositions",
+        "readonly": true,
+        "implementation": "aff298d26b1a40e9fdb4f768c449d36ab285ac4c069478e69d63a44b57b77c80",
+        "workflow": "troubleshooting-business-access",
+        "connections": {
+          "detect": "ai-soc-detect",
+          "graph": "ai-soc-graph",
+          "master": "ai-soc-master",
+          "event": "ai-soc-event",
+          "response": "ai-soc-response"
+        },
+        "options": {
+          "fixedDependencies": [
+            {
+              "compositionId": "troubleshooting-device-offline",
+              "versionId": "f87fe69c710d8ad4d258095243ffa669bcf6bcb5ea1df543c165d4bea4973b8e"
+            }
+          ]
+        },
+        "kind": "workflow",
+        "engine": "lfx",
+        "flowDigest": "a958bd74777cc19a0c54548c4e9082852ea5078a354379a7af07d47ae8a22934"
+      },
+      "implementationDigest": "aff298d26b1a40e9fdb4f768c449d36ab285ac4c069478e69d63a44b57b77c80"
     }
   ],
   "published": {
@@ -788,7 +820,7 @@
     "description": "使用既有 SOC 记录逐轮只读排查业务访问。证据不足或冲突时核对原客户端 TCP 动作的资格与目标监听采集的可用性。记录候选和停点。现场探测使用独立授权动作。",
     "connectionId": "platform-compositions",
     "readonly": true,
-    "implementation": "bebaebfe022794961d7c58db805a885c0e9433d090eeff837d649cbc4d0b7676",
+    "implementation": "aff298d26b1a40e9fdb4f768c449d36ab285ac4c069478e69d63a44b57b77c80",
     "workflow": "troubleshooting-business-access",
     "connections": {
       "detect": "ai-soc-detect",
@@ -801,40 +833,14 @@
       "fixedDependencies": [
         {
           "compositionId": "troubleshooting-device-offline",
-          "versionId": "83adf9c33b4625c6e93223257a8bc46ced1bb2c2260d0f3ef9b5e98c135f3af5"
+          "versionId": "f87fe69c710d8ad4d258095243ffa669bcf6bcb5ea1df543c165d4bea4973b8e"
         }
       ]
     },
     "kind": "workflow",
     "engine": "lfx",
-    "flowDigest": "5fa31fe4347aa904d87c7bd95db04536dbe123b451bcbecdf0c5f8ffafc258a6",
-    "publishedAt": "2026-11-28T04:10:51.239Z"
+    "flowDigest": "a958bd74777cc19a0c54548c4e9082852ea5078a354379a7af07d47ae8a22934",
+    "publishedAt": "2026-11-28T04:25:23.531Z"
   },
-  "publishedVersionId": "f582cbac253a964f4340d2f959ac32d260ab596aff9b71183d9063b59a48bc67",
-  "draft": {
-    "toolName": "diagnose_business_access",
-    "title": "业务访问故障排查",
-    "description": "使用既有 SOC 记录逐轮只读排查业务访问。证据不足或冲突时核对原客户端 TCP 动作的资格与目标监听采集的可用性。记录候选和停点。现场探测使用独立授权动作。",
-    "connectionId": "platform-compositions",
-    "readonly": true,
-    "workflow": "troubleshooting-business-access",
-    "connections": {
-      "detect": "ai-soc-detect",
-      "graph": "ai-soc-graph",
-      "master": "ai-soc-master",
-      "event": "ai-soc-event",
-      "response": "ai-soc-response"
-    },
-    "options": {
-      "fixedDependencies": [
-        {
-          "compositionId": "troubleshooting-device-offline",
-          "versionId": "83adf9c33b4625c6e93223257a8bc46ced1bb2c2260d0f3ef9b5e98c135f3af5"
-        }
-      ]
-    },
-    "kind": "workflow",
-    "engine": "lfx",
-    "flowDigest": "d4be3b59bfa556b32e8001bb7aadaee6b55450aa2a52f7733d8f2824f7477496"
-  }
+  "publishedVersionId": "173969237115b88efa9964028f7f32fd2aa6fb0b3156538aad75ae8e04d30354"
 }
