@@ -842,5 +842,31 @@
     "flowDigest": "a958bd74777cc19a0c54548c4e9082852ea5078a354379a7af07d47ae8a22934",
     "publishedAt": "2026-11-28T04:25:23.531Z"
   },
-  "publishedVersionId": "173969237115b88efa9964028f7f32fd2aa6fb0b3156538aad75ae8e04d30354"
+  "publishedVersionId": "173969237115b88efa9964028f7f32fd2aa6fb0b3156538aad75ae8e04d30354",
+  "draft": {
+    "toolName": "diagnose_business_access",
+    "title": "业务访问故障排查",
+    "description": "使用既有 SOC 记录逐轮只读排查业务访问。证据不足或冲突时核对原客户端 TCP 动作的资格与目标监听采集的可用性。记录候选和停点。现场探测使用独立授权动作。",
+    "connectionId": "platform-compositions",
+    "readonly": true,
+    "workflow": "troubleshooting-business-access",
+    "connections": {
+      "detect": "ai-soc-detect",
+      "graph": "ai-soc-graph",
+      "master": "ai-soc-master",
+      "event": "ai-soc-event",
+      "response": "ai-soc-response"
+    },
+    "options": {
+      "fixedDependencies": [
+        {
+          "compositionId": "troubleshooting-device-offline",
+          "versionId": "f87fe69c710d8ad4d258095243ffa669bcf6bcb5ea1df543c165d4bea4973b8e"
+        }
+      ]
+    },
+    "kind": "workflow",
+    "engine": "lfx",
+    "flowDigest": "d7d71ffa1dd986aa521fcba1990c085dca2fb17c5b8478b892cc5ad2fb1ecd52"
+  }
 }
