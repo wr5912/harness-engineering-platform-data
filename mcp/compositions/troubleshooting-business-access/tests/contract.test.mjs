@@ -431,8 +431,8 @@ test('业务访问正式 report/chat：核查与复验逐项展示同 Run 依据
     const checks = numberedRows(view.rendered, 'checks-section', 2)
     const expected = [
       ['查到离线记录', [view.byCheck('source-soc-state')]],
-      ['已排除本轮目标设备离线', [view.byCheck('target-soc-state')]],
-      ['没有端口监听记录', [view.port]],
+      ['设备在线', [view.byCheck('target-soc-state')]],
+      ['端口状态待核查', [view.port]],
       ['本次未检查应用登录', []],
       ['原连接路径待核查', [view.path, view.policies, view.routes]],
       ['缺少实际策略命中证据', [view.path, view.policies]],
