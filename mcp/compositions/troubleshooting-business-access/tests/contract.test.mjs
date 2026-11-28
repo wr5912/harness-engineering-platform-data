@@ -432,10 +432,10 @@ test('业务访问正式 report/chat：核查与复验逐项展示同 Run 依据
     const expected = [
       ['查到离线记录', [view.byCheck('source-soc-state')]],
       ['已排除', [view.byCheck('target-soc-state')]],
-      ['缺少实际策略命中证据', [view.path, view.policies]],
-      ['缺少实际经过设备和接口', [view.path, view.policies, view.routes]],
       ['没有端口监听记录', [view.port]],
       ['本次未检查应用登录', []],
+      ['原连接路径待核查', [view.path, view.policies, view.routes]],
+      ['缺少实际策略命中证据', [view.path, view.policies]],
     ]
     assert.deepEqual([...checks.rows.keys()], expected.map((_, index) => `2.${index + 1}`))
     for (const [index, [state, refs]] of expected.entries()) {
@@ -444,8 +444,8 @@ test('业务访问正式 report/chat：核查与复验逐项展示同 Run 依据
       assertCitations(row, refs, number)
     }
   })
-  await t.test('2.4 路径与候选路由是各带同次引用的独立观测行', () => {
-    const row = numberedRows(view.rendered, 'checks-section', 2).rows.get('2.4')
+  await t.test('2.5 路径与候选路由是各带同次引用的独立观测行', () => {
+    const row = numberedRows(view.rendered, 'checks-section', 2).rows.get('2.5')
     const lines = lineFragments(row)
     const path = lines.find(line => line.includes(`data-evidence-ref="${view.path}"`))
     const route = lines.find(line => line.includes(`data-evidence-ref="${view.routes}"`))
@@ -453,8 +453,8 @@ test('业务访问正式 report/chat：核查与复验逐项展示同 Run 依据
     assert.notEqual(path, route, '配置路径和候选路由不可连成一行')
     assert.match(lineText(path), /路径|首跳/u)
     assert.match(lineText(route), /查到候选路由，实际走哪一条还要核实/u)
-    assertCitations(path, [view.path], '2.4 配置路径')
-    assertCitations(route, [view.routes], '2.4 候选路由')
+    assertCitations(path, [view.path], '2.5 配置路径')
+    assertCitations(route, [view.routes], '2.5 候选路由')
   })
   await t.test('打印原件和聊天打印版不隐藏第 3 章的可读依据与静态编号', () => {
     for (const html of [view.reportHtml, view.chatHtml]) {
