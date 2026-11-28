@@ -49,6 +49,7 @@ export const toolPoolV1 = {
       providers: [
         { source: 'Skill', placement: '实例运行时', time: 'execution-time-only', phaseA: false,
           entrypoint: { tool: 'export_security_report', view: 'verification' },
+          modes: ['单端口 TCP', '单包 ICMP（ping 或实例本机数据报）'],
           binding: '当前请求明确单连接，已有证据不足时以原 Run 的目标地址和端口补测；没有 SOC 台账命中仍可按地址验证',
           transform: '分别保存 SOC 原查询和实例实测，结论限定实例观察点' },
       ],
