@@ -1,5 +1,5 @@
 import { canonical } from '@harness-platform/security-operations/diagnostic-context.ts'
-import { eligiblePathTraffic, pathTrafficRead, policyFlowRead, targetConnectionRead, targetPortRead } from './tool-pool-v1.ts'
+import { eligiblePathTraffic, pathTrafficRead, policyFlowRead, sourceTcpAction, targetConnectionRead, targetPortRead } from './tool-pool-v1.ts'
 import { targetConnectionCheck, targetConnectionPlan } from './target-connection.ts'
 type Value = Record<string, any>
 export const loopConditions = Object.freeze({ sufficient: '证据充分→输出报告', rule: '规则有明确后继→校验并执行下一项', proposal: '无明确分支或存在冲突→受控提议并校验', stop: '无能力、无执行点或预算耗尽→明确停点' })
@@ -15,6 +15,17 @@ export function identityBlocker(identities?: Value) {
 export function endpointIdentities(facts: Value[]) {
   return facts.findLast(fact => fact.check === 'unique-endpoints')?.endpoint_identities
 }
+
+export function endpointVerificationNeeded(shared: Value) {
+  const request = shared.scope.requested
+  const port = Object.values<Value>(shared.facts).findLast(item => item.check === 'portEvidence')
+  const conflicts = shared.causes.some((cause: Value) => ['policy-block', 'service-not-listening'].includes(cause.id) && cause.status === 'conflict')
+  return request.protocol === 'tcp' && (port?.status_detail === 'NO_RECORD' || conflicts
+    || !!port && !shared.scope.time?.query_window && shared.causes.some((cause: Value) => cause.id === 'policy-block' && cause.status === 'supported'))
+}
+
+const endpointVerificationAvailable = (shared: Value, config: Value) =>
+  config.connections?.response === sourceTcpAction.serverId && endpointVerificationNeeded(shared)
 
 /** 仅投影身份挡住的主诊断检查，不构造为已执行事实或伪造节点/回执。 */
 export function identityBlockedChecks(blocker: NonNullable<ReturnType<typeof identityBlocker>>, facts: Value[]) {
@@ -53,6 +64,7 @@ export function evidenceLoop(components: Value, policy: Value, reassess: (contex
     policyEvidence: { component: 'readonlyEvidence', purpose: '区分原五元组策略证据' },
     pathEvidence: { component: 'readonlyEvidence', purpose: '读取原链路已有路径证据，不发探测' },
     collectionCapability: { component: 'readonlyEvidence', purpose: '疑似离线目标的采集适用性' },
+    endpointVerification: { component: 'endpointVerification', purpose: '为原客户端建连和目标端口监听核对当前能力' },
   }
   const fingerprint = (name: string, context: Value) => canonical([name, context.shared.scope.requested, checks[name].purpose])
   const blockerOf = (context: Value) => identityBlocker(endpointIdentities(Object.values<Value>(context.shared.facts)))
@@ -81,6 +93,8 @@ export function evidenceLoop(components: Value, policy: Value, reassess: (contex
       { check: 'targetAlerts', ready: !!assets.target && !!context.shared.scope.time.query_window, value: 40, ids: ['target-offline', 'service-not-listening'], reason: '已有明确历史窗，读取同目标告警补充独立证据' },
       { check: 'availability', ready: typeof components.availability==='function' && causes.some((cause:Value)=>['source-abnormal','target-offline'].includes(cause.id)&&cause.status==='supported'), value:95, ids:['source-abnormal','target-offline'], reason:'疑似离线按需复用固定版本设备可用性，保留同诊断来源' },
       { check: 'collectionCapability', ready: !!assets.target && causes.some((cause: Value) => cause.id === 'target-offline' && cause.status === 'supported'), value: 90, ids: ['target-offline'], reason: '疑似目标离线，先核同目标采集适用性；不冒充固定子编排复用' },
+      { check: 'endpointVerification', ready: endpointVerificationAvailable(context.shared, config),
+        value: 37, ids: [], reason: '已有记录不足或冲突，核对同一源和目标的现场取证能力' },
     ]
     const blocker = blockerOf(context)
     return rules.filter(rule => rule.ready && (!blocker || independentStatus(rule.check, context)) && (!rule.ids.length || unresolved(rule.ids))
@@ -99,6 +113,9 @@ export function evidenceLoop(components: Value, policy: Value, reassess: (contex
       const plan = targetConnectionPlan(context.shared)
       if (!plan.ready) return stop(context, plan.reason)
       if (config.connections?.event !== targetConnectionRead.serverId) return stop(context, '当前版本未绑定已核事件读取连接；未查目标 TCP 记录。')
+    }
+    if (value.check === 'endpointVerification' && !endpointVerificationAvailable(context.shared, config)) {
+      return stop(context, '当前没有适用的端点补证检查或未绑定动作目录')
     }
     const bothSides = ['path', 'policyEvidence', 'routeEvidence', 'availability'].includes(value.check)
     if (value.check !== 'identity') {
@@ -181,7 +198,12 @@ export function evidenceLoop(components: Value, policy: Value, reassess: (contex
       if (loop.last?.check === 'identity' && loop.last.result.ready !== true && !historicalTrafficReady(context)) return stop(context, '对象身份缺口或读取错误')
       const offline = causes.find((cause: Value) => ['source-abnormal', 'target-offline'].includes(cause.id) && cause.status === 'supported')
       if (offline && !loop.offline_reuse) loop.offline_reuse = {candidate_id:offline.id,status:'requested',evidence_ids:offline.support?.evidence_ids??[]}
-      if (causes.some((cause: Value) => cause.status === 'conflict')) return snapshot(context, { route: 'proposal', reason: '证据冲突需区分性提议' })
+      if (causes.some((cause: Value) => cause.status === 'conflict')) {
+        const endpointRule = typeof components.endpointVerification === 'function'
+          && endpointVerificationAvailable(context.shared, config) && !loop.attempts[fingerprint('endpointVerification', context)]
+        return endpointRule ? snapshot(context, { route: 'rule', check: 'endpointVerification', reason: '端点或策略证据冲突，核对独立验证能力' })
+          : snapshot(context, { route: 'proposal', reason: '证据冲突需区分性提议' })
+      }
       const rule = nextRule(context, config)
       if (rule) return snapshot(context, { route: 'rule', check: rule.check, reason: rule.reason })
       const targetRead = Object.values<Value>(context.shared.facts).findLast(fact => fact.check === targetConnectionCheck)
@@ -204,7 +226,7 @@ export function evidenceLoop(components: Value, policy: Value, reassess: (contex
       if (typeof components.controlledProposal !== 'function') return stop(context, '无公开受控提议执行合同及实时能力Schema校验器；未调用LLM、未执行未核动作')
       if (!context.shared.assets.source || !context.shared.assets.target) return stop(context, '对象尚未唯一核验，拒绝提议')
       if (context.shared.request_count >= policy.request_limit || state(context).round >= state(context).round_limit) return stop(context, '预算耗尽')
-      const available_checks = Object.keys(checks).filter(name => name !== 'identity' && name !== targetConnectionCheck && !state(context).attempts[fingerprint(name, context)]
+      const available_checks = Object.keys(checks).filter(name => name !== 'identity' && name !== targetConnectionCheck && name !== 'endpointVerification' && !state(context).attempts[fingerprint(name, context)]
         && (name !== 'pathEvidence' || historicalTrafficReady(context)) && (!/Alerts$/.test(name) || context.shared.scope.time.query_window))
       try {
         const proposal = await components.controlledProposal({ available_checks }, config, context)

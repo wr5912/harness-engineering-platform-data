@@ -64,7 +64,7 @@ const fields = new Set(`
   consistency observations record vulnerabilityId sourceAssetIds sources errors ruleType via reachable
   verdict natApplied viaSrcIp viaDstIp routeOnlyPath policy hops policy_error path_observed_at
   policy_observed_at rules_frozen_at report_path saved_path unknownEvidence inconclusive
-  active_probes_executed activeProbes unavailable successNoMatch unified_conclusion conclusionVersion
+  active_probes_executed activeProbes unavailable successNoMatch endpoint_verification provider unified_conclusion conclusionVersion
   currentStatus currentStatusCode impactLevel basis businessCritical durationHours confirmedImpact note
   incidentSummary impactScope rootCause statusCode supportingFacts contradictingFacts
   primaryRecommendation followupRecommendations escalation required conditions trigger

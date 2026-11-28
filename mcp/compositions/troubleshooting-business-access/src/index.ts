@@ -1,5 +1,5 @@
 import { isIP } from 'node:net'
-import { endpointIdentities, evidenceLoop, identityBlocker, identityBlockedChecks } from './evidence-loop.ts'
+import { endpointIdentities, endpointVerificationNeeded, evidenceLoop, identityBlocker, identityBlockedChecks } from './evidence-loop.ts'
 import { controlledDiagnosticProposal } from '@harness-platform/security-operations/controlled-diagnostic-proposal.ts'
 import { businessConfirmCriteria, normalizeDiagnosticAtoms } from '@harness-platform/security-operations/diagnostic-atoms.ts'
 import { unpack, rows, type Soc } from '@harness-platform/security-operations/action-api.ts'
@@ -7,7 +7,7 @@ import { faultReportArtifacts } from './generated/fault-report/index.mjs'
 import { assessBusinessSupport, candidatePolicyFacts, enrichBusinessConclusion, flowFacts, latestState, pathFacts, policyFacts, portFacts, selectBusinessEvidence, socLocalTime } from './business-evidence.ts'
 import { buildConclusion } from '@harness-platform/security-operations/reports/conclusion.ts'
 import { diagnosticTime, candidateStates, evaluateCandidate } from '@harness-platform/security-operations/diagnostic-context.ts'
-import { eligiblePathTraffic, pathEventRead, pathTrafficRead, policyFlowRead, targetConnectionIdentity, targetConnectionRead, targetPortRead, toolPoolV1 } from './tool-pool-v1.ts'
+import { eligiblePathTraffic, pathEventRead, pathTrafficRead, policyFlowRead, sourceTcpAction, targetConnectionIdentity, targetConnectionRead, targetPortRead, toolPoolV1 } from './tool-pool-v1.ts'
 import { mergePathEventDetail, projectPathTraffic } from './path-traffic.ts'
 import { targetConnectionCheck, targetConnectionPage, targetConnectionPlan, targetConnectionReceipt, targetIdentityMatches, targetSourceRef } from './target-connection.ts'
 
@@ -64,7 +64,8 @@ const candidateRules = [
   { id: 'authentication', title: '认证问题', support: [{ predicate: 'business-auth', value: 'failed' }], confirm: [], refute: [{ predicate: 'business-auth', value: 'passed' }] },
   { id: 'insufficient-evidence', title: '证据不足', support: [], confirm: [], refute: [] },
 ] as const
-const allowedReads = Object.freeze({ master: ['list_soc_asset', 'get_soc_asset_by_asset_id', targetPortRead.operation, 'get_soc_asset_collection_capability', 'get_soc_asset_online_transitions', targetConnectionIdentity.sources, targetConnectionIdentity.resolve], detect: ['list_detect_alert', 'get_detect_alert_group_members'], graph: ['get_reachability_path_by_ip', 'get_reachability_acl_hit', 'get_graph_path_query', 'get_reachability_route_candidates', policyFlowRead.operation, pathTrafficRead.operation], event: [pathEventRead.operation, targetConnectionRead.operation] })
+const allowedReads = Object.freeze({ master: ['list_soc_asset', 'get_soc_asset_by_asset_id', targetPortRead.operation, 'get_soc_asset_collection_capability', 'get_soc_asset_online_transitions', targetConnectionIdentity.sources, targetConnectionIdentity.resolve], detect: ['list_detect_alert', 'get_detect_alert_group_members'], graph: ['get_reachability_path_by_ip', 'get_reachability_acl_hit', 'get_graph_path_query', 'get_reachability_route_candidates', policyFlowRead.operation, pathTrafficRead.operation], event: [pathEventRead.operation, targetConnectionRead.operation],
+  response: [sourceTcpAction.discovery.definitions, sourceTcpAction.discovery.candidates] })
 function readonlyMapping(frozen: Value, targetAssetId?: number): Record<string, [string, string, Value]> {
   const pair = { srcIp: frozen.source.ip, dstIp: frozen.target.ip }
   const connection = { ...pair, port: frozen.port, protocol: frozen.protocol }
@@ -211,14 +212,16 @@ function report(input: Value, context: Context, terminal: string) {
   const confirmed = !blocker && context.shared.causes.some((cause: Value) => cause.status === 'confirmed') && !context.shared.causes.some((cause: Value) => cause.status === 'conflict')
   const items = [...facts].sort((left, right) => left.id.localeCompare(right.id))
   const readonlyChecksExecuted = items.some(item => item.execution_point?.kind === 'SOC_READONLY' && item.execution_status !== 'not_executed')
+  const verification = items.findLast(item => item.check === 'endpointVerification')?.endpoint_verification
   const result: Value = { kind: 'business-access', status: confirmed ? 'complete' : 'incomplete', conclusion: confirmed ? 'confirmed' : 'inconclusive', terminal, run_id: context.runId, diagnostic_id: context.shared.diagnostic_id ?? context.runId, generated_at: new Date().toISOString(), input, scope: context.shared.scope,
     execution_status: 'unverified', readonly_checks_executed: readonlyChecksExecuted, active_probes_executed: false,
     ...(identities ? { endpoint_identities: identities } : {}), ...(blocker ? { identity_blocker: blocker, unexecuted_checks: unexecuted } : {}),
+    ...(verification ? { endpoint_verification: verification } : {}),
     ...(context.shared.diagnostic_loop?.stop_reason ? { stop_reason: context.shared.diagnostic_loop.stop_reason } : {}),
     message: blocker?.reason ?? '本稿保留冻结对象、时间分离、原子事实、候选状态和每轮判断；外层执行状态仍由受管Run回执确认，业务结论保持无法判定，不代表SOC能力不足或业务故障已确认。',
     items, item_count: items.length, causes: context.shared.causes, rounds: context.shared.rounds, raw_receipts: Object.values(context.shared.receipts),
     gaps: [...items.flatMap(item => item.gaps ?? []), ...items.filter(item => ['unknown', 'unavailable', 'failed', 'partial'].includes(item.status)).map(item => ({ check: item.check, status: item.status, reason: item.message ?? item.reason })),
-      ...unexecuted, { status: 'not_checked', reason: '当前编排未取得真实能力目录、监听/服务原子或主动探测授权；不能据此认定这些能力不存在。主动探测和自动处置明确未执行。' }],
+      ...unexecuted],
     recommendations: [{ title: '后续复验（未执行）', message: '仅在取得真实只读能力合同、适用性、前置和预算后由用户发起新验收；不改策略、不重启、不自动处置。' }],
     recovery: '按原run_id查询已完成节点与原HTML，不重新诊断；本包不提交外部写请求。' }
   Object.assign(result, selectBusinessEvidence(result))
@@ -260,7 +263,8 @@ export function create(soc: Soc) {
       if (!serverId) throw new Error(`未绑定只读连接：${alias}`)
       if (!(allowedReads as Value)[alias]?.includes(operation)) throw new Error('动作不在本次冻结只读能力中')
       if (operation === targetConnectionRead.operation && serverId !== targetConnectionRead.serverId
-        || [targetConnectionIdentity.sources, targetConnectionIdentity.resolve].some(op => op === operation) && serverId !== targetConnectionIdentity.serverId) {
+        || [targetConnectionIdentity.sources, targetConnectionIdentity.resolve].some(op => op === operation) && serverId !== targetConnectionIdentity.serverId
+        || alias === sourceTcpAction.discovery.alias && serverId !== sourceTcpAction.serverId) {
         throw new Error(`该操作不允许切换到其他来源连接：${operation}`)
       }
       if (context.shared.request_count >= policy.request_limit) throw new Error('本Run只读请求预算已到限；保留已取得事实和未覆盖缺口')
@@ -270,8 +274,12 @@ export function create(soc: Soc) {
         return soc(serverId, operation, args, AbortSignal.any([context.signal, AbortSignal.timeout(30_000)]), context.shared.connection_fingerprints[serverId])
       })
       const value = unpack(raw)
+      const receiptBody = operation === targetConnectionRead.operation ? targetConnectionReceipt(value)
+        : operation === sourceTcpAction.discovery.definitions ? rows(value).filter(item => item?.actionKey === sourceTcpAction.actionKey)
+        : operation === sourceTcpAction.discovery.candidates ? rows(value).filter(item => item?.ip === context.shared.input.source.ip)
+        : raw
       receipts.push({ id, serverId, operation, attempted, response_received: raw !== undefined, arguments: args, started_at, finished_at: new Date().toISOString(),
-        raw: redact(operation === targetConnectionRead.operation ? targetConnectionReceipt(value) : raw),
+        raw: redact(receiptBody),
         request_id: value.requestId ?? value.traceId ?? null, execution_id: value.executionId ?? null })
       recordProgress(context, { status: 'running', result: { kind: 'fault-evidence', items: [], raw_receipts: receipts } })
       return value
@@ -622,6 +630,44 @@ export function create(soc: Soc) {
       },
       blockedResult: finish('identity-blocked'),
       loopFinalReport: (input: Value, _config: Value, context: Context) => report(context.shared.input, context, input.terminal),
+      async endpointVerification(_input: Value, config: Value, context: Context) {
+        const shared = context.shared, request = shared.input
+        const { alias, definitions, candidates } = sourceTcpAction.discovery
+        const receipts: Value[] = []
+        const source = { ip: request.source.ip, provider: 'SOC', action: sourceTcpAction.actionKey,
+          status: 'ENDPOINT_UNVERIFIED', reason: '原客户端身份未唯一核实。' }
+        const target = { ip: request.target.ip, status: 'NO_REGISTERED_PROVIDER', reason: '当前能力池没有已绑定实际目标的实时监听采集入口。' }
+        if (!endpointVerificationNeeded(shared)) return store(context, 'endpointVerification', 'not_checked', { message: '当前证据未触发端点补证。' })
+        if (shared.assets.source?.ip === request.source.ip && assetId(shared.assets.source.assetId)) {
+          try {
+            const actions = rows(await read(alias, definitions, {}, config, context, receipts))
+              .filter(item => item?.actionKey === sourceTcpAction.actionKey)
+            const action = actions.length === 1 ? actions[0] : null
+            if (action?.enabled !== true || action.agentExecutable !== true || action.execKind !== 'DEVICE_DISPATCH') {
+              Object.assign(source, { status: 'NO_REGISTERED_PROVIDER', reason: '未找到唯一启用且允许智能体调用的 SOC 源端 TCP 动作。' })
+            } else {
+              const matches = rows(await read(alias, candidates, { actionKey: sourceTcpAction.actionKey }, config, context, receipts))
+                .filter(item => item?.mode === 'device' && item.ip === source.ip && typeof item.value === 'string' && item.value.trim())
+              const states = matches.length === 1
+                ? { status: 'AUTHORIZATION_REQUIRED', reason: 'SOC 动作候选与原客户端唯一匹配，可按单端口探测授权办理。' }
+                : matches.length > 1
+                  ? { status: 'AMBIGUOUS_DEVICE', reason: '动作目录中存在多个匹配原客户端的执行点。' }
+                  : { status: 'NO_ELIGIBLE_DEVICE', reason: '原客户端不在 SOC 动作的合格候选中。' }
+              Object.assign(source, states)
+            }
+          } catch (error: any) {
+            if (error?.persistenceFailure) throw error
+            context.signal.throwIfAborted()
+            Object.assign(source, { status: 'DISCOVERY_FAILED', reason: '源端能力目录查询失败。' })
+          }
+        }
+        const blockers = [source, target].map(item => ({ status: 'not_executed', reason: item.reason }))
+        return store(context, 'endpointVerification', 'unknown', {
+          endpoint_verification: { source, target },
+          message: receipts.find(receipt => receipt.error)?.error ?? '已核对当前端点验证能力。',
+          gaps: blockers,
+        }, receipts)
+      },
       async availability(_input: Value, config: Value, context: Context) {
         const dependency=config.options?.fixedDependencies?.find((item:Value)=>item.compositionId==='troubleshooting-device-offline')
         if(!dependency || !(context as any).composition) return store(context,'fixed-availability','unavailable',{gaps:['未声明固定可用性依赖或公开执行合同未装载']})

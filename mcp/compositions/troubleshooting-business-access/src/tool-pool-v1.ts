@@ -37,6 +37,7 @@ export const toolPoolV1 = {
       title: '原客户端 TCP 建连',
       providers: [
         { source: 'SOC', serverId: 'ai-soc-response', actionKey: 'diagnose-source-tcp', phaseA: false, priority: 100,
+          discovery: { alias: 'response', definitions: 'get_resp_action_defs', candidates: 'get_resp_actions_target_candidates' },
           qualification: '按资格、待独立验收', placement: '原客户端', time: 'execution-time-only',
           binding: '动作定义、当前候选与原客户端一致，不代换其他设备', permission: '沿独立动作合同核授权、资格与执行回执', transform: '只接受绑定原连接的同次 TCP 结果；设备会话失败不是 TCP 失败' },
         { source: 'Skill', skill: null, phaseA: false, priority: 90, qualification: '轻量源端 TCP Skill 待独立验收，尚无已核入口',
@@ -60,6 +61,7 @@ export const [pathTrafficRead, pathEventRead, policyFlowRead] = toolPoolV1.check
 export const [targetPortRead] = toolPoolV1.checks.portEvidence.providers
 export const [targetConnectionRead] = toolPoolV1.checks.targetConnection.providers
 export const targetConnectionIdentity = toolPoolV1.checks.targetConnection.identity
+export const [sourceTcpAction] = toolPoolV1.checks.sourceTcp.providers
 
 export function eligiblePathTraffic(input: { from?: string; to?: string }) {
   return pathTrafficRead.phaseA && pathTrafficRead.time === 'explicit-window' && Boolean(input.from && input.to)
