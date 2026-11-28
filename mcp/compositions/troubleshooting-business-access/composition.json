@@ -1226,5 +1226,31 @@
     "flowDigest": "b696430e84932c5290ca9d94e1d3e65cb32dda5b823495395007457fcf2b7fcf",
     "publishedAt": "2026-11-28T08:17:01.389Z"
   },
-  "publishedVersionId": "63960dc11a30ddf19228dc1db67449e75b3396f31b40b1194f0a02858d8f4bee"
+  "publishedVersionId": "63960dc11a30ddf19228dc1db67449e75b3396f31b40b1194f0a02858d8f4bee",
+  "draft": {
+    "toolName": "diagnose_business_access",
+    "title": "业务访问故障排查",
+    "description": "按冻结连接逐项读取 SOC 状态、端口和策略证据；台账零匹配时继续适用的 IP 查询，分别保存独立实测的能力资格与证据缺口。",
+    "connectionId": "platform-compositions",
+    "readonly": true,
+    "workflow": "troubleshooting-business-access",
+    "connections": {
+      "detect": "ai-soc-detect",
+      "graph": "ai-soc-graph",
+      "master": "ai-soc-master",
+      "event": "ai-soc-event",
+      "response": "ai-soc-response"
+    },
+    "options": {
+      "fixedDependencies": [
+        {
+          "compositionId": "troubleshooting-device-offline",
+          "versionId": "853b7768779031122ef4ba52889c0a97dbbfd8a5af2e5cee3a6aa80a8e8cb414"
+        }
+      ]
+    },
+    "kind": "workflow",
+    "engine": "lfx",
+    "flowDigest": "8c33c3cf10114e5c295ec62d562596ecde4b0f6bf3973b093845e85d207039b8"
+  }
 }

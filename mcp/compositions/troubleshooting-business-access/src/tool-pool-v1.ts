@@ -49,9 +49,9 @@ export const toolPoolV1 = {
       providers: [
         { source: 'Skill', placement: '实例运行时', time: 'execution-time-only', phaseA: false,
           entrypoint: { tool: 'collect_secops_access_evidence', receipt: 'field_checks' },
-          modes: ['单端口 TCP', '单包 ICMP（ping 或实例本机数据报）'],
-          binding: '当前请求明确单连接，已有证据不足时以原 Run 的目标地址和端口补测；没有 SOC 台账命中仍可按地址验证',
-          transform: '分别保存 SOC 原查询和实例实测，结论限定实例观察点' },
+          modes: ['源、目的各一次 ICMP（ping 或实例本机数据报）', '目标单端口 TCP'],
+          binding: '在同一实例以原 Run 的已确认源、目的及目标端口执行；没有 SOC 台账命中仍可按已核地址验证',
+          transform: '分别保存 SOC 原查询、两端 ICMP 及目标 TCP 结果，结论限定实例观察点' },
       ],
     },
     deviceComparison: {
