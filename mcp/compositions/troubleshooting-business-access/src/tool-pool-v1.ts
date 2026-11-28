@@ -48,7 +48,7 @@ export const toolPoolV1 = {
       title: '实例侧单点对照',
       providers: [
         { source: 'Skill', placement: '实例运行时', time: 'execution-time-only', phaseA: false,
-          entrypoint: { tool: 'export_security_report', view: 'verification' },
+          entrypoint: { tool: 'collect_secops_access_evidence', receipt: 'field_checks' },
           modes: ['单端口 TCP', '单包 ICMP（ping 或实例本机数据报）'],
           binding: '当前请求明确单连接，已有证据不足时以原 Run 的目标地址和端口补测；没有 SOC 台账命中仍可按地址验证',
           transform: '分别保存 SOC 原查询和实例实测，结论限定实例观察点' },
@@ -70,7 +70,7 @@ export const toolPoolV1 = {
           phaseA: true, priority: 70, placement: '目标设备的已有监听记录', time: 'soc-latest',
           binding: '唯一目标及原协议、目的端口', permission: '现有 SOC 端口记录只读权限', transform: 'portFacts；NO_RECORD=待核，不是未监听' },
         { source: 'Skill', skill: 'fault-analysis', phaseA: false, priority: 60,
-          entrypoint: { tool: 'export_security_report', view: 'verification', receipt: 'targetListener' },
+          entrypoint: { tool: 'collect_secops_access_evidence', receipt: 'field_checks', check: 'target-listener' },
           placement: '实际目标的本机网络命名空间', time: 'execution-time-only',
           binding: '实例内目标 IPv4 与本机地址完全匹配后，才查询该单 TCP 端口的监听；异机需已授权的目标采集绑定',
           permission: '本机只读采集', transform: '保留监听地址、位置和时间；不把实例建连结果当作目标监听' },
