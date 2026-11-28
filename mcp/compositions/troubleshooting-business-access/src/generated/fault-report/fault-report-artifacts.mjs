@@ -129,6 +129,8 @@ function presentation(result) {
   const projected = safeProjection(result)
   const facts = records(result.items).filter(item => item.run_id === result.run_id)
   const items = facts.map(item => ({ ...safeProjection(item),
+    ...(item.check === 'unique-endpoints' && item.endpoint_identities?.target?.status === 'not_found'
+      ? { endpoint_identities: { target: { status: 'not_found' } } } : {}),
     observation_mode: item.observation_mode === 'SOC_LATEST' ? 'SOC_LATEST' : undefined,
     atoms: records(item.atoms).map(atom => ({ ...safeProjection(atom),
       object_id: typeof atom.object_id === 'string' ? scrub(atom.object_id) : undefined,

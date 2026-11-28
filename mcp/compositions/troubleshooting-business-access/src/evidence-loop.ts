@@ -18,9 +18,12 @@ export function endpointIdentities(facts: Value[]) {
 
 export function endpointVerificationNeeded(shared: Value) {
   const request = shared.scope.requested
-  const port = Object.values<Value>(shared.facts).findLast(item => item.check === 'portEvidence')
+  const facts = Object.values<Value>(shared.facts)
+  const port = facts.findLast(item => item.check === 'portEvidence')
+  const target = endpointIdentities(facts)?.target
+  const addressOnly = target?.status === 'not_found' && request.target.assetId === undefined && !target.secondary_address_conflicts?.length
   const conflicts = shared.causes.some((cause: Value) => ['policy-block', 'service-not-listening'].includes(cause.id) && cause.status === 'conflict')
-  return request.protocol === 'tcp' && (port?.status_detail === 'NO_RECORD' || conflicts
+  return request.protocol === 'tcp' && (addressOnly || port?.status_detail === 'NO_RECORD' || conflicts
     || !!port && !shared.scope.time?.query_window && shared.causes.some((cause: Value) => cause.id === 'policy-block' && cause.status === 'supported'))
 }
 
@@ -195,7 +198,8 @@ export function evidenceLoop(components: Value, policy: Value, reassess: (contex
       }
       if (causes.some((cause: Value) => cause.status === 'confirmed') && !causes.some((cause: Value) => cause.status === 'conflict')) return snapshot(context, { route: 'sufficient' })
       if (context.shared.request_count >= policy.request_limit || loop.round >= loop.round_limit) return stop(context, '预算耗尽')
-      if (loop.last?.check === 'identity' && loop.last.result.ready !== true && !historicalTrafficReady(context)) return stop(context, '对象身份缺口或读取错误')
+      if (loop.last?.check === 'identity' && loop.last.result.ready !== true && !historicalTrafficReady(context)
+        && !endpointVerificationAvailable(context.shared, config)) return stop(context, '对象身份缺口或读取错误')
       const offline = causes.find((cause: Value) => ['source-abnormal', 'target-offline'].includes(cause.id) && cause.status === 'supported')
       if (offline && !loop.offline_reuse) loop.offline_reuse = {candidate_id:offline.id,status:'requested',evidence_ids:offline.support?.evidence_ids??[]}
       if (causes.some((cause: Value) => cause.status === 'conflict')) {

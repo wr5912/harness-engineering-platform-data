@@ -874,5 +874,31 @@
     "flowDigest": "734c2080e9c7bd8b5a1dc955db7a9aa0439b2a0c40d6d0e634b4c1c47af47199",
     "publishedAt": "2026-11-28T04:46:43.956Z"
   },
-  "publishedVersionId": "5a423c1e57eb48209ea0ca830672196bf74b097fde67cb6e5fc029ad133b8e7b"
+  "publishedVersionId": "5a423c1e57eb48209ea0ca830672196bf74b097fde67cb6e5fc029ad133b8e7b",
+  "draft": {
+    "toolName": "diagnose_business_access",
+    "title": "业务访问故障排查",
+    "description": "逐轮读取既有 SOC 证据。端口记录缺失、目标台账无精确匹配或证据冲突时，核对原客户端诊断资格及目标监听采集绑定。保留原连接范围和实际停点。",
+    "connectionId": "platform-compositions",
+    "readonly": true,
+    "workflow": "troubleshooting-business-access",
+    "connections": {
+      "detect": "ai-soc-detect",
+      "graph": "ai-soc-graph",
+      "master": "ai-soc-master",
+      "event": "ai-soc-event",
+      "response": "ai-soc-response"
+    },
+    "options": {
+      "fixedDependencies": [
+        {
+          "compositionId": "troubleshooting-device-offline",
+          "versionId": "bb1c610a09459db8462028942bae45d182d575c019ecffec8853ef261c0c8956"
+        }
+      ]
+    },
+    "kind": "workflow",
+    "engine": "lfx",
+    "flowDigest": "41947b5859c3933590c3625f0900fd7f326ed98eef01794c541aba11a1504fb0"
+  }
 }

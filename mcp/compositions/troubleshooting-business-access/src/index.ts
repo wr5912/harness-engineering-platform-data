@@ -7,7 +7,7 @@ import { faultReportArtifacts } from './generated/fault-report/index.mjs'
 import { assessBusinessSupport, candidatePolicyFacts, enrichBusinessConclusion, flowFacts, latestState, pathFacts, policyFacts, portFacts, selectBusinessEvidence, socLocalTime } from './business-evidence.ts'
 import { buildConclusion } from '@harness-platform/security-operations/reports/conclusion.ts'
 import { diagnosticTime, candidateStates, evaluateCandidate } from '@harness-platform/security-operations/diagnostic-context.ts'
-import { eligiblePathTraffic, pathEventRead, pathTrafficRead, policyFlowRead, sourceTcpAction, targetConnectionIdentity, targetConnectionRead, targetPortRead, toolPoolV1 } from './tool-pool-v1.ts'
+import { eligiblePathTraffic, localTargetListener, pathEventRead, pathTrafficRead, policyFlowRead, sourceTcpAction, targetConnectionIdentity, targetConnectionRead, targetPortRead, toolPoolV1 } from './tool-pool-v1.ts'
 import { mergePathEventDetail, projectPathTraffic } from './path-traffic.ts'
 import { targetConnectionCheck, targetConnectionPage, targetConnectionPlan, targetConnectionReceipt, targetIdentityMatches, targetSourceRef } from './target-connection.ts'
 
@@ -636,7 +636,8 @@ export function create(soc: Soc) {
         const receipts: Value[] = []
         const source = { ip: request.source.ip, provider: 'SOC', action: sourceTcpAction.actionKey,
           status: 'ENDPOINT_UNVERIFIED', reason: '原客户端身份未唯一核实。' }
-        const target = { ip: request.target.ip, status: 'NO_REGISTERED_PROVIDER', reason: '当前能力池没有已绑定实际目标的实时监听采集入口。' }
+        const target = { ip: request.target.ip, status: 'LOCAL_BINDING_CHECK', provider: localTargetListener.source,
+          reason: '实例本机监听需先匹配实际目标地址。若目标在其他设备，当前组合没有该设备已登记的实时监听采集绑定。' }
         if (!endpointVerificationNeeded(shared)) return store(context, 'endpointVerification', 'not_checked', { message: '当前证据未触发端点补证。' })
         if (shared.assets.source?.ip === request.source.ip && assetId(shared.assets.source.assetId)) {
           try {

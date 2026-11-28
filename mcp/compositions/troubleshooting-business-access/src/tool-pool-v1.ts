@@ -49,7 +49,7 @@ export const toolPoolV1 = {
       providers: [
         { source: 'Skill', placement: '实例运行时', time: 'execution-time-only', phaseA: false,
           entrypoint: { tool: 'export_security_report', view: 'verification' },
-          binding: '当前用户明确请求，复用同会话已核实的原 Run 目标和端口',
+          binding: '当前请求明确单连接，已有证据不足时以原 Run 的目标地址和端口补测；没有 SOC 台账命中仍可按地址验证',
           transform: '分别保存 SOC 原查询和实例实测，结论限定实例观察点' },
       ],
     },
@@ -68,15 +68,18 @@ export const toolPoolV1 = {
         { source: 'SOC', alias: 'master', serverId: 'ai-soc-master', method: 'GET', operation: 'get_soc_asset_port_evidence',
           phaseA: true, priority: 70, placement: '目标设备的已有监听记录', time: 'soc-latest',
           binding: '唯一目标及原协议、目的端口', permission: '现有 SOC 端口记录只读权限', transform: 'portFacts；NO_RECORD=待核，不是未监听' },
-        { source: 'Skill', skill: null, phaseA: false, priority: 60, qualification: '轻量目标监听 Skill 待独立验收，尚无已核入口',
-          placement: '目标设备', time: 'execution-time-only', binding: '唯一目标及原协议、目的端口', permission: '独立验收及设备授权', transform: '仅使用目标绑定的实际监听观察与时间' },
+        { source: 'Skill', skill: 'fault-analysis', phaseA: false, priority: 60,
+          entrypoint: { tool: 'export_security_report', view: 'verification', receipt: 'targetListener' },
+          placement: '实际目标的本机网络命名空间', time: 'execution-time-only',
+          binding: '实例内目标 IPv4 与本机地址完全匹配后，才查询该单 TCP 端口的监听；异机需已授权的目标采集绑定',
+          permission: '本机只读采集', transform: '保留监听地址、位置和时间；不把实例建连结果当作目标监听' },
       ],
     },
   },
 } as const
 
 export const [pathTrafficRead, pathEventRead, policyFlowRead] = toolPoolV1.checks.pathEvidence.providers
-export const [targetPortRead] = toolPoolV1.checks.portEvidence.providers
+export const [targetPortRead, localTargetListener] = toolPoolV1.checks.portEvidence.providers
 export const [targetConnectionRead] = toolPoolV1.checks.targetConnection.providers
 export const targetConnectionIdentity = toolPoolV1.checks.targetConnection.identity
 export const [sourceTcpAction] = toolPoolV1.checks.sourceTcp.providers

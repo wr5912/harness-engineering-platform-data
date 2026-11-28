@@ -32,12 +32,31 @@ test('NO_RECORD schedules a bounded runtime lookup and records distinct source a
   f.invoke('loopCandidates')
   const fact = Object.values(f.shared.facts).find(item => item.check === 'endpointVerification')
   assert.equal(fact.endpoint_verification.source.status, 'NO_ELIGIBLE_DEVICE')
-  assert.equal(fact.endpoint_verification.target.status, 'NO_REGISTERED_PROVIDER')
+  assert.equal(fact.endpoint_verification.target.status, 'LOCAL_BINDING_CHECK')
   assert.deepEqual(f.calls.map(call => call.operation), ['get_resp_action_defs', 'get_resp_actions_target_candidates'])
   assert.deepEqual(f.calls[1].args, { actionKey: 'diagnose-source-tcp' })
   const report = f.invoke('loopFinalReport')
   assert.deepEqual(report.endpoint_verification, fact.endpoint_verification)
   assert.equal(report.active_probes_executed, false)
+})
+
+test('an exact SOC inventory miss still selects the capability pool without inventing an asset', async () => {
+  const f = fixture()
+  delete f.shared.facts.port
+  delete f.shared.assets.target
+  f.shared.facts.identity = { id: 'identity', check: 'unique-endpoints', endpoint_identities: {
+    target: { status: 'not_found', requested: input.target },
+  } }
+  for (const cause of f.shared.causes) cause.status = 'refuted'
+  const decision = f.invoke('loopDecision')
+  assert.equal(decision.check, 'endpointVerification')
+  assert.equal(f.invoke('loopRule', decision).validated, true)
+  await f.invoke('loopExecute')
+  f.invoke('loopAppend')
+  const fact = Object.values(f.shared.facts).find(item => item.check === 'endpointVerification')
+  assert.equal(fact.endpoint_verification.target.status, 'LOCAL_BINDING_CHECK')
+  assert.equal(f.shared.assets.target, undefined)
+  assert.deepEqual(f.calls.map(call => call.operation), ['get_resp_action_defs', 'get_resp_actions_target_candidates'])
 })
 
 test('a single matching source is eligible, duplicate exact matches leave the source ambiguous', async () => {
