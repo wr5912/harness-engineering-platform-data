@@ -1164,6 +1164,38 @@
         "flowDigest": "a35fc7f6f040e8762649ee43254c6f1ff66196806571c4d8faeb549ac5a3826d"
       },
       "implementationDigest": "7400f2abb07a2f0ab7347c33cfd99ffd8addb084877b39b735384aa693719937"
+    },
+    {
+      "versionId": "63960dc11a30ddf19228dc1db67449e75b3396f31b40b1194f0a02858d8f4bee",
+      "publishedAt": "2026-11-28T08:17:01.389Z",
+      "config": {
+        "toolName": "diagnose_business_access",
+        "title": "业务访问故障排查",
+        "description": "按冻结连接逐项读取 SOC 状态、端口和策略证据；台账零匹配时继续适用的 IP 查询，分别保存独立实测的能力资格与证据缺口。",
+        "connectionId": "platform-compositions",
+        "readonly": true,
+        "implementation": "aa0b465e7c622237c96b6c95bdca85c143b7a79462bc9268a215f3c713563c81",
+        "workflow": "troubleshooting-business-access",
+        "connections": {
+          "detect": "ai-soc-detect",
+          "graph": "ai-soc-graph",
+          "master": "ai-soc-master",
+          "event": "ai-soc-event",
+          "response": "ai-soc-response"
+        },
+        "options": {
+          "fixedDependencies": [
+            {
+              "compositionId": "troubleshooting-device-offline",
+              "versionId": "853b7768779031122ef4ba52889c0a97dbbfd8a5af2e5cee3a6aa80a8e8cb414"
+            }
+          ]
+        },
+        "kind": "workflow",
+        "engine": "lfx",
+        "flowDigest": "b696430e84932c5290ca9d94e1d3e65cb32dda5b823495395007457fcf2b7fcf"
+      },
+      "implementationDigest": "aa0b465e7c622237c96b6c95bdca85c143b7a79462bc9268a215f3c713563c81"
     }
   ],
   "published": {
@@ -1172,7 +1204,7 @@
     "description": "按冻结连接逐项读取 SOC 状态、端口和策略证据；台账零匹配时继续适用的 IP 查询，分别保存独立实测的能力资格与证据缺口。",
     "connectionId": "platform-compositions",
     "readonly": true,
-    "implementation": "7400f2abb07a2f0ab7347c33cfd99ffd8addb084877b39b735384aa693719937",
+    "implementation": "aa0b465e7c622237c96b6c95bdca85c143b7a79462bc9268a215f3c713563c81",
     "workflow": "troubleshooting-business-access",
     "connections": {
       "detect": "ai-soc-detect",
@@ -1185,40 +1217,14 @@
       "fixedDependencies": [
         {
           "compositionId": "troubleshooting-device-offline",
-          "versionId": "5824f1f46cc93f1d7e59a571ce1373bce350ff2d132e9514f285f6aa433c50eb"
+          "versionId": "853b7768779031122ef4ba52889c0a97dbbfd8a5af2e5cee3a6aa80a8e8cb414"
         }
       ]
     },
     "kind": "workflow",
     "engine": "lfx",
-    "flowDigest": "a35fc7f6f040e8762649ee43254c6f1ff66196806571c4d8faeb549ac5a3826d",
-    "publishedAt": "2026-11-28T07:42:23.410Z"
+    "flowDigest": "b696430e84932c5290ca9d94e1d3e65cb32dda5b823495395007457fcf2b7fcf",
+    "publishedAt": "2026-11-28T08:17:01.389Z"
   },
-  "publishedVersionId": "10d4240790ee1373acee119f65a059ce402d9743edae2a83b0257ec8b72fef77",
-  "draft": {
-    "toolName": "diagnose_business_access",
-    "title": "业务访问故障排查",
-    "description": "按冻结连接逐项读取 SOC 状态、端口和策略证据；台账零匹配时继续适用的 IP 查询，分别保存独立实测的能力资格与证据缺口。",
-    "connectionId": "platform-compositions",
-    "readonly": true,
-    "workflow": "troubleshooting-business-access",
-    "connections": {
-      "detect": "ai-soc-detect",
-      "graph": "ai-soc-graph",
-      "master": "ai-soc-master",
-      "event": "ai-soc-event",
-      "response": "ai-soc-response"
-    },
-    "options": {
-      "fixedDependencies": [
-        {
-          "compositionId": "troubleshooting-device-offline",
-          "versionId": "5824f1f46cc93f1d7e59a571ce1373bce350ff2d132e9514f285f6aa433c50eb"
-        }
-      ]
-    },
-    "kind": "workflow",
-    "engine": "lfx",
-    "flowDigest": "ad555d3e48ac12e8765b89088dbffcd2a8c770ffd8f0819dc3d5c6d55c8e67c5"
-  }
+  "publishedVersionId": "63960dc11a30ddf19228dc1db67449e75b3396f31b40b1194f0a02858d8f4bee"
 }
