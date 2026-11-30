@@ -22,8 +22,9 @@ export function endpointVerificationNeeded(shared: Value) {
   const port = facts.findLast(item => item.check === 'portEvidence')
   const target = endpointIdentities(facts)?.target
   const addressOnly = target?.status === 'not_found' && request.target.assetId === undefined && !target.secondary_address_conflicts?.length
+  const currentPortCheck = !shared.scope.time?.query_window && port?.execution_status === 'completed'
   const conflicts = shared.causes.some((cause: Value) => ['policy-block', 'service-not-listening'].includes(cause.id) && cause.status === 'conflict')
-  return request.protocol === 'tcp' && (addressOnly || port?.status_detail === 'NO_RECORD' || conflicts
+  return request.protocol === 'tcp' && (addressOnly || currentPortCheck || port?.status_detail === 'NO_RECORD' || conflicts
     || !!port && !shared.scope.time?.query_window && shared.causes.some((cause: Value) => cause.id === 'policy-block' && cause.status === 'supported'))
 }
 

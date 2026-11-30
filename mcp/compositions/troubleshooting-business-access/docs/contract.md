@@ -24,7 +24,7 @@
 
 ### 现场验证能力
 
-业务访问草稿绑定 `response: ai-soc-response`。端口 `NO_RECORD` 或关键策略与监听证据冲突时，逐轮规则从能力池核对现有动作。SOC 只依次读取 `get_resp_action_defs` 和 `get_resp_actions_target_candidates`，按原客户端筛选并在 `endpoint_verification` 记录源端和目标的能力状态。源端实测沿业务仓现有独立授权入口办理。目标实时监听需要先登记实际目标绑定的 SOC 或自有 Skill 工具入口。
+业务访问组合使用 `response: ai-soc-response`。当前 TCP 排故按现有证据核对动作资格。组合只依次读取 `get_resp_action_defs` 和 `get_resp_actions_target_candidates`，按本次原客户端动态筛选，在 `endpoint_verification` 记录可用性。业务受管运行时按当轮范围和原生权限执行合格原客户端的单端口 TCP 动作。目标设备的已有 SOC 监听查询、现有采集结果和实例本机监听各按实际观察位置引用。
 
 工具池还登记实例本地对照和指定旁路 SOC 动作。原组合保存查询事实，动作按业务实例的当轮用户授权执行。原 Run、原目标和指定端口由业务受管入口核对，实时对照回执在同会话按实际执行位置保存。实例 TCP 与目标监听分别取证。
 

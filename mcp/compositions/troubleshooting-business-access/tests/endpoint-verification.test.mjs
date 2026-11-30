@@ -101,3 +101,15 @@ test('a single matching source is eligible, duplicate exact matches leave the so
   assert.equal((await disabled.invoke('endpointVerification')).endpoint_verification.source.status, 'NO_REGISTERED_PROVIDER')
   assert.equal(disabled.calls.length, 1)
 })
+
+test('an exact source inventory miss can consult the dynamically registered SOC action directory', async () => {
+  const source = { mode: 'device', value: 'current-source-action', ip: input.source.ip }
+  const f = fixture({ candidates: [source] })
+  delete f.shared.assets.source
+  f.shared.facts.identity = { id: 'identity', check: 'unique-endpoints', endpoint_identities: {
+    source: { status: 'not_found', requested: input.source },
+  } }
+  assert.equal((await f.invoke('endpointVerification')).endpoint_verification.source.status, 'AUTHORIZATION_REQUIRED')
+  assert.equal(f.shared.assets.source, undefined)
+  assert.deepEqual(f.calls.map(call => call.operation), ['get_resp_action_defs', 'get_resp_actions_target_candidates'])
+})

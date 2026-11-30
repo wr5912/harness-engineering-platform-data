@@ -428,8 +428,12 @@ export function create(soc: Soc) {
       const reply = await read('master', 'get_soc_asset_by_asset_id', { assetId: asset.assetId }, config, context, receipts), current = reply.data
       if (current?.assetId !== asset.assetId || current?.ip !== asset.ip) throw new Error('状态返回对象与冻结资产不一致')
       const facts = latestState(which, current, asset)
+      const interfaceAtoms = !facts.conflicts.length && !current.error && current.success !== false && current.complete !== false
+        ? normalizeDiagnosticAtoms(current, { objectId: `asset:${asset.assetId}`, sourceId: config.connections.master, receiptId: receipts.at(-1)!.id })
+          .filter(atom => atom.predicate === `${which}-interface-state` && ['up', 'down'].includes(String(atom.value)))
+        : []
       const status = facts.atoms.some(atom => atom.id === `${which}-current-probe`) ? 'observed' : 'unknown'
-      return store(context, `${which}-soc-state`, status, { ...facts,
+      return store(context, `${which}-soc-state`, status, { ...facts, atoms: [...facts.atoms, ...interfaceAtoms],
         applicability: { status: 'applicable', reason: '既有SOC资产状态查询；不推定该形态具有心跳或终端动作能力', assetType: facts.assetType, os: facts.os },
       }, receipts)
     } catch (error: any) { if (error?.persistenceFailure) throw error; context.signal.throwIfAborted(); return store(context, `${which}-soc-state`, 'failed', { assetId: asset.assetId, ip: asset.ip, message: String(error.message) }, receipts) }
@@ -647,9 +651,12 @@ export function create(soc: Soc) {
         const source = { ip: request.source.ip, provider: 'SOC', action: sourceTcpAction.actionKey,
           status: 'ENDPOINT_UNVERIFIED', reason: '原客户端身份未唯一核实。' }
         const target = { ip: request.target.ip, status: 'LOCAL_BINDING_CHECK', provider: localTargetListener.source,
-          reason: '实例本机监听需先匹配实际目标地址。若目标在其他设备，当前组合没有该设备已登记的实时监听采集绑定。' }
+          reason: '按本次目标和端口查询现有 SOC 监听证据。实例承接目标地址时还可读取本机监听；其他情况下以实际取得的目标回执为准。' }
         if (!endpointVerificationNeeded(shared)) return store(context, 'endpointVerification', 'not_checked', { message: '当前证据未触发端点补证。' })
-        if (shared.assets.source?.ip === request.source.ip && assetId(shared.assets.source.assetId)) {
+        const identity = endpointIdentities(Object.values<Value>(shared.facts))?.source
+        const exactAddress = identity?.status === 'not_found' && identity.requested?.ip === request.source.ip
+          && request.source.assetId === undefined && !identity.secondary_address_conflicts?.length
+        if (shared.assets.source?.ip === request.source.ip && assetId(shared.assets.source.assetId) || exactAddress) {
           try {
             const actions = rows(await read(alias, definitions, {}, config, context, receipts))
               .filter(item => item?.actionKey === sourceTcpAction.actionKey)
