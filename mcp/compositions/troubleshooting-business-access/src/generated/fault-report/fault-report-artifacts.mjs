@@ -49,7 +49,7 @@ const fields = new Set(`
   conjunction logic field field_name fieldName operator expected actual expected_value actual_value value
   value_type valueType expected_type actual_type outcome explanation matched supported contradicted
   conflict cause status_label business_path businessPath business_paths path_nodes pathNodes nodes edges
-  links chains fault_chains faultChains correlations common_causes commonCauses topology dispositions
+  links candidate_path sections steps fromPort toPort chains fault_chains faultChains correlations common_causes commonCauses topology dispositions
   disposition recovery_records recoveryRecords verifications verification actions action action_status
   advice suggestions records environment details_count normalized_status executionPoint code sourceTime
   source_time sourceTimeZone response_time observed_time execution_time report_generated_at blocked

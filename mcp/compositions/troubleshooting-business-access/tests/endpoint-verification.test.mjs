@@ -5,13 +5,22 @@ import { create } from '../src/index.ts'
 const input = { source: { ip: '192.0.2.10' }, target: { ip: '192.0.2.20' }, protocol: 'tcp', port: 8080 }
 const config = { connections: { master: 'ai-soc-master', graph: 'ai-soc-graph', response: 'ai-soc-response' } }
 
-function fixture({ candidates = [{ mode: 'device', value: 'wrong', ip: '192.0.2.24' }], enabled = true } = {}) {
+function fixture({ candidates = [{ mode: 'device', value: 'wrong', ip: '192.0.2.24' }], enabled = true, networkPath, routeError } = {}) {
   const calls = []
   const workflow = create(async (server, operation, args) => {
     calls.push({ server, operation, args })
     if (operation === 'get_resp_action_defs') return { code: 200, data: [{ actionKey: 'diagnose-source-tcp', enabled, agentExecutable: true, execKind: 'DEVICE_DISPATCH', capabilityKind: 'SOURCE_TCP_PROBE' }] }
     if (operation === 'get_resp_actions_target_candidates') return { code: 200, data: candidates }
     if (operation === 'get_soc_asset_port_evidence') return { code: 200, data: { ...args, status: 'NO_RECORD' } }
+    if (operation === 'get_reachability_path_by_ip') {
+      if (routeError) throw new Error(routeError)
+      return { code: 200, data: { verdict: 'UNKNOWN' } }
+    }
+    if (operation === 'get_graph_path_query') return { code: 200, data: { diagnosis: { sourceIp: args.srcIp, targetIp: args.dstIp,
+      protocol: args.protocol, port: args.port, verdict: 'UNKNOWN' }, networkPath } }
+    if (operation === 'get_reachability_acl_hit') return { code: 200, data: { ...args, hops: [
+      { deviceId: args.devices, verdict: 'DENY', ruleId: 'rule-7' },
+    ] } }
     if (operation === 'get_reachability_policy_flow_evidence') return { code: 200, data: { ...args, dstPort: args.port, status: 'AVAILABLE', exact: [], destination: [] } }
     if (operation === 'get_reachability_route_candidates') return { code: 200, data: { status: 'UNKNOWN', candidates: [] } }
     assert.fail(`Unexpected operation ${operation}`)
@@ -22,6 +31,21 @@ function fixture({ candidates = [{ mode: 'device', value: 'wrong', ip: '192.0.2.
   const context = { runId: 'r', nodeId: 'verify', shared, signal: new AbortController().signal, progress() {}, call: fn => fn() }
   return { calls, shared, invoke: (name, args = {}) => workflow.components[name](args, config, context) }
 }
+
+test('单对路径可在配置查询失败后保留分段，只核对候选段上的防火墙配置', async () => {
+  const f = fixture({ routeError: '路由数据源读取失败', networkPath: { candidates: [{ complete: false,
+    sections: [{ steps: [{ from: 'asset:10', to: 'asset:30', evidence: 'MAC_LEARNING' }] }],
+    firewallVids: ['asset:30', 'asset:40'],
+  }] } })
+  const path = await f.invoke('path')
+  assert.equal(path.candidate_path.candidates[0].sections.length, 1)
+  assert.equal(path.business_path.complete, false)
+  assert.equal(path.request_attempts[0].error, '路由数据源读取失败')
+  assert.equal(path.candidate_policy_checks[0].ruleId, 'rule-7')
+  assert.equal(path.policy_checks, undefined)
+  assert.deepEqual(path.atoms, [])
+  assert.equal(f.calls.at(-1).args.devices, '30')
+})
 
 test('NO_RECORD schedules a bounded runtime lookup and records distinct source and target gaps', async () => {
   const f = fixture()
@@ -51,7 +75,7 @@ test('exact inventory misses retain port, policy and route reads for a complete 
     source: { status: 'not_found', requested: input.source }, target: { status: 'not_found', requested: input.target },
   } }
   f.shared.diagnostic_loop.last = { check: 'identity', result: { ready: false } }
-  for (const check of ['portEvidence', 'policyEvidence', 'routeEvidence']) {
+  for (const check of ['path', 'portEvidence', 'policyEvidence', 'routeEvidence']) {
     const decision = f.invoke('loopDecision')
     assert.equal(decision.check, check)
     assert.equal(f.invoke('loopRule', decision).validated, true)
@@ -60,6 +84,8 @@ test('exact inventory misses retain port, policy and route reads for a complete 
     f.invoke('loopCandidates')
   }
   assert.deepEqual(f.calls, [
+    { server: 'ai-soc-graph', operation: 'get_reachability_path_by_ip', args: { srcIp: input.source.ip, dstIp: input.target.ip } },
+    { server: 'ai-soc-graph', operation: 'get_graph_path_query', args: { srcIp: input.source.ip, dstIp: input.target.ip, protocol: 'tcp', port: 8080, includeNetworkPath: true } },
     { server: 'ai-soc-master', operation: 'get_soc_asset_port_evidence', args: { ip: input.target.ip, protocol: 'tcp', port: 8080 } },
     { server: 'ai-soc-graph', operation: 'get_reachability_policy_flow_evidence', args: { srcIp: input.source.ip, dstIp: input.target.ip, protocol: 'tcp', port: 8080 } },
     { server: 'ai-soc-graph', operation: 'get_reachability_route_candidates', args: { srcIp: input.source.ip, dstIp: input.target.ip } },

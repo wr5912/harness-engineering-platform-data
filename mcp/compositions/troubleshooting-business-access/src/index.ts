@@ -4,7 +4,7 @@ import { controlledDiagnosticProposal } from '@harness-platform/security-operati
 import { businessConfirmCriteria, normalizeDiagnosticAtoms } from '@harness-platform/security-operations/diagnostic-atoms.ts'
 import { unpack, rows, type Soc } from '@harness-platform/security-operations/action-api.ts'
 import { faultReportArtifacts } from './generated/fault-report/index.mjs'
-import { assessBusinessSupport, candidatePolicyFacts, enrichBusinessConclusion, flowFacts, latestState, pathFacts, policyFacts, portFacts, selectBusinessEvidence, socLocalTime } from './business-evidence.ts'
+import { assessBusinessSupport, candidateNetworkPath, candidatePolicyFacts, enrichBusinessConclusion, flowFacts, latestState, pathFacts, policyFacts, portFacts, selectBusinessEvidence, socLocalTime } from './business-evidence.ts'
 import { buildConclusion } from '@harness-platform/security-operations/reports/conclusion.ts'
 import { diagnosticTime, candidateStates, evaluateCandidate } from '@harness-platform/security-operations/diagnostic-context.ts'
 import { eligiblePathTraffic, localTargetListener, pathEventRead, pathTrafficRead, policyFlowRead, sourceTcpAction, targetConnectionIdentity, targetConnectionRead, targetPortRead, toolPoolV1 } from './tool-pool-v1.ts'
@@ -608,34 +608,48 @@ export function create(soc: Soc) {
         const endpoints = { srcIp: input.source.ip, dstIp: input.target.ip }
         const connection = { ...endpoints, port: input.port, protocol: input.protocol }
         try {
-          const route = await read('graph', 'get_reachability_path_by_ip', endpoints, config, context, receipts)
-          const facts = pathFacts(route.data, input)
-          if (facts.business_path.complete && facts.devices.length) {
-            try {
-              const acl = await read('graph', 'get_reachability_acl_hit', { ...connection, devices: facts.devices.map(device => device.id).join(',') }, config, context, receipts)
-              const policies = policyFacts(acl.data, facts.devices, input)
-              return store(context, 'configuration-path', 'observed', { ...facts, ...policies, atoms: [...facts.atoms, ...policies.atoms], gaps: [...facts.gaps, ...policies.gaps] }, receipts)
-            } catch (error: any) {
-              if (error?.persistenceFailure) throw error
-              context.signal.throwIfAborted()
-              return store(context, 'configuration-path', 'partial', { ...facts, gaps: [...facts.gaps, { reason: `逐设备策略读取失败：${error.message}` }] }, receipts)
-            }
+          let facts: Value
+          try {
+            const route = await read('graph', 'get_reachability_path_by_ip', endpoints, config, context, receipts)
+            facts = pathFacts(route.data, input)
+          } catch (error: any) {
+            if (error?.persistenceFailure) throw error
+            context.signal.throwIfAborted()
+            facts = pathFacts({}, input)
+            facts.gaps.push({ reason: `配置路径读取失败：${error.message}` })
           }
-          if (!facts.business_path.complete) {
+          if (!facts.business_path.complete || facts.link_checks.some((row: Value) => row.status === 'unknown')) {
             try {
-              const exact = await read('graph', 'get_graph_path_query', connection, config, context, receipts)
+              const exact = await read('graph', 'get_graph_path_query', { ...connection, includeNetworkPath: true }, config, context, receipts)
               const matched = pathFacts(exact.data, input)
-              const message = facts.translated ? facts.message : matched.message
-              return store(context, 'configuration-path', 'unknown', { ...facts, business_path: { ...facts.business_path, message },
+              const candidate = candidateNetworkPath(exact.data, input)
+              const ordered = facts.business_path.complete || facts.translated ? facts : matched.business_path.complete ? matched : facts
+              const message = ordered.business_path.complete || facts.translated ? ordered.message : matched.message
+              facts = { ...ordered, business_path: { ...ordered.business_path, message },
                 translated: facts.translated || matched.translated, translation_unresolved: facts.translation_unresolved || matched.translation_unresolved,
-                atoms: [...facts.atoms, ...matched.atoms], gaps: [...facts.gaps, ...matched.gaps], message }, receipts)
+                atoms: [...facts.atoms, ...matched.atoms], gaps: [...facts.gaps, ...matched.gaps, ...(candidate?.gaps ?? [])],
+                ...(candidate && { candidate_path: candidate }), message }
             } catch (error: any) {
               if (error?.persistenceFailure) throw error
               context.signal.throwIfAborted()
               return store(context, 'configuration-path', 'partial', { ...facts, gaps: [...facts.gaps, { reason: `精确连接路径读取失败：${error.message}` }] }, receipts)
             }
           }
-          return store(context, 'configuration-path', 'observed', facts, receipts)
+          const ordered = facts.business_path.complete
+          const devices = ordered ? facts.devices : facts.candidate_path?.devices ?? []
+          if (devices.length) {
+            try {
+              const acl = await read('graph', 'get_reachability_acl_hit', { ...connection, devices: devices.map((device: Value) => device.id).join(',') }, config, context, receipts)
+              const policies = policyFacts(acl.data, devices, input)
+              facts = { ...facts, ...(ordered ? { policy_checks: policies.policy_checks, atoms: [...facts.atoms, ...policies.atoms] }
+                : { candidate_policy_checks: policies.policy_checks }), gaps: [...facts.gaps, ...policies.gaps] }
+            } catch (error: any) {
+              if (error?.persistenceFailure) throw error
+              context.signal.throwIfAborted()
+              return store(context, 'configuration-path', 'partial', { ...facts, gaps: [...facts.gaps, { reason: `逐设备策略读取失败：${error.message}` }] }, receipts)
+            }
+          }
+          return store(context, 'configuration-path', ordered || facts.candidate_path ? 'observed' : 'unknown', facts, receipts)
         } catch (error: any) {
           if (error?.persistenceFailure) throw error
           context.signal.throwIfAborted()

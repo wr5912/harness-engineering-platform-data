@@ -223,6 +223,50 @@ export function pathFacts(payload: unknown, input: Value) {
     atoms: deny ? [latestAtom('configuration-model-deny', pairId(input), 'path-verdict', 'DENY')] : [], observation_mode: SOC_LATEST }
 }
 
+export function candidateNetworkPath(payload: unknown, input: Value) {
+  if (!object(payload) || unusable(payload) || !connectionMatches(payload, input)
+    || !object(payload.diagnosis) || !exactDiagnosis(payload.diagnosis, input) || unusable(payload.diagnosis)
+    || !object(payload.networkPath)) return
+  const network = payload.networkPath, labels = object(network.deviceLabels) ? network.deviceLabels : {}
+  const graphRef = (value: unknown): value is string => typeof value === 'string' && /^[\w.:-]{1,96}$/u.test(value)
+  const endpoint = (id: string) => ({ id, name: text(Object.hasOwn(labels, id) ? labels[id] : id).slice(0, 120) || id,
+    ip: id === `asset:${input.source.assetId}` ? input.source.ip : id === `asset:${input.target.assetId}` ? input.target.ip : '' })
+  let remaining = 64, truncated = false
+  const devices = new Map<string, Device>()
+  const candidates = records(network.candidates).flatMap(candidate => {
+    const { complete, ...candidateStatus } = candidate
+    if (unusable(candidateStatus)) return []
+    const members = new Set<string>()
+    let incomplete = false
+    const sections = records(candidate.sections).flatMap(section => {
+      const raw = records(section.steps)
+      const steps = raw.flatMap(step => {
+        if (!graphRef(step.from) || !graphRef(step.to) || step.from === step.to || !/^[A-Z_]{1,40}$/u.test(text(step.evidence))) {
+          incomplete = true
+          return []
+        }
+        if (!remaining) { truncated = true; incomplete = true; return [] }
+        remaining--
+        members.add(step.from); members.add(step.to)
+        return [{ from: endpoint(step.from), to: endpoint(step.to), fromPort: text(step.fromPort).slice(0, 80),
+          toPort: text(step.toPort).slice(0, 80), evidence: step.evidence }]
+      })
+      return steps.length ? [{ steps }] : []
+    })
+    if (!sections.length) return []
+    for (const ref of Array.isArray(candidate.firewallVids) ? candidate.firewallVids : []) {
+      if (!graphRef(ref) || !members.has(ref)) continue
+      const id = deviceId(ref.replace(/^asset:(\d+)$/u, '$1'))
+      if (id) devices.set(id, { ...endpoint(ref), id })
+    }
+    return [{ complete: complete === true && !incomplete, sections }]
+  })
+  if (!candidates.length) return
+  const gaps = uniqueGaps([...gapRecords(network.gaps), ...records(network.candidates).flatMap(item => gapRecords(item.gaps)),
+    ...(truncated ? [gap('候选路径分段较多，报告保留部分分段，原始回执可查')] : [])])
+  return { candidates, devices: [...devices.values()], gaps }
+}
+
 export function policyFacts(payload: unknown, devices: readonly Device[], input: Value) {
   const p = object(payload) ? payload : {}, hops = records(p.hops)
   const ids = devices.map(device => device.id)
@@ -268,7 +312,8 @@ export function selectBusinessEvidence(report: Value) {
   const observed = observedItems(report)
   const historical = last(observed, item => item.check === 'pathEvidence' && object(item.path_traffic))?.path_traffic ?? null
   const actual = historical?.flowSummary
-  return { business_path: last(savedItems(report), savedPath)?.business_path ?? null, path_traffic: historical,
+  const path = last(savedItems(report), item => item.check === 'configuration-path' && object(item.candidate_path))
+  return { business_path: last(savedItems(report), savedPath)?.business_path ?? null, candidate_path: path?.candidate_path ?? null, path_traffic: historical,
     flow_summary: actual?.exact > 0 ? { count: actual.exact, passed_count: actual.allowed, failed_count: actual.denied }
       : historical || report.input?.from || report.input?.to ? null
         : last(observed, item => item.check === 'policyEvidence' && usableFlow(item.flow_summary))?.flow_summary ?? null }
@@ -339,7 +384,7 @@ export function enrichBusinessConclusion(report: Value, previous: Value) {
   const input = report.input
   if (!text(input?.source?.ip) || !text(input?.target?.ip) || !text(input?.protocol) || !Number.isSafeInteger(input?.port)) return previous
   const items = savedItems(report), observed = observedItems(report), causes = assessBusinessSupport(report)
-  const path = last(observed, item => item.check === 'configuration-path' && object(item.business_path))
+  const path = last(items, item => savedPath(item) || item.check === 'configuration-path' && object(item.candidate_path))
   const targetRead = last(items, item => item.check === targetConnectionCheck)
   const targetObservations = records(targetRead?.target_connection?.observations)
   const { flow_summary: flows, path_traffic: traffic } = selectBusinessEvidence(report)
@@ -409,6 +454,13 @@ export function enrichBusinessConclusion(report: Value, previous: Value) {
       && records(item.atoms).some(atom => atom.id === 'target-current-probe' && atom.value === false))
   if (currentTargetOffline) add(`核对目的设备 ${input.target.ip} 的运行状态及接入接口`, '目标主机或接入网络维护人员',
     '核对同一目标的设备运行状态和接入接口记录，区分设备自身故障与接入链路故障；再从原客户端复测这一条连接。', [currentTargetOffline])
+  if (path) {
+    const abnormal = records(path.link_checks).filter(check => check.status === 'abnormal' && text(check.object))
+    if (abnormal.length) add(`优先核对链路 ${abnormal.map(check => check.object).join('、')}`, '网络维护人员',
+      '核对故障时原连接是否经过这些接口，并核实相邻设备的接口和转发记录。', [path], objectRefs(path, 'link_checks', abnormal))
+    else if (!path.business_path?.complete && path.candidate_path?.candidates?.length) add('核实源端首跳和中间三层转发链', '网络维护人员',
+      '按已查到的候选接入关系核对首跳网关和实际去回程。有关联的 NAT 记录时继续核对转换前后的设备与接口。', [path])
+  }
   const tcp = targetObservations.at(-1)
   if (tcp && targetRead) {
     const candidate = targetRead.target_connection.association === 'CANDIDATE'
@@ -445,12 +497,12 @@ export function enrichBusinessConclusion(report: Value, previous: Value) {
     '补齐相应规则的解析结果，并核对其与实际业务路径的关系', [related], objectRefs(related, 'candidate_policy_checks', incomplete))
   const attemptedPath = last(items, item => item.check === 'configuration-path' && item.execution_status !== 'not_executed')
   const route = last(observed, item => item.check === 'routeEvidence')
-  if (!tcp && attemptedPath && !path?.business_path.complete) add(path?.translated
+  if (!tcp && attemptedPath && !path?.business_path?.complete && !path?.candidate_path) add(path?.translated
     ? `核对 ${input.source.ip} → ${input.target.ip} 的NAT映射及转换前后设备路径与策略`
     : `补齐 ${input.source.ip} → ${input.target.ip} 的实际首跳、设备与接口路径`, '网络维护人员',
     '按顺序核对实际经过的设备和相邻接口，并核实回程；有NAT时关联转换前后连接', route ? [attemptedPath, route] : [attemptedPath])
   else if (!tcp && path) {
-    const unclear = records(path.link_checks).filter(check => check.status !== 'normal' && text(check.object))
+    const unclear = records(path.link_checks).filter(check => check.status === 'unknown' && text(check.object))
     if (unclear.length) add('核查已列路径中的相邻设备接口与链路状态', '网络维护人员',
       '取得这些相邻接口各自带来源的链路状态，或注明缺失范围', [path], objectRefs(path, 'link_checks', unclear))
   }

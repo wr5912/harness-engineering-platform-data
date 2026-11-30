@@ -103,12 +103,12 @@ export function evidenceLoop(components: Value, policy: Value, reassess: (contex
     const rules = [
       { check: 'sourceState', ready: !!assets.source, value: 80, ids: ['source-abnormal'], reason: '源身份已唯一，当前状态可区分源端候选' },
       { check: 'targetState', ready: !!assets.target, value: 80, ids: ['target-offline'], reason: '目标身份已唯一，状态检查不依赖源状态结论或时间原子' },
-      { check: 'path', ready: !!assets.source && !!assets.target, value: 75, ids: ['link-abnormal', 'policy-block'], reason: '两端已唯一，核对原连接的已有配置路径模型，不发起探测' },
       { check: 'portEvidence', ready: targetPortRead.phaseA && addressReady('target', context) && !!context.shared.scope.requested.port, value: targetPortRead.priority, ids: ['service-not-listening'], reason: '按冻结的目标 IP、协议和端口读取既有证据；台账无匹配时仍可查询' },
       { check: targetConnectionCheck, ready: config.connections?.event === targetConnectionRead.serverId && targetConnectionPlan(context.shared).ready,
         value: targetConnectionRead.priority, ids: [], reason: '已有路径或端口证据不能判明目标接收；在原窗口复核目标本机入站 TCP 观察' },
       { check: 'policyEvidence', ready: policyFlowRead.phaseA && addressPairReady(context), value: policyFlowRead.priority, ids: ['policy-block'], reason: '按冻结的源、目标、协议和端口读取独立策略流记录；其查询窗不替代历史窗' },
       { check: 'pathEvidence', ready: historicalTrafficReady(context), value: pathTrafficRead.priority, ids: ['link-abnormal', 'policy-block'], reason: '以原连接和明确历史窗读取已有网络设备观察，不依赖客户端动作资格，也不发探测' },
+      { check: 'path', ready: addressPairReady(context), value: 85, ids: ['link-abnormal', 'policy-block'], reason: '核对原连接的有序路径和相邻接口，或取得候选接入分段' },
       { check: 'routeEvidence', ready: addressPairReady(context), value: 50, ids: ['link-abnormal'], reason: '按已核对的源、目的 IP 查询候选路由，补充链路证据' },
       { check: 'sourceAlerts', ready: !!assets.source && !!context.shared.scope.time.query_window, value: 40, ids: ['source-abnormal'], reason: '已有明确历史窗，读取同源告警补充状态缺口' },
       { check: 'targetAlerts', ready: !!assets.target && !!context.shared.scope.time.query_window, value: 40, ids: ['target-offline', 'service-not-listening'], reason: '已有明确历史窗，读取同目标告警补充独立证据' },
@@ -141,9 +141,9 @@ export function evidenceLoop(components: Value, policy: Value, reassess: (contex
     if (value.check === 'endpointVerification' && !endpointVerificationAvailable(context.shared, config)) {
       return stop(context, '当前没有适用的端点补证检查或未绑定动作目录')
     }
-    const bothSides = ['path', 'availability'].includes(value.check)
     if (value.check !== 'identity') {
-      if (bothSides && (!context.shared.assets.source || !context.shared.assets.target)) return stop(context, '该检查需要两端对象唯一解析；缺一端时保留 unknown，不绕过')
+      if (value.check === 'path' && !addressPairReady(context)) return stop(context, '原连接端点有冲突或解析失败，无法读取业务路径')
+      if (value.check === 'availability' && (!context.shared.assets.source || !context.shared.assets.target)) return stop(context, '该检查需要两端对象唯一解析；缺一端时保留 unknown，不绕过')
       if (/^target/.test(value.check) && !context.shared.assets.target) return stop(context, '目标身份未唯一解析，无法执行目标侧检查')
       if (/^source/.test(value.check) && !context.shared.assets.source) return stop(context, '源身份未唯一解析，无法执行源侧检查')
       if (value.check === 'portEvidence' && !addressReady('target', context)) return stop(context, '目标地址有冲突或解析失败，无法读取端口证据')
