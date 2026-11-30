@@ -16,11 +16,37 @@
   ],
   "test_suites": {
     "unit": [
-      "mcp/compositions/troubleshooting-business-access/tests/{availability-reuse,contract,evidence-loop,evidence-summary,offline-design,proposal-abort,source-gap}.test.mjs",
-      "mcp/compositions/troubleshooting-device-offline/tests/{contract,design,evidence-loop}.test.mjs"
+      "mcp/compositions/{asset-discovery,policy-change,troubleshooting-business-access,troubleshooting-device-offline}/tests/*.test.mjs",
+      "mcp/extensions/security-operations/src/diagnostic-atoms.test.mjs",
+      "mcp/shared/security-report-acceptance/artifacts.test.mjs"
     ],
     "python": [
-      "mcp/tests/**/test_*.py"
+      "mcp/tests/**/test_*.py",
+      "mcp/compositions/asset-discovery/tests/test_lfx.py"
+    ],
+    "test-unit": [
+      "mcp/extensions/security-operations/tests/soc-discovery-errors.test.mjs"
+    ],
+    "test-composition-contract": [
+      "mcp/extensions/security-operations/tests/asset-alerts.test.mjs",
+      "mcp/extensions/security-operations/tests/composition-nested.test.mjs",
+      "mcp/extensions/security-operations/tests/evaluation-source.test.mjs",
+      "mcp/extensions/security-operations/tests/inspection-{completion,frozen-bundle,provenance,scope-rules-baseline,soc-contract}.offline.test.mjs",
+      "mcp/extensions/security-operations/tests/native-lifecycle.test.mjs",
+      "mcp/extensions/security-operations/tests/threat-services.test.mjs"
+    ],
+    "test-composition-runtime": [
+      "mcp/extensions/security-operations/tests/policy-response.test.mjs",
+      "mcp/extensions/security-operations/tests/test.mjs",
+      "mcp/extensions/security-operations/tests/threat-equivalence.test.mjs",
+      "mcp/extensions/security-operations/tests/threat-runtime.test.mjs"
+    ],
+    "test-report-browser": [
+      "mcp/extensions/security-operations/tests/inspection-report-browser.offline.test.mjs"
+    ],
+    "test-plugin": [
+      "mcp/extensions/security-operations/tests/native-soc-body.test.mjs",
+      "mcp/extensions/security-operations/tests/threat-bridge.test.mjs"
     ]
   }
 }
