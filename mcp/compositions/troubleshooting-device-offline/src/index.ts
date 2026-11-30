@@ -137,7 +137,7 @@ function report(context: Context, terminal: string) {
     scope: context.shared.scope ?? { requested: context.shared.input, frozen_at: context.shared.frozen_at }, execution_status: 'unverified',
     message: '仅交付本次同诊断已保存的只读事实、候选状态和缺口；无响应不判断断电，SOC在线不判正常，没有实施修复或主动探测。',
     items, item_count: items.length, causes: context.shared.causes ?? [], rounds: context.shared.rounds ?? [], raw_receipts: Object.values(context.shared.receipts), active_checks_executed: false,
-    gaps: items.flatMap(item => item.gaps ?? []), next_check: '按已核对象补足真实管理/网络响应与来源时区；没有原子则保留未执行，不以其他执行点代替。' }
+    gaps: items.flatMap(item => item.gaps ?? []), next_check: '按已核对象补足真实管理或网络响应，并保留各项实际观测时间。' }
   const conclusion = buildConclusion(result)
   const sameRun = items.filter(item => item.run_id === result.run_id && typeof item.id === 'string')
   const managementChecks = new Set(['management-observation', 'unknown-management', 'unanswered-observation'])
@@ -319,7 +319,7 @@ export function create(soc: Soc) {
            const atoms = signals.filter((signal: Value) => timed(signal.observedAt) && signal.validity === 'VALID' && typeof signal.supportsOnline === 'boolean').map((signal: Value, index: number) => ({ id: `soc-online-${index}`, object_id: `asset:${asset.assetId}`, predicate: 'soc-online', value: signal.supportsOnline, observed_at: signal.observedAt, applicability: 'applicable', result: 'observed', provenance_verified: true }))
            return store(context, 'soc-state', 'unknown', { assetId: asset.assetId, reported_state: reply.online, onlineBasis: reply.onlineBasis,
             stateEvidence: reply.stateEvidence, source_observations: signals, source_time_evidence: signals, atoms,
-            gaps: ['SOC在线不代表本次真实响应或业务正常；源时区未核不得以评估时间代替观测时间'] }, receipts)
+            gaps: ['SOC 状态记录和设备本次实际响应分别核对，保留各项原观测时间。'] }, receipts)
         } catch (error: any) { businessFailure(context, error); return store(context, 'soc-state', 'failed', { ...errorFields(error) }, receipts) }
       },
       async alerts(_value: Value, config: Value, context: Context) {

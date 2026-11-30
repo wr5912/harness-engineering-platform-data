@@ -179,9 +179,16 @@ test('目标有效离线在取证轮内触发同目标的设备可用性诊断',
   assert.deepEqual(childCalls, [{ asset: { ip: request.target.ip, assetId: request.target.assetId } }])
   const saved = Object.values(f.shared.facts).find(item => item.check === 'fixed-availability')
   assert.ok(saved.gaps.some(gap => gap.reason.includes('执行回执超时')))
+  assert.equal(saved.execution_status, 'unknown')
   const next = components.loopDecision({}, childConfig, context)
   assert.equal(next.route, 'rule')
   assert.notEqual(next.check, 'availability')
+  const done = await components.availability({}, childConfig, {
+    ...f.context('availability-result'), async composition() { return { run_id: 'fixture-child', items: [], gaps: [] } },
+  })
+  assert.equal(done.execution_status, 'completed')
+  assert.equal(done.executed, true)
+  assert.equal(done.status, 'unknown')
 })
 
 test('汇总只接受三条唯一分支；progress失败不释放事实', async () => {

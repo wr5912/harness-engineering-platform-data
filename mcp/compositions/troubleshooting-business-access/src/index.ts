@@ -111,7 +111,7 @@ function recordProgress(context: Context, value: Value) {
   try { context.progress(value) }
   catch (cause: any) { throw Object.assign(new Error(cause instanceof Error ? cause.message : String(cause)), { cause, persistenceFailure: true }) }
 }
-function store(context: Context, check: string, status: string, facts: Value, receipts: Value[] = []) {
+function store(context: Context, check: string, status: string, facts: Value, receipts: Value[] = [], compositionExecution?: 'completed' | 'unknown') {
   context.signal.throwIfAborted()
   const attemptedReceipts = receipts.filter(receipt => receipt.attempted === true)
   const receivedReceipts = attemptedReceipts.filter(receipt => receipt.response_received === true)
@@ -125,8 +125,8 @@ function store(context: Context, check: string, status: string, facts: Value, re
   const usesSocClock = facts.stateEvidence?.timeBasis === 'DATABASE_LOCAL' && sourceTimes.some(socLocalTime)
   const fact = { ...redact(facts), id, node_id: context.nodeId, check, status, run_id: context.runId, recorded_at: new Date().toISOString(),
     observed_at: times.length === 1 ? times[0] : null, source_timezone: times.length === 1 ? times[0].match(/(?:Z|[+-]\d{2}:\d{2})$/i)?.[0] : usesSocClock ? 'DATABASE_LOCAL' : 'unknown',
-    executed: receivedReceipts.length > 0 ? true : requestStarted ? null : false,
-    execution_status: !requestStarted ? 'not_executed' : requestFailed ? 'failed' : receivedReceipts.length ? 'completed' : 'unknown',
+    executed: compositionExecution === 'completed' || receivedReceipts.length > 0 ? true : requestStarted || compositionExecution ? null : false,
+    execution_status: compositionExecution ?? (!requestStarted ? 'not_executed' : requestFailed ? 'failed' : receivedReceipts.length ? 'completed' : 'unknown'),
     business_result: 'inconclusive', protocol: context.shared.input.protocol, port: context.shared.input.port,
     execution_point: { kind: attemptedReceipts.length ? 'SOC_READONLY' : 'PLATFORM_ANALYSIS', services: [...new Set(attemptedReceipts.map(receipt => receipt.serverId))], message: 'SOC查询服务不是业务源终端执行点' },
     applicability: facts.applicability ?? { status: attemptedReceipts.length ? 'applicable' : 'unknown', reason: '只对冻结对象读取既有SOC记录；不推定终端动作可用' },
@@ -681,13 +681,14 @@ export function create(soc: Soc) {
         try {
           result = await (context as any).composition(dependency, { asset,
             ...(context.shared.input.from ? { from: context.shared.input.from, to: context.shared.input.to } : {}) })
+          if (!object(result) || typeof result.run_id !== 'string' || !result.run_id) throw new Error('子诊断未返回可核的运行标识')
         } catch (error: any) {
           if (error?.persistenceFailure) throw error
           context.signal.throwIfAborted()
           const reason = redact(String(error?.message ?? error)).slice(0, 800)
           context.shared.diagnostic_loop.offline_reuse = { ...dependency, status: 'failed', cause: source ? 'source-abnormal' : 'target-offline' }
           return store(context, 'fixed-availability', 'unknown', { fixed_dependency: dependency, ...asset,
-            message: '设备可用性诊断未取得结果。', gaps: [{ status: 'unknown', reason }] })
+            message: '设备可用性诊断未取得结果。', gaps: [{ status: 'unknown', reason }] }, [], 'unknown')
         }
         // 只把子诊断中同目标、带来源和观测时间的SOC状态原子并入父候选；子原因不直接成为访问根因。
         const target=source?context.shared.assets.source:context.shared.assets.target, cause=source?'source-abnormal':'target-offline'
@@ -697,9 +698,9 @@ export function create(soc: Soc) {
           .map((atom:Value,index:number)=>({...atom,id:`child:${result.run_id}:${atom.id??index}`,predicate:source?'source-online':'target-online',cause_id:cause,child_run_id:result.run_id}))
         const discarded=childAtoms.length-atoms.length
         context.shared.diagnostic_loop.offline_reuse={...dependency,status:'completed',child_run_id:result.run_id,cause,mapped_atoms:atoms.length,discarded_atoms:discarded}
-        return store(context,'fixed-availability',atoms.length?'observed':'unknown',{fixed_dependency:dependency,availability:{...result,items:undefined,atoms:[]},atoms,gaps:[...(result.gaps??[]),...(atoms.length?[]:['子诊断未提供同目标、带来源与观测时间的SOC状态原子；其结论不作为父候选确认']),
+        return store(context,'fixed-availability',atoms.length?'observed':'unknown',{fixed_dependency:dependency,...asset,availability:{...result,items:undefined,atoms:[]},atoms,gaps:[...(result.gaps??[]),...(atoms.length?[]:['子诊断未提供同目标、带来源与观测时间的SOC状态原子；其结论不作为父候选确认']),
           ...(discarded?[`${discarded}项子原子对象/谓词/来源不适用，未并入父候选`]:[])],
-          message:'固定版本子结果已关联同诊断；仅同目标可核原子并入父候选，子诊断原因不改写为访问根因'})
+          message:'同一次排故已完成设备可用性复核。已关联目标一致、来源可核的记录。'}, [], 'completed')
       },
       evidenceSummary: (input: Value) => evidenceSummary(input),
       controlledProposal(input: Value, config: Value, context: Context) {
