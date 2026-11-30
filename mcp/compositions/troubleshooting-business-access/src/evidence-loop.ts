@@ -7,6 +7,7 @@ export const loopConditions = Object.freeze({ sufficient: '证据充分→输出
 type Side = 'source' | 'target'
 const sides: readonly Side[] = ['source', 'target']
 const sideLabel = (side: Side) => side === 'source' ? '源端' : '目标端'
+export const alertWindow = (time: Value) => time.query_window ?? time.initial_log_window
 export function identityBlocker(identities?: Value) {
   const ambiguous = sides.filter(side => identities?.[side]?.status === 'ambiguous')
   if (ambiguous.length) return { kind: 'endpoint-identity-ambiguity', sides: ambiguous,
@@ -110,8 +111,8 @@ export function evidenceLoop(components: Value, policy: Value, reassess: (contex
       { check: 'pathEvidence', ready: historicalTrafficReady(context), value: pathTrafficRead.priority, ids: ['link-abnormal', 'policy-block'], reason: '以原连接和明确历史窗读取已有网络设备观察，不依赖客户端动作资格，也不发探测' },
       { check: 'path', ready: addressPairReady(context), value: 85, ids: ['link-abnormal', 'policy-block'], reason: '核对原连接的有序路径和相邻接口，或取得候选接入分段' },
       { check: 'routeEvidence', ready: addressPairReady(context), value: 50, ids: ['link-abnormal'], reason: '按已核对的源、目的 IP 查询候选路由，补充链路证据' },
-      { check: 'sourceAlerts', ready: !!assets.source && !!context.shared.scope.time.query_window, value: 40, ids: ['source-abnormal'], reason: '已有明确历史窗，读取同源告警补充状态缺口' },
-      { check: 'targetAlerts', ready: !!assets.target && !!context.shared.scope.time.query_window, value: 40, ids: ['target-offline', 'service-not-listening'], reason: '已有明确历史窗，读取同目标告警补充独立证据' },
+      { check: 'sourceAlerts', ready: !!assets.source && !!alertWindow(context.shared.scope.time), value: 40, ids: ['source-abnormal'], reason: '在排查时段读取源设备告警' },
+      { check: 'targetAlerts', ready: !!assets.target && !!alertWindow(context.shared.scope.time), value: 40, ids: ['target-offline', 'service-not-listening'], reason: '在排查时段读取目标设备告警' },
       { check: 'availability', ready: typeof components.availability==='function' && causes.some((cause:Value)=>['source-abnormal','target-offline'].includes(cause.id)&&cause.status==='supported'), value:95, ids:['source-abnormal','target-offline'], reason:'疑似离线按需复用固定版本设备可用性，保留同诊断来源' },
       { check: 'collectionCapability', ready: !!assets.target && (withoutSourceProbe || causes.some((cause: Value) => cause.id === 'target-offline' && cause.status === 'supported')),
         value: 90, ids: withoutSourceProbe ? [] : ['target-offline'], reason: '按已核对目标查询采集能力与观测缺口' },
@@ -151,7 +152,7 @@ export function evidenceLoop(components: Value, policy: Value, reassess: (contex
       if (value.check === 'routeEvidence' && !addressPairReady(context)) return stop(context, '原连接端点有冲突或解析失败，无法读取候选路由')
       if (value.check === 'collectionCapability' && !context.shared.assets.target) return stop(context, '目标身份未唯一解析，无法核对采集能力')
     }
-    if (/Alerts$/.test(value.check) && !context.shared.scope.time.query_window) return stop(context, '历史窗缺失；不猜时间')
+    if (/Alerts$/.test(value.check) && !alertWindow(context.shared.scope.time)) return stop(context, '缺少告警查询时段')
     const key = canonical([value.check, context.shared.scope.requested, check.purpose])
     if (loop.attempts[key]) return stop(context, '重复检查已抑制；执行未知须先核原请求，不自动重发')
     loop.pending = { check: value.check, purpose: check.purpose, key }
@@ -269,7 +270,7 @@ export function evidenceLoop(components: Value, policy: Value, reassess: (contex
       if (!context.shared.assets.source || !context.shared.assets.target) return stop(context, '对象尚未唯一核验，拒绝提议')
       if (context.shared.request_count >= policy.request_limit || state(context).round >= state(context).round_limit) return stop(context, '预算耗尽')
       const available_checks = Object.keys(checks).filter(name => name !== 'identity' && name !== targetConnectionCheck && name !== 'endpointVerification' && !state(context).attempts[fingerprint(name, context)]
-        && (name !== 'pathEvidence' || historicalTrafficReady(context)) && (!/Alerts$/.test(name) || context.shared.scope.time.query_window))
+        && (name !== 'pathEvidence' || historicalTrafficReady(context)) && (!/Alerts$/.test(name) || alertWindow(context.shared.scope.time)))
       try {
         const proposal = await components.controlledProposal({ available_checks }, config, context)
         if (!proposal?.check) return stop(context, proposal?.reason ?? '无合规的下一检查')

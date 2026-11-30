@@ -109,6 +109,8 @@ test('当前 TCP 报障初查近期路径日志，同时保留当前设备状态
   assert.equal(path.path_traffic.flowSummary.exact, 0)
   assert.equal(state.requests.filter(item => item.operation === 'get_event_by_id').length, 0)
   for (const side of ['source', 'target']) {
+    const plan = await state.invoke('loopRule', { check: side + 'Alerts' }, side + '-alerts-plan')
+    assert.equal(plan.validated, true, '真实诊断轮次应允许近期告警查询')
     await state.invoke(side + 'Alerts', {}, side + '-alerts')
   }
   const alertReads = state.requests.filter(item => item.operation === 'list_detect_alert')

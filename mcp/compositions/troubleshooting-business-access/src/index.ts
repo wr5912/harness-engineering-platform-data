@@ -1,5 +1,5 @@
 import { isIP } from 'node:net'
-import { endpointIdentities, endpointVerificationNeeded, evidenceLoop, identityBlocker, identityBlockedChecks } from './evidence-loop.ts'
+import { alertWindow, endpointIdentities, endpointVerificationNeeded, evidenceLoop, identityBlocker, identityBlockedChecks } from './evidence-loop.ts'
 import { controlledDiagnosticProposal } from '@harness-platform/security-operations/controlled-diagnostic-proposal.ts'
 import { businessConfirmCriteria, normalizeDiagnosticAtoms } from '@harness-platform/security-operations/diagnostic-atoms.ts'
 import { unpack, rows, type Soc } from '@harness-platform/security-operations/action-api.ts'
@@ -439,7 +439,7 @@ export function create(soc: Soc) {
     } catch (error: any) { if (error?.persistenceFailure) throw error; context.signal.throwIfAborted(); return store(context, `${which}-soc-state`, 'failed', { assetId: asset.assetId, ip: asset.ip, message: String(error.message) }, receipts) }
   }
   async function alerts(which: 'source' | 'target', config: Value, context: Context) {
-    const window = context.shared.scope.time.query_window ?? context.shared.scope.time.initial_log_window
+    const window = alertWindow(context.shared.scope.time)
     if (!window) return store(context, `${which}-alerts`, 'not_checked', { executed: false, gaps: [{ status: 'not_checked', reason: '没有可用的告警查询时段，设备状态仍会检查' }] })
     const { from, to } = window
     const receipts: Value[] = [], asset = context.shared.assets[which], groups: Value[] = [], members: Value[] = []
@@ -518,7 +518,7 @@ export function create(soc: Soc) {
     const asset = context.shared.assets[which]
     const applicability = { assetId: asset.assetId, ip: asset.ip, assetType: asset.assetType ?? null, os: asset.os ?? asset.osType ?? null,
       status: fact.status === 'failed' ? 'unavailable' : 'applicable', reason: '仅选择现有SOC资产告警数据，不要求终端OS动作；OS/采集绑定未知时不授权终端执行' }
-    const more = !!context.shared.scope.time.query_window && !['failed', 'partial', 'unavailable'].includes(fact.status) && context.shared.request_count < policy.request_limit
+    const more = !!alertWindow(context.shared.scope.time) && !['failed', 'partial', 'unavailable'].includes(fact.status) && context.shared.request_count < policy.request_limit
     const decision = { continue: more, branch: which, evidence_ids: [fact.id], applicability,
       next_check: more ? `${which}-alerts` : null,
       reason: more ? 'SOC状态不足以区分当前异常；读取同对象固定窗口已有告警，区分是否存在相关观测，不视为必查清单' : '状态取证失败或预算耗尽，缺少有效前置；不绕过停点另取底层证据' }
