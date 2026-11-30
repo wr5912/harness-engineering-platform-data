@@ -87,7 +87,6 @@ export const inputSchema = { type: 'object', additionalProperties: false, requir
   resume_run_id: { type: 'string', pattern: '^run-[0-9a-f-]{36}$', description: '公开延续入口：继承同冻结范围、同版本已保存诊断；未知执行不重放。' },
    faultStartedAt: { type: ['string', 'null'], description: '故障开始时间；未知可省略或null，不阻挡当前状态检查。' },
   from: { type: 'string', description: '可选历史证据查询窗，与to同时提供；只查已有日志，不发探测，也不代表故障起点。' }, to: { type: 'string', description: '固定窗口终点，ISO-8601且带Z或UTC偏移。' },
-  lookupRecent: { type: 'boolean', description: '当前报障时查本次请求前十分钟的已有路径日志，只作为初查窗口。' },
   includeEventDetail: { type: 'boolean', description: '需核实防火墙接口、进出方向或日志规则原文时才设为 true；最多按索引和事件 ID 回读一条匹配的已有记录，不搜索、不探测。' },
   sourcePort: { type: 'integer', minimum: 1, maximum: 65535, description: '可选，已知原请求源端口，用于收窄目标侧历史 TCP 观察；不是客户端失败证明。' },
 } }
@@ -536,7 +535,7 @@ export function create(soc: Soc) {
       if (!isIP(input.source?.ip ?? '') || !isIP(input.target?.ip ?? '') || !['tcp', 'udp'].includes(input.protocol) || !Number.isSafeInteger(input.port) || input.port < 1 || input.port > 65535) throw new Error('必须提供已确认的源/目标IP、协议和单个端口；缺DNS不猜IP')
       if (input.sourcePort !== undefined && (!Number.isSafeInteger(input.sourcePort) || input.sourcePort < 1 || input.sourcePort > 65535)) throw new Error('可选源端口须为 1–65535 的整数')
       const requestedTime = diagnosticTime(input)
-      const time = input.lookupRecent === true && !requestedTime.query_window ? {
+      const time = config.options?.lookupRecent === true && input.protocol === 'tcp' && !requestedTime.query_window ? {
         ...requestedTime, initial_log_window: {
           from: new Date(Date.parse(requestedTime.observation_requested_at) - 10 * 60_000).toISOString(),
           to: requestedTime.observation_requested_at,

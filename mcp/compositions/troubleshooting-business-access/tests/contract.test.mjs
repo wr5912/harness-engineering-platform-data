@@ -22,7 +22,8 @@ const hostname = `<img src=x onerror="alert('host')">&'host`
 const message = `</td><script>alert("message")</script>&'message`
 const input = (window = true) => ({ source: { ip: '192.0.2.10', assetId: 10 }, target: { ip: '192.0.2.20', assetId: 20 }, protocol: 'tcp', port: 443, ...(window ? { from: '2026-11-01T00:00:00Z', to: '2026-11-01T01:00:00Z' } : {}) })
 
-function fixture({ failOperation, ambiguous = false, request = input(), assetPage, assetState } = {}) {
+function fixture({ failOperation, ambiguous = false, request = input(), assetPage, assetState, options } = {}) {
+  const configured = options ? { ...config, options } : config
   const events = [], requests = [], signal = new AbortController().signal
   const assets = [
     { assetId: 10, ip: '192.0.2.10', hostname, online: false, stateEvidence: { signals: [{ source: 'heartbeat', observedAt: '2026-11-01T00:30:00Z', validity: 'VALID', supportsOnline: false }] } },
@@ -55,12 +56,12 @@ function fixture({ failOperation, ambiguous = false, request = input(), assetPag
   }
   soc.fingerprint = connection => `mock-fingerprint:${connection}`
   const workflow = create(soc)
-  const shared = workflow.prepare(request, config)
+  const shared = workflow.prepare(request, configured)
   const context = nodeId => ({ runId: 'mock-contract-run', nodeId, signal, shared,
     progress(value) { events.push({ type: 'progress', nodeId, value: structuredClone(value) }) },
     async call(call) { callDepth++; try { return await call() } finally { callDepth-- } },
   })
-  const invoke = async (name, value, nodeId) => { const result = await workflow.components[name](value, config, context(nodeId)); events.push({ type: 'return', nodeId }); return result }
+  const invoke = async (name, value, nodeId) => { const result = await workflow.components[name](value, configured, context(nodeId)); events.push({ type: 'return', nodeId }); return result }
   return { workflow, shared, context, invoke, requests, events }
 }
 
@@ -91,8 +92,9 @@ test('冻结三路身份、对象和时间；历史窗口可省略', async () =>
 })
 
 test('当前 TCP 报障初查近期路径日志，同时保留当前设备状态口径', async () => {
-  const request = { ...input(false), lookupRecent: true }
-  const state = fixture({ request })
+  const request = input(false)
+  const options = { lookupRecent: true }
+  const state = fixture({ request, options })
   await state.invoke('resolve', request, 'resolve')
   const { time } = state.shared.scope
   assert.equal(time.query_window, null)
@@ -106,7 +108,8 @@ test('当前 TCP 报障初查近期路径日志，同时保留当前设备状态
   })
   assert.equal(path.path_traffic.flowSummary.exact, 0)
   assert.equal(state.requests.filter(item => item.operation === 'get_event_by_id').length, 0)
-  assert.equal(fixture({ request: { ...input(), lookupRecent: true } }).shared.scope.time.initial_log_window, undefined)
+  assert.equal(fixture({ request: input(), options }).shared.scope.time.initial_log_window, undefined)
+  assert.equal(fixture({ request }).shared.scope.time.initial_log_window, undefined)
 })
 
 test('完整分页、明确ID和候选冲突保留；同IP多资产不取首条', async () => {
