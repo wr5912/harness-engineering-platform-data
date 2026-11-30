@@ -144,6 +144,25 @@
         "name": "Authorization",
         "value": "1"
       }
+    },
+    {
+      "url": "http://172.16.138.228:18140/mcp/ai-knowledge",
+      "tools": {
+        "mode": "all",
+        "names": []
+      },
+      "id": "ai-knowledge",
+      "description": "",
+      "enabled": true,
+      "headers": [
+        {
+          "name": "Authorization",
+          "value": "Bearer mcp_qriPGrkz5WqRx81V2KKWikiVgTg4pedjeDZfKXix5hs"
+        }
+      ],
+      "auth": {
+        "type": "none"
+      }
     }
   ],
   "groups": [
@@ -521,6 +540,25 @@
           "resourceTemplates": [
             "http://172.16.138.223:18087/soc/asset/{assetId}"
           ]
+        }
+      ]
+    },
+    {
+      "id": "knowledgebase",
+      "members": [
+        {
+          "serverId": "ai-knowledge",
+          "names": [
+            "search_knowledge",
+            "wiki_search",
+            "list_knowledge_bases",
+            "read_document",
+            "list_documents",
+            "wiki_read_page",
+            "wiki_index"
+          ],
+          "resourceUris": [],
+          "resourceTemplates": []
         }
       ]
     }
