@@ -182,6 +182,7 @@ function presentation(result) {
   const causes = records(result.causes).map(cause => ({ ...safeProjection(cause), support: causeSide(cause.support), refutation: causeSide(cause.refutation),
     confirmation: causeSide(cause.confirmation ?? { evidence_ids: cause.confirmation_evidence_ids }) }))
   const window = result.scope?.time?.query_window
+  const initialWindow = result.scope?.time?.initial_log_window
   const factIndex = new Map(items.filter(item => typeof item.id === 'string' && item.id).map(item => [item.id, item]))
   const objectKinds = new Set(['policy_checks', 'candidate_policy_checks', 'link_checks'])
   const recommendation = entry => {
@@ -202,7 +203,11 @@ function presentation(result) {
   const conclusion = projected.unified_conclusion, savedConclusion = result.unified_conclusion
   const report = { kind: projected.kind, run_id: projected.run_id,
     ...(result.kind === 'business-access' ? { field_checks: [] } : {}),
-    scope: { ...projected.scope, time: { query_window: window ? safeProjection({ from: window.from, to: window.to }) : null } },
+    scope: { ...projected.scope, time: {
+      query_window: window ? safeProjection({ from: window.from, to: window.to }) : null,
+      ...(result.kind === 'business-access' && initialWindow
+        ? { initial_log_window: safeProjection({ from: initialWindow.from, to: initialWindow.to }) } : {}),
+    } },
     input: projected.input, items, causes, unified_conclusion: conclusion && { ...conclusion,
       primaryRecommendation: savedConclusion?.primaryRecommendation && recommendation(savedConclusion.primaryRecommendation),
       followupRecommendations: records(savedConclusion?.followupRecommendations).map(recommendation) }, business_path: safeProjection(result.business_path) }
