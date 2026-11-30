@@ -77,6 +77,23 @@ test('同资产的 SOC 当前可达记录可排除本轮目标离线，过期心
   } } } })[0].status, 'unknown')
 })
 
+test('SOC 当前有效的不可达探测可确认本次离线观测，不能独立确认访问根因', () => {
+  const signal = { source: 'PROBE_OR_COLLECTION_CONFIRMATION', validity: 'CURRENT', outcome: 'unreachable',
+    supportsOnline: false, observedAt: '2026-11-30T14:30:18.489917', validUntil: '2026-11-30T14:45:18.489917' }
+  const upstream = { ...input.target, online: 'offline', stateEvidence: { timeBasis: 'DATABASE_LOCAL',
+    evaluatedAt: '2026-11-30T14:32:47.834127', online: 'offline', signals: [signal] } }
+  const facts = latestState('target', upstream, input.target)
+  assert.ok(facts.atoms.some(atom => atom.id === 'target-current-probe' && atom.value === false))
+  assert.ok(!facts.gaps.some(gap => /缺少可核的当前状态信号/u.test(gap.reason)))
+  const report = { run_id, input, items: [check('target-soc-state', facts)], causes: [candidate('target-offline')] }
+  const [cause] = assessBusinessSupport(report)
+  assert.equal(cause.status, 'supported')
+  assert.match(cause.message, /当前有效.*不可达/u)
+  assert.notEqual(enrichBusinessConclusion(report, previous).rootCause.statusCode, 'CONFIRMED')
+  const expired = { ...upstream, stateEvidence: { ...upstream.stateEvidence, evaluatedAt: '2026-11-30T14:45:19.000000' } }
+  assert.ok(!latestState('target', expired, input.target).atoms.some(atom => atom.id === 'target-current-probe'))
+})
+
 test('精确流量去重并保留不同动作，不同目的项、失败及未知动作不伪造成因果或零匹配', () => {
   const [pass, deny, unset] = logs(['pass', 'reject', 'unset'])
   const reordered = Object.fromEntries(Object.entries(pass).reverse())

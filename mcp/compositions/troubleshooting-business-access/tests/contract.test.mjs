@@ -22,7 +22,7 @@ const hostname = `<img src=x onerror="alert('host')">&'host`
 const message = `</td><script>alert("message")</script>&'message`
 const input = (window = true) => ({ source: { ip: '192.0.2.10', assetId: 10 }, target: { ip: '192.0.2.20', assetId: 20 }, protocol: 'tcp', port: 443, ...(window ? { from: '2026-11-01T00:00:00Z', to: '2026-11-01T01:00:00Z' } : {}) })
 
-function fixture({ failOperation, ambiguous = false, request = input(), assetPage } = {}) {
+function fixture({ failOperation, ambiguous = false, request = input(), assetPage, assetState } = {}) {
   const events = [], requests = [], signal = new AbortController().signal
   const assets = [
     { assetId: 10, ip: '192.0.2.10', hostname, online: false, stateEvidence: { signals: [{ source: 'heartbeat', observedAt: '2026-11-01T00:30:00Z', validity: 'VALID', supportsOnline: false }] } },
@@ -42,7 +42,10 @@ function fixture({ failOperation, ambiguous = false, request = input(), assetPag
         return assetPage ? assetPage(args, matches) : { code: 200, rows: matches, total: matches.length }
       }
       case 'get_reachability_path_by_ip': return { code: 200, data: { routeOnlyPath: [], status: 'UNKNOWN' } }
-      case 'get_soc_asset_by_asset_id': return { code: 200, data: assets.find(asset => asset.assetId === args.assetId) }
+      case 'get_soc_asset_by_asset_id': {
+        const asset = assets.find(asset => asset.assetId === args.assetId)
+        return { code: 200, data: assetState?.(asset) ?? asset }
+      }
       case 'list_detect_alert': return { code: 200, data: { groups: [], totalGroups: 0, totalAlerts: 0, truncated: false, snapshotId: `mock-${args.req.assetId}`, asOf: '2026-11-01T01:00:00Z' } }
       case 'get_graph_path_query': return { code: 200, data: { diagnosis: { sourceIp: args.srcIp, targetIp: args.dstIp, port: args.port, protocol: args.protocol, portEvaluated: true, verdict: 'UNKNOWN' } } }
       default: assert.fail(`Mock禁止未声明的接口（包括任何主动接口）：${operation}`)
@@ -148,6 +151,37 @@ test('候选六态和轮次报告来自原子评估，不把状态标签当根�
   assert.ok(state.report.rounds.length >= 3)
   assert.equal(state.report.conclusion, 'inconclusive')
   assert.equal(state.report.active_probes_executed, false)
+})
+
+test('目标有效离线在取证轮内触发同目标的设备可用性诊断', async () => {
+  const request = input(false)
+  const f = fixture({ request, assetState: asset => asset.assetId === request.target.assetId ? { ...asset, online: 'offline',
+    stateEvidence: { online: 'offline', timeBasis: 'DATABASE_LOCAL', evaluatedAt: '2026-11-30T14:32:47', signals: [
+      { source: 'PROBE_OR_COLLECTION_CONFIRMATION', validity: 'CURRENT', outcome: 'unreachable', supportsOnline: false,
+        observedAt: '2026-11-30T14:30:18', validUntil: '2026-11-30T14:45:18' },
+    ] } } : asset })
+  await f.invoke('resolve', request, 'resolve')
+  await f.invoke('targetState', {}, 'target-state')
+  const decision = await f.invoke('loopDecision', {}, 'decision')
+  assert.equal(decision.route, 'rule')
+  assert.equal(decision.check, 'availability')
+  const childConfig = { ...config, options: { fixedDependencies: [{ compositionId: 'troubleshooting-device-offline', versionId: 'fixture-version' }] } }
+  const childCalls = []
+  const context = Object.assign(f.context('availability'), { async composition(_selection, args) {
+    childCalls.push(args)
+    throw new Error('固定设备诊断执行回执超时')
+  } })
+  const components = f.workflow.components
+  components.loopRule(decision, childConfig, context)
+  await components.loopExecute({}, childConfig, context)
+  components.loopAppend({}, childConfig, context)
+  components.loopCandidates({}, childConfig, context)
+  assert.deepEqual(childCalls, [{ asset: { ip: request.target.ip, assetId: request.target.assetId } }])
+  const saved = Object.values(f.shared.facts).find(item => item.check === 'fixed-availability')
+  assert.ok(saved.gaps.some(gap => gap.reason.includes('执行回执超时')))
+  const next = components.loopDecision({}, childConfig, context)
+  assert.equal(next.route, 'rule')
+  assert.notEqual(next.check, 'availability')
 })
 
 test('汇总只接受三条唯一分支；progress失败不释放事实', async () => {

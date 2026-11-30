@@ -180,7 +180,7 @@ function reassess(context: Context, fact: Value) {
     }
   }
   const permissionGaps = all.filter(item => /(?:401|403|forbidden|unauthorized|权限拒绝)/i.test(JSON.stringify(item.error ?? item.message ?? ''))).map(item => item.id)
-  const causes = candidateRules.map(rule => {
+  const timedCauses = candidateRules.map(rule => {
     const objectId = rule.id === 'source-abnormal' ? `asset:${context.shared.assets.source?.assetId}`
       : rule.id === 'target-offline' ? `asset:${context.shared.assets.target?.assetId}` : `pair:${context.shared.input.source.ip}->${context.shared.input.target.ip}`
     // SOC接入认证失败是本次取证停点，不能污染每个业务根因的六态。
@@ -197,6 +197,7 @@ function reassess(context: Context, fact: Value) {
     return { ...evaluation, message, support: { status: evaluation.status === 'supported' ? 'supported' : 'unknown', evidence_ids: evaluation.support_evidence_ids },
       refutation: { status: evaluation.status === 'refuted' ? 'refuted' : 'unknown', evidence_ids: evaluation.refutation_evidence_ids } }
   })
+  const causes = assessBusinessSupport({ run_id: context.runId, input, scope, items: all, causes: timedCauses })
   context.shared.causes = causes
   const round = { id: `round-${context.shared.rounds.length + 1}`, node_id: context.nodeId, recorded_at: new Date().toISOString(),
     known_facts: all.map(item => item.id), candidates: structuredClone(causes), evidence_ids: [fact.id], gaps: fact.gaps ?? [],
@@ -676,7 +677,18 @@ export function create(soc: Soc) {
         const side=source?'source':'target', selected=context.shared.assets[side]
         if (!assetId(selected?.assetId)) return store(context,'fixed-availability','unavailable',{gaps:['未取得唯一冻结资产，不能调用设备可用性诊断']})
         const asset={ip:context.shared.scope[side].ip,assetId:selected.assetId}
-        const result=await (context as any).composition(dependency,{asset,...(context.shared.input.from?{from:context.shared.input.from,to:context.shared.input.to}:{})})
+        let result: Value
+        try {
+          result = await (context as any).composition(dependency, { asset,
+            ...(context.shared.input.from ? { from: context.shared.input.from, to: context.shared.input.to } : {}) })
+        } catch (error: any) {
+          if (error?.persistenceFailure) throw error
+          context.signal.throwIfAborted()
+          const reason = redact(String(error?.message ?? error)).slice(0, 800)
+          context.shared.diagnostic_loop.offline_reuse = { ...dependency, status: 'failed', cause: source ? 'source-abnormal' : 'target-offline' }
+          return store(context, 'fixed-availability', 'unknown', { fixed_dependency: dependency, ...asset,
+            message: '设备可用性诊断未取得结果。', gaps: [{ status: 'unknown', reason }] })
+        }
         // 只把子诊断中同目标、带来源和观测时间的SOC状态原子并入父候选；子原因不直接成为访问根因。
         const target=source?context.shared.assets.source:context.shared.assets.target, cause=source?'source-abnormal':'target-offline'
         const objectId=`asset:${target?.assetId}`

@@ -59,7 +59,7 @@ export function latestState(which: Side, current: unknown, asset: Value) {
   const inconsistent = online !== null && evidenceOnline !== null && online !== evidenceOnline
     || online !== null && observedSignals.some(signal => signal.supportsOnline !== online)
     || new Set(observedSignals.map(signal => signal.supportsOnline)).size > 1 || probeConflict
-  const hasCurrentProbe = online === true && !inconsistent && currentProbes.some(signal => signal.supportsOnline === true)
+  const hasCurrentProbe = online !== null && !inconsistent && currentProbes.some(signal => signal.supportsOnline === online)
   const label = which === 'source' ? '源端' : '目标'
   const gaps: Gap[] = []
   if (!bound) gaps.push(gap('SOC状态返回对象与已核资产不一致'))
@@ -70,7 +70,7 @@ export function latestState(which: Side, current: unknown, asset: Value) {
   const atoms: Value[] = observedSignals.map((signal, index) => ({ ...latestAtom(`${which}-online-${index}`, `asset:${asset.assetId}`, `${which}-online`, signal.supportsOnline),
     cause_id: which === 'source' ? 'source-abnormal' : 'target-offline', observed_at: signal.observedAt }))
   if (online !== null && !inconsistent) atoms.push(latestAtom(`${which}-soc-latest`, `asset:${asset.assetId}`, `${which}-online`, online))
-  if (hasCurrentProbe) atoms.push(latestAtom(`${which}-current-probe`, `asset:${asset.assetId}`, `${which}-online`, true))
+  if (hasCurrentProbe) atoms.push(latestAtom(`${which}-current-probe`, `asset:${asset.assetId}`, `${which}-online`, online))
   return { assetId: asset.assetId, ip: asset.ip, online: valid && !inconsistent ? p.online : null, onlineBasis: valid ? p.onlineBasis : null,
     assetType: (bound && p.assetType) || asset.assetType || null, os: (bound && (p.os ?? p.osType)) || asset.os || null,
     stateEvidence: bound ? evidence : null, observation_mode: SOC_LATEST, source_observations, atoms, gaps,
@@ -305,12 +305,14 @@ export function assessBusinessSupport(report: Value) {
         const probe = `${side}-current-probe`
         if (!input.faultStartedAt && !report.scope?.time?.fault_started_at && !states.length
           && observed.some(item => !records(item.conflicts).length && boundState(report, item, side, true)
-          && records(item.atoms).some(atom => atom.id === probe))) {
+          && records(item.atoms).some(atom => atom.id === probe && atom.value === true))) {
           return { ...cause, status: 'refuted', message: 'SOC 当前探测证据排除本轮设备离线；业务连接仍按独立证据判断。',
             refutation: { status: 'refuted', evidence_ids: [probe] }, refutation_evidence_ids: [probe] }
         }
         if (!observed.some(item => boundState(report, item, side, true))) support = states
-        reason = 'SOC最新离线记录支持这一候选；未确认当前设备状态或该访问的因果关系。'
+        reason = support.some(item => records(item.atoms).some(atom => atom.id === probe && atom.value === false))
+          ? 'SOC 当前有效探测确认地址不可达，SOC 判定设备离线；原客户端访问失败的原因仍需核实。'
+          : 'SOC最新离线记录支持这一候选；未确认当前设备状态或该访问的因果关系。'
         break
       }
       case 'service-not-listening':
@@ -402,6 +404,11 @@ export function enrichBusinessConclusion(report: Value, previous: Value) {
   const objectRefs = (item: Value, kind: EvidenceObjectKind, rows: Value[]) => rows.map(row => ({ factId: text(item.id), kind, object: text(row.object) }))
   if (denyLog && logSource) add(`核对原客户端同次失败是否命中设备 ${denyLog.event_detail.observerIp} 的规则 ${denyLog.event_detail.ruleId}`,
     '客户端或网络设备维护人员', '只读关联原客户端同次失败回执与该设备的已核拒绝原文；没有对应回执则保留候选支持，不确认根因。', [denyLog])
+  const currentTargetOffline = !report.scope?.time?.query_window && !input.from && !input.to
+    && last(observed, item => boundState(report, item, 'target', false)
+      && records(item.atoms).some(atom => atom.id === 'target-current-probe' && atom.value === false))
+  if (currentTargetOffline) add(`核对目的设备 ${input.target.ip} 的运行状态及接入接口`, '目标主机或接入网络维护人员',
+    '核对同一目标的设备运行状态和接入接口记录，区分设备自身故障与接入链路故障；再从原客户端复测这一条连接。', [currentTargetOffline])
   const tcp = targetObservations.at(-1)
   if (tcp && targetRead) {
     const candidate = targetRead.target_connection.association === 'CANDIDATE'
