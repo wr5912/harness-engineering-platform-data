@@ -5,6 +5,7 @@ import { unpack, rows, type Soc } from '@harness-platform/security-operations/ac
 import { faultReportArtifacts } from './generated/fault-report/index.mjs'
 import { buildConclusion } from '@harness-platform/security-operations/reports/conclusion.ts'
 import { diagnosticTime, candidateStates, evaluateCandidate } from '@harness-platform/security-operations/diagnostic-context.ts'
+import { normalizeDiagnosticAtoms } from '@harness-platform/security-operations/diagnostic-atoms.ts'
 
 type Value = Record<string, any>
 type Context = { runId: string; nodeId: string; signal: AbortSignal; shared: Value; progress(value: Value): void; call<T>(call: () => Promise<T>): Promise<T> }
@@ -317,8 +318,11 @@ export function create(soc: Soc) {
           if (reply.assetId !== asset.assetId || reply.ip !== asset.ip) throw new Error('状态响应与冻结身份不一致')
           const signals = Array.isArray(reply.stateEvidence?.signals) ? reply.stateEvidence.signals : []
            const atoms = signals.filter((signal: Value) => timed(signal.observedAt) && signal.validity === 'VALID' && typeof signal.supportsOnline === 'boolean').map((signal: Value, index: number) => ({ id: `soc-online-${index}`, object_id: `asset:${asset.assetId}`, predicate: 'soc-online', value: signal.supportsOnline, observed_at: signal.observedAt, applicability: 'applicable', result: 'observed', provenance_verified: true }))
+           const receipt = receipts.at(-1)!
+           const managementAtoms = normalizeDiagnosticAtoms(reply, { objectId: `asset:${asset.assetId}`, sourceId: config.connections.master, receiptId: receipt.id })
+             .filter(atom => atom.predicate === 'management-state' && ['reachable', 'unreachable'].includes(String(atom.value)))
            return store(context, 'soc-state', 'unknown', { assetId: asset.assetId, reported_state: reply.online, onlineBasis: reply.onlineBasis,
-            stateEvidence: reply.stateEvidence, source_observations: signals, source_time_evidence: signals, atoms,
+            stateEvidence: reply.stateEvidence, source_observations: signals, source_time_evidence: signals, atoms, management_atoms: managementAtoms,
             gaps: ['SOC 状态记录和设备本次实际响应分别核对，保留各项原观测时间。'] }, receipts)
         } catch (error: any) { businessFailure(context, error); return store(context, 'soc-state', 'failed', { ...errorFields(error) }, receipts) }
       },
@@ -370,8 +374,33 @@ export function create(soc: Soc) {
             gaps: ['告警未命中只描述固定窗口，不能排除故障'] }, receipts)
         } catch (error: any) { businessFailure(context, error); return store(context, 'alerts', 'unknown', { assetId, from: base.from, to: base.to, snapshotId, totalGroups, totalAlerts, groups, members, raw_pages, complete: false, ...errorFields(error), gaps: ['告警只取得部分或未知结构；原错误和原始页已保留，未猜空、截断或去重后声称读全'] }, receipts) }
       },
-      management: (_value: Value, _config: Value, context: Context) => ({ ...store(context, 'management-observation', 'unavailable', { executed: false, response_verified: false,
-        gaps: ['未核得当前管理侧电源/系统/网卡观察原子；SOC标签和历史探测不能替代本次真实响应'] }), branch: 'unknown', response_verified: false }),
+      management(_value: Value, _config: Value, context: Context) {
+        const time = context.shared.scope.time
+        const asset = context.shared.scope.asset
+        const state = Object.values<Value>(context.shared.facts).findLast(fact => fact.check === 'soc-state'
+          && fact.run_id === context.runId && fact.assetId === asset?.assetId && fact.execution_status === 'completed')
+        const receipts = (state?.raw_receipt_refs ?? []).map((ref: Value) => context.shared.receipts[ref.receipt_id])
+          .filter((receipt: Value) => receipt?.operation === 'get_soc_asset_by_asset_id' && receipt.arguments?.assetId === asset?.assetId
+            && receipt.response_received && !receipt.error)
+        const currentFrom = Date.parse(time.observation_requested_at) - 10 * 60_000
+        const atoms = (state?.management_atoms ?? []).filter((atom: Value) => {
+          const receipt = receipts.find((row: Value) => row.id === atom.receipt_id)
+          const observed = Date.parse(atom.observed_at)
+          return !time.query_window && receipt && observed >= currentFrom && observed <= Date.parse(receipt.received_at)
+        })
+        const states = new Set(atoms.map((atom: Value) => atom.value))
+        if (states.size !== 1) {
+          const gap = states.size ? 'SOC 的当前管理观测存在冲突，未释放依赖真实响应的检查'
+            : '未核得当前管理侧电源/系统/网卡观察原子；SOC标签和历史探测不能替代本次真实响应'
+          return { ...store(context, 'management-observation', 'unavailable', { executed: false, response_verified: false, gaps: [gap] }),
+            branch: 'unknown', response_verified: false }
+        }
+        const response_verified = states.has('reachable')
+        const usedReceipts = receipts.filter((row: Value) => atoms.some((atom: Value) => atom.receipt_id === row.id))
+        const fact = store(context, 'management-observation', 'observed', { assetId: asset.assetId, response_verified, atoms,
+          observation_source: 'SOC 原资产状态回执中的管理观测', message: response_verified ? 'SOC 记录该设备管理侧有响应。' : 'SOC 记录该设备管理侧不可达。' }, usedReceipts)
+        return { ...fact, observation_id: fact.id, branch: response_verified ? 'reply' : 'no-reply', response_verified }
+      },
       async capability(value: Value, config: Value, context: Context) {
         const receipts: Value[] = [], call = reader(soc, config, context, receipts), asset = context.shared.scope.asset
         const verified = verifiedResponse(value, context), observation_id = value.observation_id ?? value.id
