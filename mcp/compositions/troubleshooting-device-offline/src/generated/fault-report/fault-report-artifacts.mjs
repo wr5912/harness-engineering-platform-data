@@ -120,6 +120,8 @@ function scrub(value, depth = 0) {
     try { return JSON.stringify(scrub(JSON.parse(value), depth + 1)) } catch { /* 普通文本继续脱敏。 */ }
   }
   return value.replace(/-----BEGIN [^-]*(?:PRIVATE KEY|SECRET)[^-]*-----[\s\S]*?-----END [^-]+-----/g, '[已隐藏]')
+    .replace(/(https?:\/\/)[^\s/@]+@/gi, '$1[已隐藏]@')
+    .replace(/\b(?:github_pat_[\w]+|ghp_[\w]+)\b/gu, '[已隐藏]')
     .replace(/\b(Bearer\s+|Basic\s+)[^\s"'<>]+/gi, '$1[已隐藏]')
     .replace(/((?:password|passwd|token|api[_-]?key|secret|credential|cookie)\s*[:=]\s*)(?:"[^"\r\n]*"|'[^'\r\n]*'|[^\s,;&<>]+)/gi, '$1[已隐藏]')
 }
@@ -146,6 +148,12 @@ function presentation(result) {
       sameSessionConfirmed: item.evidence?.sameSessionConfirmed === true,
       trafficEvidence: Array.isArray(item.evidence?.trafficEvidence?.hops) ? { hops: item.evidence.trafficEvidence.hops.map(() => ({})) } : undefined,
       candidatePolicies: Array.isArray(item.evidence?.candidatePolicies) ? item.evidence.candidatePolicies.map(() => ({})) : undefined },
+    request_attempts: records(item.request_attempts).filter(attempt => attempt.status === 'failed').map(attempt => ({
+      status: 'failed', name: typeof attempt.name === 'string' ? scrub(attempt.name) : undefined,
+      error: typeof attempt.error === 'string' ? scrub(attempt.error) : undefined,
+      http_status: Number.isInteger(attempt.http_status) ? attempt.http_status : undefined,
+      error_code: typeof attempt.error_code === 'string' ? scrub(attempt.error_code) : Number.isInteger(attempt.error_code) ? attempt.error_code : undefined,
+    })),
     // 这几项来自组合已归纳的结果，原始 SOC 对象不直接进入展示。
     ...(item.flow_summary ? { flow_summary: {
       count: item.flow_summary.count, passed_count: item.flow_summary.passed_count, failed_count: item.flow_summary.failed_count } } : {}),
@@ -162,6 +170,11 @@ function presentation(result) {
     const blocks = raw?.contents ?? raw?.content
     if (raw?.structuredContent === undefined && Array.isArray(blocks) && blocks.length === 1 && typeof blocks[0].text === 'string') {
       try { content = scrub(JSON.parse(blocks[0].text)) } catch { content = blocks[0].text }
+    }
+    if (receipt.error) content = {
+      source: receipt.serverId, operation: receipt.operation, error: scrub(receipt.error),
+      http_status: receipt.http_status ?? null, error_code: scrub(receipt.error_code ?? null),
+      response: receipt.raw == null && receipt.receipt == null ? null : content,
     }
     return { id: receipt.id, content, truncated: false }
   })

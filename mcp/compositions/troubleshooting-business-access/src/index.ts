@@ -137,7 +137,7 @@ function store(context: Context, check: string, status: string, facts: Value, re
       status: !receipt.attempted ? 'not_executed' : receipt.error ? 'failed' : receipt.response_received ? 'completed' : 'unknown',
       ...(receipt.error ? { error: receipt.error, error_code: receipt.error_code, http_status: receipt.http_status, mcp_status: receipt.mcp_status, stage: receipt.stage } : {}) })),
     gaps: [...(facts.gaps ?? []), ...(!times.length && !usesSocClock ? [{ status: 'unknown', reason: '上游未提供可核观测时间；查询窗口和记录时间不替代观测时间' }] : [])],
-    conflicts: facts.conflicts ?? [], atoms: Array.isArray(facts.atoms) ? facts.atoms : [], raw_receipt_refs: attemptedReceipts.filter(receipt => receipt.response_received).map(receipt => ({ run_id: context.runId, node_id: context.nodeId, receipt_id: receipt.id })) }
+    conflicts: facts.conflicts ?? [], atoms: Array.isArray(facts.atoms) ? facts.atoms : [], raw_receipt_refs: attemptedReceipts.filter(receipt => receipt.response_received || receipt.error).map(receipt => ({ run_id: context.runId, node_id: context.nodeId, receipt_id: receipt.id })) }
   recordProgress(context, { status: 'completed', completed: 1, total: 1, result: { kind: 'fault-check', status, item_count: 1, items: [fact], raw_receipts: receipts } })
   if (context.shared.diagnostic_loop?.defer_append) {
     context.shared.diagnostic_loop.staged.push({ fact, receipts })
@@ -294,10 +294,10 @@ export function create(soc: Soc) {
         catch { /* 保留原始 MCP 响应及已知 HTTP 状态；不将不可解析内容当无记录。 */ }
       }
       const upstreamCode = upstream?.error?.code ?? upstream?.code ?? error.code
-      const targetRead = [targetConnectionRead.operation, targetConnectionIdentity.sources, targetConnectionIdentity.resolve].some(op => op === operation)
-      const upstreamError = upstream?.error?.message
-      const message = targetRead && typeof upstreamError === 'string' && !String(error.message).includes(upstreamError)
-        ? `${error.message}：${upstreamError}` : String(error.message)
+      const upstreamError = upstream?.error?.message ?? upstream?.msg ?? upstream?.message
+      const reason = String(error?.message ?? error)
+      const message = typeof upstreamError === 'string' && upstreamError.trim() && !reason.includes(upstreamError)
+        ? `${reason}：${upstreamError}` : reason
       receipts.push({ id, serverId, operation, attempted, response_received: raw !== undefined, arguments: args, started_at, finished_at: new Date().toISOString(),
         raw: redact(error.receipt ?? raw ?? null), error: redact(message),
         stage: error.stage ?? (raw !== undefined ? (error instanceof SyntaxError ? 'parse' : 'upstream') : attempted ? 'dispatch' : 'precondition'),

@@ -61,8 +61,9 @@ function store(context: Context, check: string, status: string, facts: Value, re
     executed: receipts.some(receipt => receipt.response_received) ? true : receipts.some(receipt => receipt.attempted) ? null : false,
     execution_status: receipts.some(receipt => receipt.error) ? 'failed' : receipts.some(receipt => receipt.response_received) ? 'completed' : 'not_executed',
     execution_point: { kind: receipts.some(receipt => receipt.attempted) ? 'SOC_READONLY' : 'PLATFORM_ANALYSIS', services: [...new Set(receipts.filter(receipt => receipt.attempted).map(receipt => receipt.serverId))] },
-    request_attempts: receipts.filter(receipt => receipt.attempted).map(receipt => ({ id: receipt.id, source_id: receipt.serverId, name: receipt.operation, response_received: receipt.response_received, status: receipt.error ? 'failed' : 'completed' })),
-    raw_receipt_refs: receipts.filter(receipt => receipt.response_received).map(receipt => ({ run_id: context.runId, node_id: id, receipt_id: receipt.id })) }
+    request_attempts: receipts.filter(receipt => receipt.attempted).map(receipt => ({ id: receipt.id, source_id: receipt.serverId, name: receipt.operation, response_received: receipt.response_received, status: receipt.error ? 'failed' : 'completed',
+      ...(receipt.error ? { error: receipt.error, error_code: receipt.error_code, http_status: receipt.http_status } : {}) })),
+    raw_receipt_refs: receipts.filter(receipt => receipt.attempted && (receipt.response_received || receipt.error)).map(receipt => ({ run_id: context.runId, node_id: id, receipt_id: receipt.id })) }
   // 先调用既有Run progress；该调用失败则不返回，不释放后继。沿用平台实际持久化语义，不新增存储或flush。
   progress(context, { status: 'completed', completed: 1, total: 1, result: { kind: 'fault-check', status, item_count: 1, items: [fact], raw_receipts: receipts } })
   if (context.shared.diagnostic_loop?.defer_append) { context.shared.diagnostic_loop.staged.push({fact,receipts}); return fact }

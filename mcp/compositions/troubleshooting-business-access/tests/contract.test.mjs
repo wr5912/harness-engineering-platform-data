@@ -117,7 +117,8 @@ test('对象不唯一或上游读取失败只产生未知事实，不继续假�
   assert.equal(result.ready, false)
   assert.equal(fact.executed, null)
   assert.equal(fact.execution_status, 'failed')
-  assert.equal(fact.raw_receipt_refs.length, 0)
+  assert.equal(fact.raw_receipt_refs.length, 2)
+  assert.ok(fact.request_attempts.every(attempt => attempt.status === 'failed' && attempt.response_received === false))
   assert.ok(fact.gaps.some(gap => /HTTP 502|502/.test(String(gap.reason ?? gap))))
 })
 

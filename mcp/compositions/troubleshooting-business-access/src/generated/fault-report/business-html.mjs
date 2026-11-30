@@ -2,6 +2,11 @@ import { readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+/** Normalize visible timestamps while preserving the source clock reading. */
+export function displayBusinessTime(value) {
+  return String(value ?? '').replace(/\b(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2}:\d{2})(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2}|\s+UTC)?(?!\d)/gu, '$1 $2')
+}
+
 /** Read an owned business template; callers supply the fixed relative path. */
 export function readBusinessTemplate(relative) {
   const root = process.env.STANDALONE_ROOT

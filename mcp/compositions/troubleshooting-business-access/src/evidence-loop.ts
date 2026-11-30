@@ -87,7 +87,9 @@ export function evidenceLoop(components: Value, policy: Value, reassess: (contex
   // 每轮重算可用规则和区分价值；不是必执行清单，不等待所有分支汇总。
   function nextRule(context: Value, config: Value) {
     const loop = state(context), assets = context.shared.assets, causes = context.shared.causes
-    const unresolved = (ids: string[]) => !causes.length || causes.some((cause: Value) => ids.includes(cause.id) && ['unknown', 'supported', 'insufficient_capability'].includes(cause.status))
+    const unresolved = (ids: string[]) => !causes.length || causes.some((cause: Value) => ids.includes(cause.id) && ['unknown', 'supported', 'insufficient_capability', 'conflict'].includes(cause.status))
+    const verification = Object.values<Value>(context.shared.facts).findLast(fact => fact.check === 'endpointVerification')?.endpoint_verification
+    const withoutSourceProbe = ['NO_REGISTERED_PROVIDER', 'NO_ELIGIBLE_DEVICE', 'DISCOVERY_FAILED'].includes(verification?.source?.status)
     const rules = [
       { check: 'sourceState', ready: !!assets.source, value: 80, ids: ['source-abnormal'], reason: '源身份已唯一，当前状态可区分源端候选' },
       { check: 'targetState', ready: !!assets.target, value: 80, ids: ['target-offline'], reason: '目标身份已唯一，状态检查不依赖源状态结论或时间原子' },
@@ -101,7 +103,8 @@ export function evidenceLoop(components: Value, policy: Value, reassess: (contex
       { check: 'sourceAlerts', ready: !!assets.source && !!context.shared.scope.time.query_window, value: 40, ids: ['source-abnormal'], reason: '已有明确历史窗，读取同源告警补充状态缺口' },
       { check: 'targetAlerts', ready: !!assets.target && !!context.shared.scope.time.query_window, value: 40, ids: ['target-offline', 'service-not-listening'], reason: '已有明确历史窗，读取同目标告警补充独立证据' },
       { check: 'availability', ready: typeof components.availability==='function' && causes.some((cause:Value)=>['source-abnormal','target-offline'].includes(cause.id)&&cause.status==='supported'), value:95, ids:['source-abnormal','target-offline'], reason:'疑似离线按需复用固定版本设备可用性，保留同诊断来源' },
-      { check: 'collectionCapability', ready: !!assets.target && causes.some((cause: Value) => cause.id === 'target-offline' && cause.status === 'supported'), value: 90, ids: ['target-offline'], reason: '疑似目标离线，先核同目标采集适用性；不冒充固定子编排复用' },
+      { check: 'collectionCapability', ready: !!assets.target && (withoutSourceProbe || causes.some((cause: Value) => cause.id === 'target-offline' && cause.status === 'supported')),
+        value: 90, ids: withoutSourceProbe ? [] : ['target-offline'], reason: '按已核对目标查询采集能力与观测缺口' },
       { check: 'endpointVerification', ready: endpointVerificationAvailable(context.shared, config),
         value: 37, ids: [], reason: '已有记录不足或冲突，核对同一源和目标的现场取证能力' },
     ]
@@ -213,8 +216,7 @@ export function evidenceLoop(components: Value, policy: Value, reassess: (contex
       if (causes.some((cause: Value) => cause.status === 'conflict')) {
         const endpointRule = typeof components.endpointVerification === 'function'
           && endpointVerificationAvailable(context.shared, config) && !loop.attempts[fingerprint('endpointVerification', context)]
-        return endpointRule ? snapshot(context, { route: 'rule', check: 'endpointVerification', reason: '端点或策略证据冲突，核对独立验证能力' })
-          : snapshot(context, { route: 'proposal', reason: '证据冲突需区分性提议' })
+        if (endpointRule) return snapshot(context, { route: 'rule', check: 'endpointVerification', reason: '端点或策略证据冲突，核对独立验证能力' })
       }
       const rule = nextRule(context, config)
       if (rule) return snapshot(context, { route: 'rule', check: rule.check, reason: rule.reason })
