@@ -1,5 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
+import { readFile } from 'node:fs/promises'
 import { evidenceLoop } from '../src/evidence-loop.ts'
 import { offlineEvidenceLoop } from '../../troubleshooting-device-offline/src/evidence-loop.ts'
 import { buildConclusion } from '@hep-extension/report-advice'
@@ -97,9 +99,8 @@ test('根因缺口去重，重复来源不重复列出', () => {
   assert.equal(c.rootCause.gaps.filter(gap => (typeof gap === 'string' ? gap : gap?.reason) === duplicated).length, 1)
 })
 
-test('组件序列（非LFX执行器）：已追加多轮事实后提议中止仍产出unknown报告与HTML', async () => {
-  const { create } = await import('../src/index.ts')
-  const soc = async () => { throw new Error('该用例不访问上游') }
+async function reportAfterProposalAbort(create) {
+  const soc = async () => assert.fail('该用例不访问上游')
   soc.fingerprint = id => `f:${id}`
   const workflow = create(soc)
   const config = { connections: { master: 'm', detect: 'd', graph: 'g' } }
@@ -109,7 +110,8 @@ test('组件序列（非LFX执行器）：已追加多轮事实后提议中止�
   for (let index = 1; index <= 7; index++) {
     const fact = { id: `root/append:${index}`, check: index === 1 ? 'unique-endpoints' : index === 2 ? 'portEvidence' : 'routeEvidence',
       status: index === 2 ? 'unknown' : 'unknown', execution_status: index === 3 ? 'failed' : 'completed', run_id: 'run-full', node_id: 'root/execute',
-      atoms: [], gaps: [{ check: 'portEvidence', reason: 'SOC端口证据 status=NO_RECORD' }], raw_receipt_refs: [{ receipt_id: `r${index}` }],
+      ...(index === 2 ? { status_detail: 'NO_RECORD' } : {}),
+      atoms: [], gaps: [{ check: 'portEvidence', reason: 'SOC端口证据 status=NO_RECORD' }], raw_receipt_refs: [{ run_id: 'run-full', receipt_id: `r${index}` }],
       error: index === 3 ? '503 API Key 认证服务暂不可用' : undefined, observed_at: null, source_timezone: 'unknown' }
     shared.facts[fact.id] = fact
     shared.receipts[`r${index}`] = { id: `r${index}`, serverId: 'm', operation: 'x', attempted: true, response_received: true }
@@ -135,10 +137,35 @@ test('组件序列（非LFX执行器）：已追加多轮事实后提议中止�
   assert.equal(report.items.length, 7)
   assert.ok(report.items.some(item => item.execution_status === 'failed'))
   const artifacts = workflow.artifacts(report)
-  assert.deepEqual(artifacts.map(a => a.id), ['report', 'details'])
-  const html = artifacts[0].body
-  for (const label of ['首屏结论', '根因尚未确认', '部分失败与未覆盖', 'NO_RECORD']) assert.ok(html.includes(label), label)
+  assert.deepEqual(artifacts.map(a => a.id), ['report', 'details', 'chat'])
+  for (const artifact of [artifacts[0], artifacts[2]]) {
+    const payload = JSON.parse(artifact.body.match(/<script id="fault-presentation-data" type="application\/json">([\s\S]*?)<\/script>/u)[1])
+    assert.equal(payload.report.unified_conclusion.rootCause.statusCode, 'UNKNOWN')
+    assert.ok(payload.report.items.some(item => item.execution_status === 'failed'))
+    assert.ok(payload.report.items.some(item => item.evidence?.status === 'NO_RECORD'))
+  }
   const details = JSON.parse(artifacts[1].body)
   assert.equal(details.unified_conclusion.partialFailures.failed.length, 1)
   assert.notEqual(details.unified_conclusion.stopStatusCode, 'CONFIRMED_END')
+  return artifacts
+}
+
+test('当前源码组件（非 LFX 执行器）：多轮事实后提议中止，生成 unknown 报告与 v3 HTML', async () => {
+  const { create } = await import('../src/index.ts')
+  const [report, , chat] = await reportAfterProposalAbort(create)
+  for (const artifact of [report, chat]) {
+    assert.match(artifact.body, /data-fault-template="fault-diagnosis\/v3"/u)
+    assert.doesNotMatch(artifact.body, /id="report-print-payload"/u)
+  }
+})
+
+test('历史冻结组件（非 LFX 执行器）：多轮事实后提议中止，旧报告保留首屏结论和打印数据', async () => {
+  // 旧打印壳属于此前公开版本的冻结产物，不是当前 v3 模板的合同。
+  const digest = '9854b5c13240c92c3a09ea690627377d4daf0c6aa804b834a00c73526acb9f92'
+  const bundle = JSON.parse(await readFile(new URL(`../versions/${digest}/bundle.json`, import.meta.url), 'utf8'))
+  assert.equal(createHash('sha256').update(JSON.stringify(bundle)).digest('hex'), digest)
+  const { create } = await import(`data:text/javascript;base64,${Buffer.from(bundle.typescript).toString('base64')}`)
+  const [report] = await reportAfterProposalAbort(create)
+  for (const label of ['首屏结论', '根因尚未确认', '部分失败与未覆盖', 'NO_RECORD']) assert.ok(report.body.includes(label), label)
+  assert.match(report.body, /id="report-print-payload"/u)
 })

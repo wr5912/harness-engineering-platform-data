@@ -5,6 +5,7 @@
 - [组合定义](<../composition.json>)
 - [唯一原生LFX流程](<../flow.json>)
 - [包内TS组件](<../src/index.ts>)
+- [V1 单一工具清单（含阶段 A 启停）](<../src/tool-pool-v1.ts>)
 - [输入、证据与执行验证边界](<contract.md>)
 - [最小合同测试与研发命令](<../tests/README.md>)
 - [管理保存与dry真实回执](<management-receipts.json>)

@@ -1,0 +1,273 @@
+import { createHash } from 'node:crypto'
+import { injectJsonData } from './business-html.mjs'
+
+const faultReportSource = 'business:security-operations-expert'
+export const FAULT_REPORT_TEMPLATE_PATH = 'agents/security-operations-expert/dsh/workspace/.agents/skills/fault-analysis/assets/fault-diagnosis.html'
+const rendererScript = /<script data-fault-renderer>([\s\S]*?)<\/script>/u
+const runtimeScript = /<script data-fault-runtime>([\s\S]*?)<\/script>/u
+const records = value => Array.isArray(value)
+  ? value.filter(entry => entry && typeof entry === 'object' && !Array.isArray(entry))
+  : []
+const hash = (value, encoding = 'hex') => createHash('sha256').update(value).digest(encoding)
+const secretKey = /password|passwd|token|api.?key|secret|private.?key|credential|authorization|cookie/i
+// 保留现有排故报告投影字段，使迁移后的报告仍读取相同的业务和来源信息。
+const fields = new Set(`
+  kind status executionStatus execution_status completeness result_status conclusion business_conclusion
+  business_status businessStatus run_id runId id node_id nodeId path check title name label description
+  message reason error summary recommendation recommendations next_check recovery terminal
+  active_checks_executed executed completed response_verified source_timezone recorded_at observed_at
+  received_at started_at finished_at completed_at checked_at generated_at generatedAt frozen_at from to
+  timestamp timeBasis evaluatedAt observedAt receivedAt validUntil expiresAt validity supportsOnline
+  reasonCode type source connections connection_fingerprints graphConnection version publishedVersion
+  report_id reportId source_sha256 snapshot_sha256 projection_sha256 content_sha256 templateId
+  templateName templateVersion template_id template_name template_version reportTime report_time checkedAt
+  checkTime check_time baselineType reportType reportSubject subject reportVersion baselineTemplateId
+  baselineTemplateName baselineTemplateVersion baselineReportId template release_version items item_count
+  count total totalGroups totalAlerts totalMembers affectedAssets findings vulnerabilities severity cve
+  cveId riskLevel result normal abnormal unknown not_applicable failed partial incomplete unavailable
+  observed unknown_count failed_count not_checked coverage passed_count failed_count checked_count
+  unchecked_count not_applicable_count missing_report_count scope requested checks counts facts
+  stateEvidence signals sourceEvidence input target asset observer assetId asset_id assetRef hostAssetId
+  hostname asset_name assetName ip primary_ip srcIp dstIp sourceIp targetIp address vid uniqueKey
+  assetType status source_id source_session_id parent_session_id user_message_id endpoint protocol port
+  mode ruleId rule_id ruleName rule_name connectionId layerId networkTier deptId assetIds ips cidrs
+  assetTypes layerIds networkTiers deptIds all online onlineBasis onlineWindowMinutes
+  heartbeatWindowSeconds lastSeenAt lastProbeAt probeState current state applicable applicable_count
+  passed failed normalCount abnormalCount unknownCount notApplicableCount failedCount totalCount
+  coverageCount collection_count intakeMode collectionState collectionStatus collectionBindings
+  collectionConfigs hasCollectionBinding groups modelId deviceId response observation response_status
+  management_status binding_count plugins metrics ownershipVerified consistency addressIdentity
+  execution_point services service raw_receipt_refs receipt_id run_id node_id operation operationId
+  capability capability_version capabilityVersion observerAssetId targetAssetId sourceAssetId model
+  evidence notes gaps resultGap sourceRef source_ref evidence_ref evidence_refs reference references
+  reference_id original_ref snapshot_id snapshotId receipt_ref report_ref source_uri sourceUri authority
+  identity source_type source_kind event_id issue_id impact priority owner assigned_to reviewed_at
+  reviewed_by review review_status manual_review symptoms symptom symptom_id symptoms_count
+  additional_anomalies additional_anomaly_count located_count partially_located_count pending_count
+  recovery_passed_count diagnosis_count location_status recovery_status causes cause_id causeId hypotheses
+  hypothesis support refutation supporting refuting conditions condition_groups conditionGroups
+  conjunction logic field field_name fieldName operator expected actual expected_value actual_value value
+  value_type valueType expected_type actual_type outcome explanation matched supported contradicted
+  conflict cause status_label business_path businessPath business_paths path_nodes pathNodes nodes edges
+  links chains fault_chains faultChains correlations common_causes commonCauses topology dispositions
+  disposition recovery_records recoveryRecords verifications verification actions action action_status
+  advice suggestions records environment details_count normalized_status executionPoint code sourceTime
+  source_time sourceTimeZone response_time observed_time execution_time report_generated_at blocked
+  complete unverified skipped not_executed available execution_records process audit evidence_count
+  evidenceCount asset_count assetCount evidence_until_utc receipt_hash_scope source_snapshot_sha256
+  status_summary result_complete first_seen last_seen original_timezone raw_status rendered_at reviewed
+  publication_version template_version snapshot_version releaseVersion business_result reported_state
+  exact_matches member_count memberCount complete source_observations source_time_evidence
+  groupMemberResponses located partially_located pending_verification support_conditions rebuttal
+  rebuttal_conditions acceptance_records source_appendix report run readiness passFlag notCheckedReason
+  templateScopeMatched applicableCount coverageReason itemId applicabilityReason conditionError
+  consistency observations record vulnerabilityId sourceAssetIds sources errors ruleType via reachable
+  verdict natApplied viaSrcIp viaDstIp routeOnlyPath policy hops policy_error path_observed_at
+  policy_observed_at rules_frozen_at report_path saved_path unknownEvidence inconclusive
+  active_probes_executed activeProbes unavailable successNoMatch endpoint_verification provider unified_conclusion conclusionVersion
+  currentStatus currentStatusCode impactLevel basis businessCritical durationHours confirmedImpact note
+  incidentSummary impactScope rootCause statusCode supportingFacts contradictingFacts
+  primaryRecommendation followupRecommendations escalation required conditions trigger
+  recommendationLifecycle stopStatus failed notExecuted noData partialFailures stopStatusCode
+  verificationMethod evidenceRefs partialFailures sideChannelPolicy corroboration platformOnly
+  recommendationId category completionCriteria stateLabel prerequisites authorization risk objects
+  boundary text factId actionStatus evidenceStatus observedAt rawReceiptRefs
+`.trim().split(/\s+/u))
+const checkNames = new Set(['status', 'baseline', 'vulnerabilities', 'reachability', 'routine', 'deep', 'soc-state', 'alerts', 'management'])
+
+function safeText(value) {
+  return value
+    .replace(/-----BEGIN [^-]*(?:PRIVATE KEY|SECRET)[^-]*-----[\s\S]*?-----END [^-]+-----/g, "[已隐藏敏感内容]")
+    .replace(/\b(Bearer\s+)[^\s"'<>]+/gi, "$1[已隐藏]")
+    .replace(/((?:password|passwd|access[_-]?token|refresh[_-]?token|token|api[_-]?key|secret)\s*[:=]\s*)(?:"[^"\r\n]*"|'[^'\r\n]*'|[^\s,;&<>]+)/gi, "$1[已隐藏]")
+}
+function safeProjection(value) {
+  const ancestors = new Set()
+  const visit = (item, depth, parent = "") => {
+    if (item === null) return null
+    if (typeof item === "string") return safeText(item)
+    if (typeof item === "boolean") return item
+    if (typeof item === "number") return Number.isFinite(item) ? item : null
+    if (typeof item !== "object") return undefined
+    if (depth > 48 || ancestors.has(item)) return "[结构无法安全展开]"
+    ancestors.add(item)
+    let output
+    if (Array.isArray(item)) {
+      output = item.map(entry => visit(entry, depth + 1)).filter(entry => entry !== undefined)
+    } else {
+      output = Object.create(null)
+      for (const [key, entry] of Object.entries(item)) {
+        const authorizationText = key === "authorization" && typeof entry === "string" && !/Bearer\s|Basic\s|api[_-]?key|token|secret|password|credential|cookie/i.test(entry)
+        if (secretKey.test(key) && !authorizationText) continue
+        if (key === "identity" && typeof entry === "string" && /^[\s]*[\[{]/u.test(entry)) continue
+        if (!(fields.has(key) || parent === "checks" && checkNames.has(key))) continue
+        const projected = visit(entry, depth + 1, key)
+        if (projected !== undefined) output[key] = projected
+      }
+    }
+    ancestors.delete(item)
+    return output
+  }
+  return visit(value, 0)
+}
+
+function scrub(value, depth = 0) {
+  if (depth > 24) return '[结构过深已省略]'
+  if (Array.isArray(value)) return value.map(entry => scrub(entry, depth + 1))
+  if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, secretKey.test(key) ? '[已隐藏]' : scrub(entry, depth + 1)]))
+  if (typeof value !== 'string') return value
+  if (/^\s*[\[{]/u.test(value)) {
+    try { return JSON.stringify(scrub(JSON.parse(value), depth + 1)) } catch { /* 普通文本继续脱敏。 */ }
+  }
+  return value.replace(/-----BEGIN [^-]*(?:PRIVATE KEY|SECRET)[^-]*-----[\s\S]*?-----END [^-]+-----/g, '[已隐藏]')
+    .replace(/(https?:\/\/)[^\s/@]+@/gi, '$1[已隐藏]@')
+    .replace(/\b(?:github_pat_[\w]+|ghp_[\w]+)\b/gu, '[已隐藏]')
+    .replace(/\b(Bearer\s+|Basic\s+)[^\s"'<>]+/gi, '$1[已隐藏]')
+    .replace(/((?:password|passwd|token|api[_-]?key|secret|credential|cookie)\s*[:=]\s*)(?:"[^"\r\n]*"|'[^'\r\n]*'|[^\s,;&<>]+)/gi, '$1[已隐藏]')
+}
+
+// HTML 只使用同次 Run 的展示字段和已引用回执，完整结构化证据保留在 details。
+function presentation(result) {
+  const projected = safeProjection(result)
+  const facts = records(result.items).filter(item => item.run_id === result.run_id)
+  const items = facts.map(item => ({ ...safeProjection(item),
+    ...(item.check === 'unique-endpoints' ? { endpoint_identities: Object.fromEntries(['source', 'target']
+      .filter(side => item.endpoint_identities?.[side]?.status === 'not_found')
+      .map(side => [side, { status: 'not_found' }])) } : {}),
+    observation_mode: item.observation_mode === 'SOC_LATEST' ? 'SOC_LATEST' : undefined,
+    atoms: records(item.atoms).map(atom => ({ ...safeProjection(atom),
+      object_id: typeof atom.object_id === 'string' ? scrub(atom.object_id) : undefined,
+      predicate: typeof atom.predicate === 'string' ? scrub(atom.predicate) : undefined,
+      applicability: atom.applicability === 'applicable' ? 'applicable' : undefined,
+      provenance_verified: atom.provenance_verified === true,
+      observation_mode: atom.observation_mode === 'SOC_LATEST' ? 'SOC_LATEST' : undefined })),
+    evidence: { ...safeProjection({ status: item.check === 'portEvidence' ? item.status_detail ?? item.evidence?.status : item.evidence?.status ?? item.status_detail,
+      online: item.evidence?.online ?? (result.kind === 'device-offline' && item.check === 'soc-state' ? item.reported_state : undefined), stateEvidence: item.evidence?.stateEvidence }),
+      candidates: Array.isArray(item.evidence?.candidates) ? item.evidence.candidates.map(() => ({})) : undefined,
+      groups: Array.isArray(item.evidence?.groups) ? item.evidence.groups.map(() => ({})) : undefined,
+      sameSessionConfirmed: item.evidence?.sameSessionConfirmed === true,
+      trafficEvidence: Array.isArray(item.evidence?.trafficEvidence?.hops) ? { hops: item.evidence.trafficEvidence.hops.map(() => ({})) } : undefined,
+      candidatePolicies: Array.isArray(item.evidence?.candidatePolicies) ? item.evidence.candidatePolicies.map(() => ({})) : undefined },
+    request_attempts: records(item.request_attempts).filter(attempt => attempt.status === 'failed').map(attempt => ({
+      status: 'failed', name: typeof attempt.name === 'string' ? scrub(attempt.name) : undefined,
+      error: typeof attempt.error === 'string' ? scrub(attempt.error) : undefined,
+      http_status: Number.isInteger(attempt.http_status) ? attempt.http_status : undefined,
+      error_code: typeof attempt.error_code === 'string' ? scrub(attempt.error_code) : Number.isInteger(attempt.error_code) ? attempt.error_code : undefined,
+    })),
+    // 这几项来自组合已归纳的结果，原始 SOC 对象不直接进入展示。
+    ...(item.flow_summary ? { flow_summary: {
+      count: item.flow_summary.count, passed_count: item.flow_summary.passed_count, failed_count: item.flow_summary.failed_count } } : {}),
+    ...(item.business_path ? { business_path: safeProjection(item.business_path) } : {}),
+    ...Object.fromEntries(['related_devices', 'link_checks', 'policy_checks', 'candidate_policy_checks'].filter(key => Array.isArray(item[key])).map(key => [key,
+      records(item[key]).map(row => ({ ...safeProjection({ id: row.id, deviceId: row.deviceId, name: row.name, ip: row.ip, message: row.message, status: row.status, count: row.count, verdict: row.verdict, ruleId: row.ruleId }),
+        ...(typeof row.interface === 'string' ? { interface: scrub(row.interface) } : {}),
+        ...(typeof row.object === 'string' ? { object: scrub(row.object) } : {}) }))])),
+  }))
+  const wanted = new Set(facts.flatMap(item => records(item.raw_receipt_refs).filter(ref => ref.run_id === result.run_id).map(ref => ref.receipt_id)))
+  const receipts = records(result.raw_receipts).filter(receipt => wanted.has(receipt.id)).map(receipt => {
+    const raw = scrub(receipt.raw ?? receipt.receipt ?? { error: receipt.error ?? '未保存返回内容' })
+    let content = raw?.structuredContent ?? raw
+    const blocks = raw?.contents ?? raw?.content
+    if (raw?.structuredContent === undefined && Array.isArray(blocks) && blocks.length === 1 && typeof blocks[0].text === 'string') {
+      try { content = scrub(JSON.parse(blocks[0].text)) } catch { content = blocks[0].text }
+    }
+    if (receipt.error) content = {
+      source: receipt.serverId, operation: receipt.operation, error: scrub(receipt.error),
+      http_status: receipt.http_status ?? null, error_code: scrub(receipt.error_code ?? null),
+      response: receipt.raw == null && receipt.receipt == null ? null : content,
+    }
+    return { id: receipt.id, content, truncated: false }
+  })
+  const causeSide = value => ({ ...safeProjection(value), evidence_ids: Array.isArray(value?.evidence_ids) ? value.evidence_ids.filter(id => typeof id === 'string').map(id => scrub(id)) : [] })
+  const causes = records(result.causes).map(cause => ({ ...safeProjection(cause), support: causeSide(cause.support), refutation: causeSide(cause.refutation),
+    confirmation: causeSide(cause.confirmation ?? { evidence_ids: cause.confirmation_evidence_ids }) }))
+  const window = result.scope?.time?.query_window
+  const factIndex = new Map(items.filter(item => typeof item.id === 'string' && item.id).map(item => [item.id, item]))
+  const objectKinds = new Set(['policy_checks', 'candidate_policy_checks', 'link_checks'])
+  const recommendation = entry => {
+    const projectedEntry = safeProjection(entry)
+    const evidenceRefs = [...new Set(Array.isArray(projectedEntry.evidenceRefs)
+      ? projectedEntry.evidenceRefs.filter(id => typeof id === 'string' && factIndex.has(id)) : [])]
+    const evidenceObjects = records(entry.evidenceObjects).flatMap(({ factId, kind, object }) => {
+      if (typeof factId !== 'string' || typeof object !== 'string' || !objectKinds.has(kind)) return []
+      const id = scrub(factId), label = scrub(object)
+      if (!evidenceRefs.includes(id) || !records(factIndex.get(id)?.[kind]).some(row => row.object === label)) return []
+      return [{ factId: id, kind, object: label }]
+    })
+    const { conditions, trigger, prerequisites } = projectedEntry
+    return { ...projectedEntry, evidenceRefs, ...(evidenceObjects.length ? { evidenceObjects } : {}),
+      conditions: conditions ?? trigger ?? (Array.isArray(prerequisites)
+        ? prerequisites.filter(value => typeof value === 'string' && value.trim()).join('；') || undefined : prerequisites) }
+  }
+  const conclusion = projected.unified_conclusion, savedConclusion = result.unified_conclusion
+  const report = { kind: projected.kind, run_id: projected.run_id,
+    ...(result.kind === 'business-access' ? { field_checks: [] } : {}),
+    scope: { ...projected.scope, time: { query_window: window ? safeProjection({ from: window.from, to: window.to }) : null } },
+    input: projected.input, items, causes, unified_conclusion: conclusion && { ...conclusion,
+      primaryRecommendation: savedConclusion?.primaryRecommendation && recommendation(savedConclusion.primaryRecommendation),
+      followupRecommendations: records(savedConclusion?.followupRecommendations).map(recommendation) }, business_path: safeProjection(result.business_path) }
+  return { report, receipts }
+}
+
+// 调用者从指定 Git 提交读取模板原文，再生成随组合版本冻结的来源。
+export function describeFaultReportTemplate(template, commit) {
+  if (typeof commit !== 'string' || !/^[a-f0-9]{40}$/u.test(commit)) throw new Error('排故模板来源必须使用完整业务提交')
+  const renderer = template.match(rendererScript)?.[1]
+  if (!renderer || !template.match(runtimeScript)?.[1]) throw new Error('排故模板缺少渲染或运行脚本')
+  return Object.freeze({
+    source: faultReportSource,
+    commit,
+    path: FAULT_REPORT_TEMPLATE_PATH,
+    sha256: hash(template),
+    rendererSha256: hash(renderer),
+  })
+}
+
+export function createFaultReportArtifacts(template, templateSource) {
+  const renderer = template.match(rendererScript)?.[1]
+  const runtime = template.match(runtimeScript)?.[1]
+  if (!renderer || !runtime || !/^[a-f0-9]{40}$/u.test(templateSource?.commit ?? '')
+    || hash(template) !== templateSource.sha256 || hash(renderer) !== templateSource.rendererSha256) {
+    throw new Error('排故模板快照与来源摘要或制品接线不一致')
+  }
+
+  const source = Object.freeze({ ...templateSource })
+  const templateMetadata = `<meta name="fault-template-source" content="${source.commit}">`
+    + `<meta name="fault-template-renderer-sha256" content="${source.rendererSha256}">`
+    + `<meta name="report-template-source" content="${faultReportSource}@${source.commit}">`
+    + `<meta name="report-template-sha256" content="${source.sha256}">`
+  const scriptHashes = [renderer, runtime].map(script => `'sha256-${hash(script, 'base64')}'`).join(' ')
+  const standaloneCsp = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src ${scriptHashes}; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">`
+
+  function renderHtml(model, title, standalone) {
+    const document = template.replace('<head>', () => `<head>${templateMetadata}${standalone ? standaloneCsp : ''}`)
+      .replace('{{TITLE}}', title).replace('{{EVIDENCE_DATA}}', '[]')
+    return injectJsonData(document, '__FAULT_PRESENTATION_DATA__', model)
+  }
+
+  function renderChat(model, title) {
+    // 超出聊天制品上限时只摘录原始回执，保留可见结论。
+    for (const receiptChars of [Infinity, 16_000, 8_000, 4_000, 2_000, 900, 0]) {
+      const receipts = model.receipts.map(receipt => {
+        const text = JSON.stringify(receipt.content, null, 2) ?? '未记录'
+        return text.length <= receiptChars ? receipt : { id: receipt.id, text: text.slice(0, receiptChars), truncated: true }
+      })
+      const chat = renderHtml({ ...model, receipts }, title, false)
+      if (Buffer.byteLength(chat) <= 256 * 1024) return chat
+    }
+    throw new Error('排故聊天正文超过 256 KiB，未以截断业务结论交付')
+  }
+
+  return function faultReportArtifacts(result) {
+    if (result.kind !== 'business-access' && result.kind !== 'device-offline') throw new Error('未知排故报告类型')
+    const stem = result.kind
+    const title = stem === 'device-offline' ? '设备不在线排查' : '业务访问故障排查'
+    const enriched = { ...result, report_template: source, generated_at: result.generated_at ?? new Date().toISOString() }
+    const model = presentation(enriched)
+    return [
+      { id: 'report', filename: `${stem}-report.html`, contentType: 'text/html; charset=utf-8', body: renderHtml(model, title, true) },
+      { id: 'details', filename: `${stem}-details.json`, contentType: 'application/json', body: JSON.stringify(enriched, null, 2) },
+      { id: 'chat', filename: `${stem}-report-chat.html`, contentType: 'text/html; charset=utf-8', body: renderChat(model, title) },
+    ]
+  }
+}

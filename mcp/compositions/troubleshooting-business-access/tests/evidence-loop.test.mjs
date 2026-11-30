@@ -58,14 +58,14 @@ async function advance(f, choice) {
  f.loop.loopAppend({}, {},f.context);f.loop.loopCandidates({}, {},f.context)
  return f.loop.loopDecision({}, {},f.context)
 }
-test('fixture零上游：源状态时区未知不阻断独立目标、监听、策略、路径与路由；累计事实不覆盖',async()=>{
+test('fixture零上游：源状态时区未知不阻断独立目标、监听、策略和路由；无明确历史窗不查路径流量',async()=>{
  const f=independentFixture();f.loop.loopFirst({}, {},f.context)
  let choice=await advance(f)
  while(choice.route==='rule') choice=await advance(f,choice)
- assert.deepEqual(f.calls,['identity','sourceState','targetState','portEvidence','policyEvidence','pathEvidence','routeEvidence'])
+ assert.deepEqual(f.calls,['identity','sourceState','targetState','portEvidence','policyEvidence','routeEvidence'])
  assert.equal(choice.route,'proposal');assert.match((await f.loop.loopProposal({}, {},f.context)).reason,/无公开受控提议/)
- assert.equal(Object.keys(f.shared.facts).length,7);assert.equal(Object.keys(f.shared.receipts).length,7);assert.equal(f.shared.rounds.length,7)
- assert.equal(f.shared.fixture_progress.result.items.length,7)
+ assert.equal(Object.keys(f.shared.facts).length,6);assert.equal(Object.keys(f.shared.receipts).length,6);assert.equal(f.shared.rounds.length,6)
+ assert.equal(f.shared.fixture_progress.result.items.length,6)
  assert.equal(f.shared.scope.time.fault_started_at,null);assert.equal(f.shared.scope.time.query_window,null)
  assert.ok(Object.values(f.shared.facts).every(fact=>fact.atoms.length===0))
 })
@@ -77,7 +77,7 @@ test('fixture零上游：规则按候选重算，首轮复用本Run已核身份�
  let choice=await advance(f);assert.equal(choice.check,'portEvidence')
  f.shared.causes.find(c=>c.id==='service-not-listening').status='refuted'
  assert.equal(f.loop.loopDecision({}, {},f.context).check,'policyEvidence')
- f.shared.causes[0].status='conflict';assert.equal(f.loop.loopDecision({}, {},f.context).route,'proposal')
+ f.shared.causes[0].status='conflict';assert.equal(f.loop.loopDecision({}, {},f.context).check,'sourceState')
  f.shared.request_count=48;assert.match(f.loop.loopDecision({}, {},f.context).reason,/预算/)
  const raw=independentFixture();raw.shared.assets={source:{assetId:1},target:{assetId:2}}
  assert.equal(raw.loop.loopFirst({}, {},raw.context).check,'identity')
@@ -89,4 +89,13 @@ test('fixture：SOC401独立停点，不反复取证或替换身份', () => {
  assert.equal(result.route,'stop');assert.match(result.reason,/不自动重试/)
  assert.equal(f.shared.diagnostic_loop.blocker.retryable,false)
  assert.equal(f.calls(),0)
+})
+
+test('端点验证尝试过后，证据冲突仍可执行已有的独立只读规则', () => {
+  const f = independentFixture()
+  f.shared.assets = { source: { assetId: 1 }, target: { assetId: 2 } }
+  f.shared.causes.find(cause => cause.id === 'policy-block').status = 'conflict'
+  const decision = f.loop.loopDecision({}, {}, f.context)
+  assert.equal(decision.route, 'rule')
+  assert.ok(['sourceState', 'targetState', 'routeEvidence', 'policyEvidence'].includes(decision.check))
 })

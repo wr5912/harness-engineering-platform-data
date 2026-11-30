@@ -1,13 +1,95 @@
+import { createHash } from 'node:crypto'
+import { isIPv4 } from 'node:net'
 import { api, prepare, type Soc } from '@harness-platform/mcp/action-api'
 import { data, rows } from '@hep-extension/soc-receipt'
+import { opnsenseAclReadback } from './approval-evidence.ts'
+import { confirmPolicyApproval, policyApprovalReceipt } from './confirmed-approval.ts'
+
+const approvalRecovery = '保留原 SOC 任务及 Run，只查原状态，不重放审批或下发'
+// 旧的未发布候选选项也必须保持写入前检查，不能因配置过时而降级走旧送审路径。
+const autoDispatch = (config: any) => config.options?.autoApproveAndDispatch === true || config.options?.confirmedDispatch === true
+const workflowAccount = (config: any) => typeof config.options?.workflowServiceAccount === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(config.options.workflowServiceAccount) ? config.options.workflowServiceAccount as string : undefined
+const previewChanged = (value: any, message: string) => ({ ...value, proceed: false, stage: 'preview-confirmation-required', message })
+const approvalUnavailable = (value: any) => ({ ...value, proceed: false, stage: 'approval-connection-unavailable', message: '未配置本编排的 SOC 审批连接或服务身份，未建单或送审' })
+
+const text = (value: any): string => typeof value === 'string' ? value.trim() : ''
+function canonical(value: any): string {
+  if (Array.isArray(value)) return '[' + value.map(canonical).join(',') + ']'
+  if (value && typeof value === 'object') return '{' + Object.keys(value).filter(key => value[key] !== undefined).sort().map(key => `${JSON.stringify(key)}:${canonical(value[key])}`).join(',') + '}'
+  return JSON.stringify(value) ?? 'null'
+}
+const digest = (value: any) => createHash('sha256').update(canonical(value)).digest('hex')
+const hard = (report: any) => report?.blocked === true || report?.success === false || report?.analysisComplete === false || ['CONFLICT', 'INCOMPLETE'].includes(report?.status) || report?.changeIntroducesHard === true || report?.conflicts?.some((row: any) => row.blocksSubmission === true) === true
+const needsReview = (report: any) => report?.reviewRequired === true || report?.riskAcceptanceRequired === true || report?.overallHasConflict === true || report?.status === 'REVIEW_REQUIRED'
+function riskFacts(report: any) {
+  const facts = (name: string) => Array.isArray(report?.[name]) ? [...new Set(report[name].map(canonical))].sort() : null
+  return canonical({ deviceId: report?.deviceId, status: report?.status, baseline: report?.baseline, conflicts: facts('conflicts'), optimizations: facts('optimizations'), positionHints: facts('positionHints'), mergeSuggestions: facts('mergeSuggestions'), unanalyzed: facts('unanalyzed'), policyBehaviors: facts('policyBehaviors') })
+}
+const accepts = (ack: any, fingerprint: string | null) => Boolean(fingerprint && ack?.fingerprint === fingerprint && text(ack?.reason))
+const waiting = (value: any, fingerprint: string | null, reason: string) => ({ ...value, proceed: false, stage: 'risk-confirmation-required', riskReview: { required: true, acknowledged: false, fingerprint, reason } })
+const draftFingerprint = (taskId: string, report: any, changes: any) => text(report.reviewFingerprint) ? `draft:${digest([taskId, report.reviewFingerprint, changes, (report.perDevice ?? []).map(riskFacts).sort()])}` : null
+const precheckHard = (report: any) => hard(report) || report?.perDevice?.some(hard) === true
+const precheckReview = (report: any) => needsReview(report) || report?.perDevice?.some(needsReview) === true
+
+// 只表达 IPv4、单源、单目的、单目的端口、全局且置顶的 ACL 新增；没有业务默认值。
+const aclAddSchema = {
+  type: 'object', additionalProperties: false,
+  description: '单条 IPv4 ACL 新增：单源、单目的、TCP/UDP 单目的端口、任意源端口、全局、FIRST；仅在这些条件都符合本次意图时使用。',
+  required: ['deviceId', 'sourceIp', 'destinationIp', 'protocol', 'destinationPort', 'enabled', 'action', 'bindingScope', 'direction', 'positionMode'],
+  properties: {
+    deviceId: { type: 'string', minLength: 1 },
+    sourceIp: { type: 'string', description: '单个 IPv4 地址，不含 CIDR' },
+    destinationIp: { type: 'string', description: '单个 IPv4 地址，不含 CIDR' },
+    protocol: { type: 'string', enum: ['tcp', 'udp'] },
+    destinationPort: { type: 'integer', minimum: 1, maximum: 65535 },
+    enabled: { type: 'string', enum: ['1', '0'] },
+    action: { type: 'string', enum: ['permit', 'deny', 'reject'] },
+    bindingScope: { type: 'string', enum: ['global'] },
+    direction: { type: 'string', enum: ['inbound', 'outbound'] },
+    positionMode: { type: 'string', enum: ['FIRST'] },
+  },
+} as const
+
+function aclMatch(acl: any) {
+  if (!acl || typeof acl !== 'object' || Array.isArray(acl) || aclAddSchema.required.some(key => !Object.hasOwn(acl, key))
+      || Object.keys(acl).some(key => !Object.hasOwn(aclAddSchema.properties, key))) throw new Error('aclAdd 必须是字段齐全的单条 ACL 对象')
+  if (!text(acl.deviceId) || !isIPv4(acl.sourceIp) || !isIPv4(acl.destinationIp)) throw new Error('aclAdd 需要已选设备及两个有效的单个 IPv4 地址')
+  if (!Number.isInteger(acl.destinationPort) || acl.destinationPort < 1 || acl.destinationPort > 65535) throw new Error('aclAdd.destinationPort 必须是 1 到 65535 的整数')
+  for (const [key, rule] of Object.entries(aclAddSchema.properties)) {
+    if ('enum' in rule && !(rule.enum as readonly string[]).includes(acl[key])) throw new Error(`aclAdd.${key} 不在支持范围`)
+  }
+  return {
+    enabled: acl.enabled, action: acl.action, binding_scope: acl.bindingScope, direction: acl.direction,
+    address_family: 'ipv4', position_mode: acl.positionMode,
+    match: {
+      source_addresses: [{ kind: 'ip', value: acl.sourceIp }], destination_addresses: [{ kind: 'ip', value: acl.destinationIp }],
+      source_negated: false, destination_negated: false,
+      services: [{ kind: 'inline', protocol: acl.protocol, source_ports: [{ kind: 'any' }], destination_ports: [{ kind: 'port', value: acl.destinationPort }] }],
+    },
+  }
+}
 
 export function create(soc: Soc) {
+  // 预览指纹只比对变更内容，不证明点击；原生交互和调用权限由调用方及既有运行环境负责。
+  const checkApply = (value: any, config: any, requested: unknown) => {
+    if (!autoDispatch(config) || value.stop !== 'apply' || !value.proceed) return value
+    if (!value.dispatchPreviewFingerprint || requested !== value.dispatchPreviewFingerprint) {
+      return previewChanged(value, '本次预览指纹缺失或设备、规则、位置、风险已变化，未建单或送审')
+    }
+    if (!config.connections?.workflow || !workflowAccount(config)) return approvalUnavailable(value)
+    return value
+  }
   return {
     responseMode: 'complete' as const,
-    inputSchema: { type: 'object', additionalProperties: false, required: ['stop'], anyOf: [{ required: ['changes'] }, { required: ['taskId'] }], properties: {
+    inputSchema: { type: 'object', additionalProperties: false, required: ['stop'],
+      oneOf: ['aclAdd', 'changes', 'taskId'].map(key => ({ type: 'object', required: [key], properties: { [key]: {} } })),
+      properties: {
       stop: { type: 'string', enum: ['preview', 'draft', 'apply'] },
       name: { type: 'string', minLength: 1 }, changeReason: { type: 'string' }, taskId: { type: 'string', pattern: '^[0-9]+$' },
-      riskAck: { type: 'object', additionalProperties: false, properties: { fingerprint: { type: 'string', minLength: 1 }, reason: { type: 'string', minLength: 1 } } },
+      riskAck: { type: 'object', additionalProperties: false, required: ['fingerprint', 'reason'], properties: { fingerprint: { type: 'string', minLength: 1, description: '本次预览或同一草稿风险回执的 riskReview.fingerprint' }, reason: { type: 'string', minLength: 1, description: '用户接受本次风险后由业务调用方传入的固定说明，原样转给 SOC；无需用户手填' } } },
+      aclAdd: aclAddSchema,
+      aclPreviewFingerprint: { type: 'string', description: 'aclAdd 执行时原样传同一次真实预览返回的指纹，绑定实际规则与渲染结果' },
+      dispatchPreviewFingerprint: { type: 'string', description: '自动审批下发版执行时原样传本次已确认的预览指纹；仅用于内容复核，不是授权凭据' },
       changes: { type: 'array', minItems: 1, maxItems: 50, items: { type: 'object', required: ['deviceId', 'configKind', 'operation', 'payload'], properties: {
         deviceId: { type: 'string' }, configKind: { type: 'string', enum: ['ACL', 'ROUTE'] }, operation: { type: 'string', enum: ['ADD', 'MODIFY', 'DELETE'] },
         policyConfigKey: { type: 'string' }, targetExternalId: { type: 'string' }, payload: { type: 'object' },
@@ -22,48 +104,109 @@ export function create(soc: Soc) {
     prepare: (input: any, config: any) => prepare(soc, input, config),
     components: {
       async resolve(input: any, config: any, context: any) {
-        const call = api(soc, config, context)
+        if (['aclAdd', 'changes', 'taskId'].filter(key => input[key] !== undefined).length !== 1) throw new Error('aclAdd、changes、taskId 必须且只能传一项')
         if (input.taskId) return { ...input, taskId: input.taskId }
-        const devicesByKind = Object.fromEntries(await Promise.all([...new Set<string>(input.changes.map((change: any) => change.configKind))].map(async configKind => [configKind, rows(await call('ingest', 'get_ingest_dispatch_dispatchable_devices', { configKind }, true))])))
-        const changes = await context.map(input.changes, async (change: any) => {
+        const simple = input.aclAdd !== undefined
+        const simplePayload = simple ? aclMatch(input.aclAdd) : undefined
+        const requested = simple ? [{ deviceId: input.aclAdd.deviceId, configKind: 'ACL', operation: 'ADD' }] : input.changes
+        const call = api(soc, config, context)
+        const devicesByKind = Object.fromEntries(await Promise.all([...new Set<string>(requested.map((change: any) => change.configKind))].map(async configKind => [configKind, rows(await call('ingest', 'get_ingest_dispatch_dispatchable_devices', simple ? { configKind, operation: 'ADD' } : { configKind }, true))])))
+        const changes = await context.map(requested, async (change: any) => {
           const matches = devicesByKind[change.configKind].filter((device: any) => device.deviceId === change.deviceId)
           if (matches.length !== 1) throw new Error(`执行设备不唯一或不支持下发：${change.deviceId}`)
           if (['MODIFY', 'DELETE'].includes(change.operation) && !change.targetExternalId) throw new Error('修改或删除必须指定原配置 targetExternalId')
           const device = matches[0]
+          const lookup = { deviceId: change.deviceId, configKind: change.configKind, operation: change.operation }
           const [configs, fields] = await Promise.all([
-            call('ingest', 'get_admin_dispatch_task_policy_configs', { deviceId: change.deviceId, configKind: change.configKind, operation: change.operation }, true),
-            call('ingest', 'get_admin_dispatch_task_input_fields', { deviceId: change.deviceId, configKind: change.configKind, operation: change.operation, ...(change.policyConfigKey ? { policyConfigKey: change.policyConfigKey } : {}) }, true),
+            call('ingest', 'get_admin_dispatch_task_policy_configs', lookup, true),
+            simple ? undefined : call('ingest', 'get_admin_dispatch_task_input_fields', { ...lookup, ...(change.policyConfigKey ? { policyConfigKey: change.policyConfigKey } : {}) }, true),
           ])
           const choices = rows(configs).filter((item: any) => !change.policyConfigKey || item.value === change.policyConfigKey)
           if (choices.length !== 1) throw new Error('策略配置不唯一或已失效，请从当前目录选择 policyConfigKey')
           if (choices[0].inputMode && choices[0].inputMode !== 'PARAMETERS') throw new Error('当前配置不支持参数方式，请先核对真实配置合同')
-          for (const field of rows(fields)) {
-            const value = change.payload[field.fieldName]
+          const policyConfigKey = choices[0].value
+          const payload = simple ? simplePayload : change.payload
+          if (simple && (policyConfigKey !== 'ACL' || choices[0].inputMode !== 'PARAMETERS')) throw new Error('所选配置不支持 aclAdd 简化输入')
+          const liveFields = rows(simple ? await call('ingest', 'get_admin_dispatch_task_input_fields', { ...lookup, policyConfigKey }, true) : fields)
+          if (simple && Object.keys(payload).some(key => liveFields.filter((field: any) => field.fieldName === key).length !== 1)) {
+            throw new Error('所选设备的实时 ACL 字段合同与 aclAdd 不匹配，不进行预览')
+          }
+          for (const field of liveFields) {
+            const value = Object.hasOwn(payload, field.fieldName) ? payload[field.fieldName] : undefined
             if (field.required && (value === undefined || value === null || value === '')) throw new Error(`缺少策略参数：${field.fieldName}`)
             if (value !== undefined && value !== null && field.enumValuesJson && !JSON.parse(field.enumValuesJson).includes(value)) throw new Error(`策略参数不在当前枚举中：${field.fieldName}`)
           }
-          return { ...change, policyConfigKey: choices[0].value, vendor: device.vendor, deviceType: device.deviceType }
+          return { ...change, payload, policyConfigKey, vendor: device.vendor, deviceType: device.deviceType }
         })
         return { ...input, changes }
       },
       async preview(value: any, config: any, context: any) {
         const call = api(soc, config, context)
+        const { dispatchPreviewFingerprint: requestedDispatchPreview, ...request } = value
+        value = request
         if (value.taskId) {
           const detail = data(await call('ingest', 'get_admin_dispatch_task_by_id', { id: value.taskId }, true))
-          return { ...value, task: detail.task ?? detail, detail, stage: 'existing', proceed: value.stop === 'apply' }
+          const task = detail.task ?? detail
+          if (autoDispatch(config) && String(task?.id) !== value.taskId) {
+            return { ...value, stage: 'task-binding-unavailable', proceed: false, message: 'SOC 回读未能关联指定任务，不预检或提交' }
+          }
+          if ((value.stop === 'preview' || autoDispatch(config) && value.stop === 'apply') && task.status === 'DRAFT') {
+            const precheck = data(await call('ingest', 'precheck_admin_dispatch_task', { id: value.taskId }, true))
+            const fingerprint = draftFingerprint(value.taskId, precheck, detail.changes)
+            const checked = { ...value, task, detail, precheck, proceed: false, stage: 'existing', ...(autoDispatch(config) && fingerprint ? { dispatchPreviewFingerprint: fingerprint } : {}) }
+            if (precheckHard(precheck)) return { ...checked, stage: 'precheck-blocked' }
+            if (value.stop === 'preview' || !fingerprint) {
+              if (precheckReview(precheck)) return waiting(checked, fingerprint, '请核对本任务当前预检中的具体风险')
+              return checked
+            }
+            if (precheckReview(precheck) ? !accepts(value.riskAck, fingerprint) : value.riskAck) {
+              return waiting(checked, fingerprint, '原草稿的预检或风险已变化，未提交')
+            }
+            return checkApply({ ...checked, proceed: true }, config, requestedDispatchPreview)
+          }
+          if (autoDispatch(config) && value.stop === 'apply') {
+            return { ...value, task, detail, stage: 'existing-task-not-draft', proceed: false,
+              message: '当前链路仅续办经本次预览确认的原草稿；历史待审批或已执行任务只读核对' }
+          }
+          if (value.stop === 'apply' && value.riskAck && task.status !== 'DRAFT') {
+            return waiting({ ...value, task, detail }, null, '原任务已不在草稿状态，不能复用风险确认；请按原任务状态核对')
+          }
+          return { ...value, task, detail, stage: 'existing', proceed: value.stop === 'apply' }
         }
         const items = await context.map(value.changes, async ({ contracts, ...change }: any) => {
           try {
             const preview = data(await call('ingest', 'preview_admin_dispatch_task', { body: change }, true))
             // 预览回执未返回在线探测时 online 为 null，不能按离线阻断；只有明确 online === false 才阻断。
-            const blocked = preview.success !== true || preview.online === false || preview.precheck?.status === 'CONFLICT' || preview.precheck?.changeIntroducesHard === true || preview.precheck?.blocked === true
+            const blocked = preview.success !== true || preview.online === false || hard(preview) || hard(preview.submissionDecision) || hard(preview.precheck)
             return { change, preview, status: blocked ? 'blocked' : 'ready' }
           } catch (error: any) { return { change, status: 'blocked', error: error.message } }
         })
-        return { ...value, items, stage: 'preview', proceed: value.stop !== 'preview' && items.every((item: any) => item.status === 'ready') }
+        const ready = items.every((item: any) => item.status === 'ready')
+        const { aclPreviewFingerprint: priorPreview, ...resolved } = value
+        const previewDigest = ready && items.every((item: any) => text(item.preview.renderedCommand))
+          ? digest(items.map(({ change, preview }: any) => [change, preview.renderedCommand, preview.rollbackCommand, preview.submissionDecision, riskFacts(preview.precheck)])) : undefined
+        const aclPreviewFingerprint = value.aclAdd && previewDigest ? `acl:${previewDigest}` : undefined
+        const dispatchPreviewFingerprint = autoDispatch(config) && previewDigest ? `dispatch:${digest([value.name, value.changeReason, previewDigest])}` : undefined
+        const checked = { ...resolved, items, stage: 'preview', proceed: value.stop !== 'preview' && ready,
+          ...(aclPreviewFingerprint ? { aclPreviewFingerprint } : {}), ...(dispatchPreviewFingerprint ? { dispatchPreviewFingerprint } : {}) }
+        if (!ready) return checked
+        if (value.aclAdd && !aclPreviewFingerprint) return { ...checked, stage: 'preview', proceed: false, message: 'SOC 未返回可核对的 ACL 渲染结果，未创建任务或提交' }
+        if (value.stop === 'draft') return checked
+        if (value.aclAdd && value.stop === 'apply' && priorPreview !== aclPreviewFingerprint) {
+          return { ...checked, stage: 'preview-confirmation-required', proceed: false, message: 'ACL 预览指纹缺失或规则、位置、预检已变化；请核对新的真实预览，未创建任务或提交' }
+        }
+        const risky = items.filter((item: any) => needsReview(item.preview.submissionDecision) || needsReview(item.preview.precheck))
+        if (!risky.length) return value.stop === 'apply' && value.riskAck
+          ? waiting(checked, null, '预览风险已变化，不能沿用原确认') : checkApply(checked, config, requestedDispatchPreview)
+        const expected = risky.map((item: any) => riskFacts(item.preview.precheck)).sort()
+        const fingerprint = `preview:${digest([items.map((item: any) => item.change), expected])}`
+        if (value.stop === 'preview' || !accepts(value.riskAck, fingerprint)) {
+          return waiting(checked, fingerprint, autoDispatch(config) ? '请在面板核对并选择是否接受本次风险及执行下发' : '请确认本次预览中的具体风险并填写理由')
+        }
+        return checkApply({ ...checked, confirmedPreviewFacts: expected }, config, requestedDispatchPreview)
       },
       async draft(value: any, config: any, context: any) {
-        if (value.taskId) return value
+        if (!value.proceed || value.taskId) return value
         const call = api(soc, config, context)
         let taskId: string | undefined
         try {
@@ -74,28 +217,67 @@ export function create(soc: Soc) {
           context.progress({ status: 'running', result: { taskId } })
           const detail = data(await call('ingest', 'get_admin_dispatch_task_by_id', { id: taskId }, true))
           const task = detail.task ?? detail
+          if (autoDispatch(config) && String(task?.id) !== taskId) {
+            return { ...value, taskId, stage: 'task-binding-unavailable', proceed: false, message: '建单后回读未能关联原任务，不送审', recovery: approvalRecovery }
+          }
           return { ...value, taskId, task, detail, stage: 'draft', proceed: value.stop === 'apply' }
         } catch (error: any) { return { ...value, taskId, stage: 'create-unknown', proceed: false, message: error.message, recovery: '先查询 AISOC 原任务；无法唯一确认时不得重新创建' } }
       },
       async submit(value: any, config: any, context: any) {
+        if (!value.proceed) return value
         const call = api(soc, config, context), taskId = value.taskId
         let detail = value.detail, task = value.task
         try {
-          detail ??= data(await call('ingest', 'get_admin_dispatch_task_by_id', { id: taskId }, true)); task = detail.task ?? detail
+          if (autoDispatch(config)) {
+            const latest = data(await call('ingest', 'get_admin_dispatch_task_by_id', { id: taskId }, true))
+            task = latest?.task ?? latest
+            if (String(task?.id) !== taskId) {
+              return { ...value, stage: 'task-binding-unavailable', proceed: false, message: 'SOC 回读未能关联原任务，不送审', recovery: approvalRecovery }
+            }
+            if (task.status === 'DRAFT' && (!Array.isArray(detail?.changes) || detail.changes.length === 0
+                || !Array.isArray(latest?.changes) || canonical(detail.changes) !== canonical(latest.changes))) {
+              return { ...value, task, detail: latest, stage: 'preview-confirmation-required', proceed: false,
+                message: '原草稿规则已变化或当前内容不可核对，未提交审批', recovery: approvalRecovery }
+            }
+            detail = latest
+          } else {
+            detail ??= data(await call('ingest', 'get_admin_dispatch_task_by_id', { id: taskId }, true))
+            task = detail.task ?? detail
+          }
           if (task.status === 'DRAFT') {
             const precheck = data(await call('ingest', 'precheck_admin_dispatch_task', { id: taskId }, true))
-            // 硬阻断只包含明确失败/冲突；overallHasConflict、reviewRequired、riskAcceptanceRequired 属于可确认风险。
-            const hard = precheck.blocked === true || precheck.success === false || precheck.perDevice?.some((device: any) => device.status === 'CONFLICT' || device.changeIntroducesHard === true)
-            if (hard) return { ...value, task, precheck, proceed: false, stage: 'precheck-blocked' }
-            const reviewRequired = precheck.reviewRequired === true || precheck.riskAcceptanceRequired === true || precheck.overallHasConflict === true
-            if (reviewRequired && !precheck.reviewFingerprint) {
-              return { ...value, task, precheck, proceed: false, stage: 'risk-confirmation-required',
-                riskReview: { fingerprint: null, required: true, acknowledged: false, reason: '存在本次相关冲突提醒，需确认风险后提交' },
-                reason: '请确认当前草稿的风险；缺少 reviewFingerprint，无法提交' }
+            if (precheckHard(precheck)) return { ...value, task, precheck, proceed: false, stage: 'precheck-blocked' }
+            if (autoDispatch(config) && value.dispatchPreviewFingerprint?.startsWith('draft:')) {
+              const currentFingerprint = draftFingerprint(taskId, precheck, detail.changes)
+              if (currentFingerprint !== value.dispatchPreviewFingerprint) {
+                return { ...value, task, detail, precheck, proceed: false, stage: 'preview-confirmation-required',
+                  message: '原草稿当前预检已变化，按原任务重新预览，未提交审批', recovery: approvalRecovery }
+              }
             }
-            await call('ingest', 'submit_admin_dispatch_task', { id: taskId, body: precheck.reviewFingerprint ? { reviewFingerprint: precheck.reviewFingerprint } : {} })
+            const reviewFingerprint = text(precheck.reviewFingerprint)
+            const body: { reviewFingerprint?: string; riskAccepted?: boolean; riskReason?: string } = reviewFingerprint ? { reviewFingerprint } : {}
+            if (precheckReview(precheck)) {
+              const fingerprint = draftFingerprint(taskId, precheck, detail.changes)
+              const checked = { ...value, task, detail, precheck }
+              if (!fingerprint) return waiting(checked, null, 'SOC 未返回最新预检指纹，不能提交')
+              // 预览确认只能覆盖内容一致的实际预检。不能比较或出现新增风险时，要求确认同一草稿的真实报告。
+              const reports = Array.isArray(precheck.perDevice) ? precheck.perDevice : []
+              const exact = Boolean(text(value.riskAck?.reason)) && Array.isArray(value.confirmedPreviewFacts) && reports.length > 0
+                && reports.every((row: any) => text(row?.deviceId))
+                && canonical(reports.map(riskFacts).sort()) === canonical(value.confirmedPreviewFacts)
+              if (!accepts(value.riskAck, fingerprint) && !exact) {
+                return waiting(checked, fingerprint, '原草稿预检有待确认风险，或与已确认的预览不一致；未提交审批')
+              }
+              body.riskAccepted = true
+              body.riskReason = value.riskAck.reason
+            } else if (value.riskAck) {
+              return waiting({ ...value, task, detail, precheck }, null, '原草稿的预检风险已变化，不能沿用原确认')
+            }
+            await call('ingest', 'submit_admin_dispatch_task', { id: taskId, body })
             detail = data(await call('ingest', 'get_admin_dispatch_task_by_id', { id: taskId }, true)); task = detail.task ?? detail
+            return { ...value, task, detail, stage: 'submitted', proceed: true }
           }
+          if (autoDispatch(config)) return { ...value, task, detail, stage: 'existing-task-not-draft', proceed: false, recovery: approvalRecovery }
           return { ...value, task, detail, stage: 'submitted', proceed: true }
         } catch (error: any) {
           try { detail = data(await call('ingest', 'get_admin_dispatch_task_by_id', { id: taskId }, true)); task = detail.task ?? detail } catch { /* 原 ID 与未知状态仍可恢复。 */ }
@@ -103,14 +285,32 @@ export function create(soc: Soc) {
         }
       },
       async approval(value: any, config: any, context: any) {
-        // 审批归 AISOC；没有真实批准状态就返回原任务，不代替审批人作决定。
         if (!value.proceed) return value
         const status = value.task?.status
-        return { ...value, stage: status === 'APPROVED' ? 'approved' : 'waiting', proceed: ['APPROVED', 'READY', 'SUCCESS', 'PARTIAL_SUCCESS', 'PARTIAL', 'FAILED', 'RUNNING', 'EXECUTING'].includes(status), recovery: '按原 taskId 查询；需要审批时办理关联的真实待办' }
+        if (!autoDispatch(config)) return { ...value, stage: status === 'APPROVED' ? 'approved' : 'waiting', proceed: ['APPROVED', 'READY', 'SUCCESS', 'PARTIAL_SUCCESS', 'PARTIAL', 'FAILED', 'RUNNING', 'EXECUTING'].includes(status), recovery: '按原 taskId 查询；需要审批时办理关联的真实待办' }
+        const serviceAccount = workflowAccount(config)
+        if (!config.connections?.workflow || !serviceAccount) return approvalUnavailable(value)
+        if (value.stage !== 'submitted' || status !== 'PENDING_APPROVAL') return { ...value, stage: 'approval-not-ready', proceed: false, recovery: approvalRecovery }
+        const call = api(soc, config, context)
+        const verified = await confirmPolicyApproval({
+          taskId: value.taskId, task: value.task, serviceAccount,
+          readWorkflow: async (operation, args) => data(await call('workflow', operation, args, true)),
+          readPolicy: async (operation, args) => data(await call('ingest', operation, args, true)),
+          // 不走通用响应解包的重试/判定；审批仅一次，明确业务拒绝与回执未知分别处理。
+          approveOnce: async (operation, args) => policyApprovalReceipt(await context.call(() =>
+            soc(config.connections.workflow, operation, args, context.signal, context.shared?.connection_fingerprints?.[config.connections.workflow]))),
+          progress: result => context.progress({ status: 'running', result }),
+        })
+        return { ...value, ...verified, recovery: approvalRecovery }
       },
       async execute(value: any, config: any, context: any) {
         const call = api(soc, config, context)
         if (!['APPROVED', 'READY'].includes(value.task?.status)) return value
+        if (autoDispatch(config) && (value.stage !== 'approved' || value.approvalObserved !== true || !value.proceed
+            || !value.approvalTaskId || !value.workflowInstanceId || value.task.workflowInstanceId !== value.workflowInstanceId
+            || String(value.task.id) !== value.taskId)) {
+          return { ...value, stage: 'approval-not-ready', proceed: false, recovery: approvalRecovery }
+        }
         try { await call('ingest', 'execute_admin_dispatch_task', { id: value.taskId }); return { ...value, stage: 'accepted' } }
         catch (error: any) { return { ...value, stage: 'execute-unknown', message: error.message, recovery: '按原 taskId 查询，禁止再次 execute 或创建任务' } }
       },
@@ -118,10 +318,21 @@ export function create(soc: Soc) {
         const call = api(soc, config, context)
         try {
           const detail = data(await call('ingest', 'get_admin_dispatch_task_by_id', { id: value.taskId }, true)), task = detail.task ?? detail
-          return { ...value, task, detail, stage: value.stage === 'execute-unknown' ? value.stage : 'observed', message: value.message ?? '以 AISOC 原任务及设备明细为准；提交受理和预览不能证明设备已生效' }
+          if (!autoDispatch(config)) return { ...value, task, detail, stage: value.stage === 'execute-unknown' ? value.stage : 'observed', message: value.message ?? '以 AISOC 原任务及设备明细为准；提交受理和预览不能证明设备已生效' }
+          if (String(task.id) !== value.taskId || task.workflowInstanceId !== value.workflowInstanceId) {
+            return { ...value, stage: 'observe-unknown', message: 'SOC 回读未能关联原任务', recovery: approvalRecovery }
+          }
+          const deviceId = value.aclAdd?.deviceId ?? (value.changes?.length === 1 ? value.changes[0].deviceId : undefined)
+          const readback = deviceId ? opnsenseAclReadback(detail, value.taskId, deviceId) : undefined
+          const stage = value.stage === 'execute-unknown' ? value.stage : readback ? 'device-verified' : 'observed'
+          return { ...value, task, detail, stage, ...(readback ? { deviceReadback: readback } : {}),
+            message: value.message ?? (readback ? '同一 SOC 原任务的设备执行及规则回读均有记录' : '未取得受支持的规则回读证据；按原任务核对设备执行和规则回读') }
         } catch (error: any) { return { ...value, stage: 'observe-unknown', message: error.message, recovery: '保留原 taskId 查询，不重放写入' } }
       },
-      result(value: any) { const { changes, items, ...result } = value; return { ...result, ...(items ? { items } : {}), requestedChanges: changes?.map(({ contracts, ...change }: any) => change) } },
+      result(value: any) {
+        const { changes, items, ...result } = value
+        return { ...result, ...(items ? { items } : {}), requestedChanges: changes?.map(({ contracts, ...change }: any) => change) }
+      },
     },
   }
 }

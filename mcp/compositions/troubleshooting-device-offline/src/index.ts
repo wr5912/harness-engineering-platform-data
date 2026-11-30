@@ -4,7 +4,7 @@ import { controlledDiagnosticProposal } from '@harness-platform/mcp/controlled-d
 import { type Soc } from '@harness-platform/mcp/action-api'
 import { unpack, rows } from '@hep-extension/soc-receipt'
 import { buildConclusion } from '@hep-extension/report-advice'
-import { renderFaultReport } from '@hep-extension/fault-report'
+import { faultReportArtifacts } from './generated/fault-report/index.mjs'
 import { candidateStates, deviceOfflineCandidateRules as candidateRules, diagnosticTime, evaluateCandidate } from '@hep-extension/diagnostic-evidence'
 
 type Value = Record<string, any>
@@ -54,8 +54,9 @@ function store(context: Context, check: string, status: string, facts: Value, re
     executed: receipts.some(receipt => receipt.response_received) ? true : receipts.some(receipt => receipt.attempted) ? null : false,
     execution_status: receipts.some(receipt => receipt.error) ? 'failed' : receipts.some(receipt => receipt.response_received) ? 'completed' : 'not_executed',
     execution_point: { kind: receipts.some(receipt => receipt.attempted) ? 'SOC_READONLY' : 'PLATFORM_ANALYSIS', services: [...new Set(receipts.filter(receipt => receipt.attempted).map(receipt => receipt.serverId))] },
-    request_attempts: receipts.filter(receipt => receipt.attempted).map(receipt => ({ id: receipt.id, source_id: receipt.serverId, name: receipt.operation, response_received: receipt.response_received, status: receipt.error ? 'failed' : 'completed' })),
-    raw_receipt_refs: receipts.filter(receipt => receipt.response_received).map(receipt => ({ run_id: context.runId, node_id: id, receipt_id: receipt.id })) }
+    request_attempts: receipts.filter(receipt => receipt.attempted).map(receipt => ({ id: receipt.id, source_id: receipt.serverId, name: receipt.operation, response_received: receipt.response_received, status: receipt.error ? 'failed' : 'completed',
+      ...(receipt.error ? { error: receipt.error, error_code: receipt.error_code, http_status: receipt.http_status } : {}) })),
+    raw_receipt_refs: receipts.filter(receipt => receipt.attempted && (receipt.response_received || receipt.error)).map(receipt => ({ run_id: context.runId, node_id: id, receipt_id: receipt.id })) }
   // 先调用既有Run progress；该调用失败则不返回，不释放后继。沿用平台实际持久化语义，不新增存储或flush。
   progress(context, { status: 'completed', completed: 1, total: 1, result: { kind: 'fault-check', status, item_count: 1, items: [fact], raw_receipts: receipts } })
   if (context.shared.diagnostic_loop?.defer_append) { context.shared.diagnostic_loop.staged.push({fact,receipts}); return fact }
@@ -129,8 +130,32 @@ function report(context: Context, terminal: string) {
     scope: context.shared.scope ?? { requested: context.shared.input, frozen_at: context.shared.frozen_at }, execution_status: 'unverified',
     message: '仅交付本次同诊断已保存的只读事实、候选状态和缺口；无响应不判断断电，SOC在线不判正常，没有实施修复或主动探测。',
     items, item_count: items.length, causes: context.shared.causes ?? [], rounds: context.shared.rounds ?? [], raw_receipts: Object.values(context.shared.receipts), active_checks_executed: false,
-    gaps: items.flatMap(item => item.gaps ?? []), next_check: '按已核对象补足真实管理/网络响应与来源时区；没有原子则保留未执行，不以其他执行点代替。' }
-  return { ...result, unified_conclusion: buildConclusion(result) }
+    gaps: items.flatMap(item => item.gaps ?? []), next_check: '按已核对象补足真实管理或网络响应，并保留各项实际观测时间。' }
+  const conclusion = buildConclusion(result)
+  const sameRun = items.filter(item => item.run_id === result.run_id && typeof item.id === 'string')
+  const managementChecks = new Set(['management-observation', 'unknown-management', 'unanswered-observation'])
+  const collectionChecks = new Set(['collection-capability', 'collection-binding', 'collection-run-state', 'collection-config', 'raw-heartbeat', 'state-synchronization'])
+  // 通用结论负责生成建议；按本组合实际查到的来源补展示引用，不改建议或根因判据。
+  const cite = (recommendation: Value | undefined) => {
+    if (!recommendation || Array.isArray(recommendation.evidenceRefs)) return recommendation
+    const matches = sameRun.filter(item => {
+      switch (recommendation.owner) {
+        case 'SOC 平台维护责任方':
+          return /503|认证服务暂不可用|service unavailable/i.test(String(item.error ?? item.message ?? ''))
+        case '虚拟化/宿主平台管理员（该 VM 归属团队）':
+          return managementChecks.has(item.check)
+        case 'SOC 采集/接入运维团队':
+          return collectionChecks.has(item.check)
+        case '对象归属责任团队':
+          return item.execution_status !== 'completed' || item.status === 'unknown' || item.gaps?.length > 0
+        default:
+          return false
+      }
+    })
+    return matches.length ? { ...recommendation, evidenceRefs: [...new Set(matches.map(item => item.id))] } : recommendation
+  }
+  return { ...result, unified_conclusion: { ...conclusion, primaryRecommendation: cite(conclusion.primaryRecommendation),
+    followupRecommendations: conclusion.followupRecommendations.map(cite) } }
 }
 type BranchDefinition = { item: string; index: number; batch: string; required: [string, string][]; collection?: boolean }
 const managementFacts: [string, string][] = [['management', 'management-observation']]
@@ -291,7 +316,7 @@ export function create(soc: Soc) {
            const atoms = signals.filter((signal: Value) => timed(signal.observedAt) && signal.validity === 'VALID' && typeof signal.supportsOnline === 'boolean').map((signal: Value, index: number) => ({ id: `soc-online-${index}`, object_id: `asset:${asset.assetId}`, predicate: 'soc-online', value: signal.supportsOnline, observed_at: signal.observedAt, applicability: 'applicable', result: 'observed', provenance_verified: true }))
            return store(context, 'soc-state', 'unknown', { assetId: asset.assetId, reported_state: reply.online, onlineBasis: reply.onlineBasis,
             stateEvidence: reply.stateEvidence, source_observations: signals, source_time_evidence: signals, atoms,
-            gaps: ['SOC在线不代表本次真实响应或业务正常；源时区未核不得以评估时间代替观测时间'] }, receipts)
+            gaps: ['SOC 状态记录和设备本次实际响应分别核对，保留各项原观测时间。'] }, receipts)
         } catch (error: any) { businessFailure(context, error); return store(context, 'soc-state', 'failed', { ...errorFields(error) }, receipts) }
       },
       async alerts(_value: Value, config: Value, context: Context) {
@@ -400,11 +425,7 @@ export function create(soc: Soc) {
         return result
       },
     },
-    artifacts(result: Value) {
-      const body = renderFaultReport(result)
-      return [{ id: 'report', filename: 'device-offline-report.html', contentType: 'text/html; charset=utf-8', body },
-        { id: 'details', filename: 'device-offline-details.json', contentType: 'application/json', body: JSON.stringify(result, null, 2) }]
-    },
+    artifacts: faultReportArtifacts,
   }
   Object.assign(workflow.components, offlineEvidenceLoop(workflow.components,reassess))
   return workflow

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
-import { dirname, isAbsolute, join } from 'node:path'
+import { dirname, isAbsolute, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import test from 'node:test'
 
@@ -9,8 +9,12 @@ assert.ok(programRoot && isAbsolute(programRoot), 'HARNESS_PROGRAM_ROOT 必须�
 const require = createRequire(join(programRoot, 'platform/plugin/package.json'))
 const { build } = require('esbuild')
 const packageRoot = dirname(dirname(fileURLToPath(import.meta.url)))
+const { workflowImports } = await import(join(programRoot, 'platform/plugin/src/mcp/workflow-imports.ts'))
+const { assertReportModuleImports, reportModuleBindings } = await import(join(programRoot, 'platform/extensions/business-module.mts'))
+const { aliases: pinned, unresolved } = reportModuleBindings(resolve(packageRoot, '../../..'))
 const compiled = await build({ absWorkingDir: packageRoot, entryPoints: ['src/index.ts'], bundle: true, format: 'esm', platform: 'node', write: false,
-  alias: { '@harness-platform/security-operations': join(programRoot, 'platform/mcp/security-operations/src') } })
+  metafile: true, sourcemap: 'inline', alias: { ...workflowImports(programRoot).aliases, ...pinned }, external: [...unresolved.keys()] })
+assertReportModuleImports(compiled.metafile, unresolved)
 const { create } = await import(`data:text/javascript;base64,${Buffer.from(compiled.outputFiles[0].text).toString('base64')}`)
 globalThis.fetch = () => { throw new Error('身份回归禁止上游网络与主动探测') }
 

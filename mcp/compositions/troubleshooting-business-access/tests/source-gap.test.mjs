@@ -47,7 +47,7 @@ test('源台账无匹配不阻断已唯一目标的身份、状态与监听只�
   const next = workflow.components.loopDecision({}, config, context('root/decision'))
   assert.ok(['rule', 'proposal', 'stop', 'sufficient'].includes(next.route))
 })
-test('两端都无匹配时明确停止，不伪造已解析', async () => {
+test('两端台账无匹配时仍按原连接查端口，保留未解析资产身份', async () => {
   const soc = async () => ({ code: 200, rows: [], total: 0 })
   soc.fingerprint = id => `f:${id}`
   const workflow = create(soc)
@@ -64,6 +64,7 @@ test('两端都无匹配时明确停止，不伪造已解析', async () => {
   workflow.components.loopAppend({}, config, context('root/append'))
   workflow.components.loopCandidates({}, config, context('root/candidates'))
   const decision = workflow.components.loopDecision({}, config, context('root/decision'))
-  assert.equal(decision.route, 'stop')
-  assert.match(decision.reason, /身份/)
+  assert.equal(decision.route, 'rule')
+  assert.equal(decision.check, 'portEvidence')
+  assert.deepEqual(shared.assets, {})
 })

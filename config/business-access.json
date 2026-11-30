@@ -25,7 +25,9 @@
         "read"
       ],
       "serverIds": [
-        "platform-compositions"
+        "platform-compositions",
+        "ai-soc-master",
+        "ai-soc-event"
       ],
       "sourceDigest": "sha256:9f32b205f30af44bf9b46e6a5c974caec56684fb1f1c66046ce6577c04c07998",
       "agentAuthentication": {
@@ -44,37 +46,64 @@
       "kind": "read",
       "target": "/mcp/groups/troubleshooting-compositions/v2",
       "method": "TOOLS/CALL"
+    },
+    {
+      "serverId": "ai-soc-master",
+      "operationId": "get_soc_asset_source_records",
+      "kind": "read",
+      "target": "http://172.16.138.223:18087/soc/asset/{assetId}/source-records",
+      "method": "GET"
+    },
+    {
+      "serverId": "ai-soc-event",
+      "operationId": "search_event_evidence",
+      "kind": "read",
+      "target": "http://172.16.138.223:8083/event/evidence/search",
+      "method": "POST"
+    },
+    {
+      "serverId": "ai-soc-master",
+      "operationId": "get_soc_asset_source_identities_resolve",
+      "kind": "read",
+      "target": "http://172.16.138.223:18087/soc/asset/source-identities/resolve",
+      "method": "GET",
+      "queryParameters": [
+        "sourceAssetId",
+        "externalId"
+      ]
+    },
+    {
+      "serverId": "ai-soc-master",
+      "operationId": "list_soc_asset",
+      "kind": "read",
+      "target": "http://172.16.138.223:18087/soc/asset/list",
+      "method": "GET",
+      "queryParameters": [
+        "ip",
+        "pageNum",
+        "pageSize",
+        "includeUnits",
+        "hostname",
+        "keyword",
+        "layerId",
+        "online",
+        "assetType",
+        "deptId"
+      ]
+    },
+    {
+      "serverId": "ai-soc-master",
+      "operationId": "get_soc_asset_by_asset_id",
+      "kind": "read",
+      "target": "http://172.16.138.223:18087/soc/asset/{assetId}",
+      "method": "GET",
+      "queryParameters": []
     }
   ],
   "gateway": {
     "port": 53106,
     "sharedSecretFile": ".local/business-control-mock/gateway-secret.bin",
-    "instances": [
-      {
-        "agentId": "security-operations-expert",
-        "instanceId": "security-operations-expert-1121",
-        "sourceId": "business:security-operations-expert",
-        "sourceDigest": "sha256:b201c8cfed2d1a0b50444efcd9036cf19f47f3e1861587e22e4d9cb45904a762",
-        "accessMode": "anonymous",
-        "identityMode": "development"
-      },
-      {
-        "agentId": "security-operations-expert",
-        "instanceId": "soe-asset-status-96c0719",
-        "sourceId": "business:security-operations-expert",
-        "sourceDigest": "sha256:14e72312e72b5050df7d71a1a213eddca9658f6e6eee109985b1ac139a7c7598",
-        "accessMode": "authenticated",
-        "identityMode": "development"
-      },
-      {
-        "agentId": "security-operations-expert",
-        "instanceId": "soe-policy-test-1123",
-        "sourceId": "business:security-operations-expert",
-        "sourceDigest": "sha256:f0e2db952b60fccf71523213168bcc9bc94963f45563ec8803d900bf586abef8",
-        "accessMode": "anonymous",
-        "identityMode": "development"
-      }
-    ],
+    "instances": [],
     "publicOriginMode": "auto"
   },
   "detection": {

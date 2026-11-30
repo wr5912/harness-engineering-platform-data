@@ -9,6 +9,9 @@ const OP = {
 } as const
 const CONNECTION = 'ai-soc-master'
 const COUNTS = ['total', 'doneCount', 'adoptedCount', 'pendingCount', 'unreachableCount'] as const
+const OBSERVED_COUNTS = [...COUNTS, 'scannedCount', 'discoveredCount', 'respondedCount', 'failedCount'] as const
+const OBSERVED_TIMES = ['createdAt', 'queuedAt', 'startedAt', 'finishedAt', 'updatedAt', 'completedAt',
+  'createTime', 'queueTime', 'startTime', 'startedTime', 'finishTime', 'updateTime', 'endTime', 'phaseStartedTime', 'discoveryFinishTime'] as const
 const ID_FIELD = /^(?:id|.*(?:Id|ID)|task_id|finding_id|preview_task_id)$/u
 const PRIVATE_FIELD = /password|passwd|secret|token|api.?key|credential|community|authorization|cookie|previewHash/iu
 const MAX_HOSTS = 4096
@@ -99,7 +102,10 @@ function safeFacts(value: any): any {
   }))
 }
 
-class Refusal extends Error { constructor(code: string) { super(`SOC 业务拒绝（${code}）`) } }
+class Refusal extends Error {
+  readonly code: string
+  constructor(code: string) { super(`SOC 业务拒绝（${code}）`); this.code = code }
+}
 class NotSent extends Error {}
 class InvalidReply extends Error {}
 function unwrap(reply: any): Dict {
@@ -132,11 +138,38 @@ function scopeMatches(value: Dict, expected: ReturnType<typeof scopeOf>) {
   } catch { return false }
 }
 
+function asCoverage(task: Dict): Dict | undefined {
+  let coverage = task.coverageJson
+  if (typeof coverage === 'string') { try { coverage = parseSocJson(coverage) } catch { return undefined } }
+  return object(coverage) ? coverage : undefined
+}
+
 function linked(task: any, taskId: string | undefined, previewTaskId: string, expected: ReturnType<typeof scopeOf>) {
   if (!identity(taskId, task?.id, task?.taskId)) return false
-  let coverage = task?.coverageJson
-  if (typeof coverage === 'string') { try { coverage = parseSocJson(coverage) } catch { return false } }
-  return object(coverage) && identity(previewTaskId, coverage.previewTaskId) && scopeMatches(coverage, expected)
+  const coverage = asCoverage(task)
+  return !!coverage && identity(previewTaskId, coverage.previewTaskId) && scopeMatches(coverage, expected)
+}
+
+function observedTask(task: Dict, finalScope?: Dict) {
+  const label = (value: unknown) => typeof value === 'string' && /^[a-z][a-z0-9_-]{0,39}$/iu.test(value) ? value : undefined
+  const counts: Dict = {}, observed_times: Dict = {}
+  const count = (key: string, value: unknown) => {
+    if (typeof value === 'number' && Number.isSafeInteger(value) && value >= 0) counts[key] = value
+  }
+  for (const key of OBSERVED_COUNTS) count(key, task[key])
+  const coverage = asCoverage(task)
+  for (const key of ['scanTargetCount', 'managedSkipped']) {
+    const observed = [task[key], coverage?.[key], finalScope?.[key]].filter(value => value !== undefined)
+    if (observed.length && observed.every(value => value === observed[0])) count(key, observed[0])
+  }
+  for (const key of OBSERVED_TIMES) {
+    const value = task[key]
+    // 保留 SOC 时间原值（可无时区），不生成替代时间或推测单位。
+    if (typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
+      || typeof value === 'string' && /^(?:\d{4}-\d{2}-\d{2})(?:[T ]\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|[+-]\d{2}:?\d{2})?)?$/u.test(value)) observed_times[key] = value
+  }
+  return { status_observed: label(task.status), phase_observed: [task.phase, task.executionStage, task.stage].map(label).find(Boolean),
+    ...(Object.keys(counts).length ? { counts } : {}), ...(Object.keys(observed_times).length ? { observed_times } : {}) }
 }
 
 function safeDependency(error: any): string {
@@ -283,6 +316,9 @@ export function create(soc: Soc) {
           try { reply = await invoke(config, context, OP.task, { taskId }) }
           catch (error) {
             lastReadError = safeDependency(error)
+            if (confirmed && error instanceof Refusal && error.code === '404') {
+              return fail({ ...value, taskId }, 'task_not_found', `连接=${CONNECTION}；阶段=observe；操作=${OP.task}；${lastReadError}；原执行终态不能确认，不重发`, 'unknown')
+            }
             if (canWait() && !(error instanceof Refusal) && !(error instanceof NotSent)) {
               await delay(POLL_INTERVAL, undefined, { signal: context.signal }); continue
             }
@@ -290,19 +326,26 @@ export function create(soc: Soc) {
           }
           const task = reply.task
           const matches = (reply.taskId === undefined || identity(taskId, reply.taskId)) && linked(task, taskId, value.previewTaskId, expected)
-          if (!matches || !['running', 'done', 'failed'].includes(task?.status)) {
-            return value.startUnknown
+          const knownStatus = ['running', 'done', 'failed'].includes(task?.status)
+          if (!matches || !confirmed && !knownStatus) {
+            return !confirmed
               ? fail(value, 'acceptance_unknown', '启动后仅回查原预览 ID；没有可验证的执行关联，不猜测任务号、不重发', 'unknown')
-              : fail(value, 'task_mismatch', '执行回执的任务号、原预览、范围、排除、状态或 autoAdopt 不符')
+              : fail(value, 'task_mismatch', '执行回执的任务号、原预览、范围、排除或 autoAdopt 不符')
           }
+          const observedIds = { previewTaskId: value.previewTaskId, taskId }
           if (!confirmed) {
-            checkpoint(context, 'recovered', { previewTaskId: value.previewTaskId, taskId, receipt_sha256: sha256(reply) })
+            checkpoint(context, 'recovered', { ...observedIds, receipt_sha256: sha256(reply) })
             confirmed = true
           }
           lastReadError = undefined
-          if (task.status === 'running') {
+          if (!knownStatus || task.status === 'running') {
+            const observed = observedTask(task)
+            checkpoint(context, observed.phase_observed === 'queued' ? 'queued' : 'observe', { ...observedIds, ...observed })
+            const partial = { ...value, taskId, facts: { task: safeFacts(task), findings: null } }
+            if (!knownStatus) return fail(partial, 'task_status_unknown',
+              `连接=${CONNECTION}；阶段=observe；操作=${OP.task}；原执行状态无法确认，不重发`, 'unknown')
             if (canWait()) { await delay(POLL_INTERVAL, undefined, { signal: context.signal }); continue }
-            return fail({ ...value, taskId }, 'terminal_not_confirmed', '执行仍在运行；没有终态候选，不重发', 'unknown')
+            return fail(partial, 'terminal_not_confirmed', '执行仍在运行；没有终态候选，不重发', 'unknown')
           }
           // 终态再次检查原预览范围。即使结果对象正确，来源 scope 也不能被替换。
           let finalScope: Dict
@@ -316,7 +359,7 @@ export function create(soc: Soc) {
             || (row.taskId !== undefined && !identity(taskId, row.taskId)) || (row.findingId !== undefined && row.id !== undefined && id(row.findingId) !== id(row.id)))) {
             return fail({ ...value, taskId }, 'finding_mismatch', '回执含非授权范围、排除项或与原执行不一致的记录，禁止使用候选')
           }
-          checkpoint(context, 'terminal', { previewTaskId: value.previewTaskId, taskId, status_observed: task.status,
+          checkpoint(context, 'terminal', { ...observedIds, ...observedTask(task, finalScope),
             receipt_sha256: sha256(reply), scope_sha256: sha256(finalScope) })
           const observed = { ...value, taskId, facts: { task: safeFacts(task), findings: safeFacts(rows) } }
           const missing = COUNTS.filter(key => !Number.isSafeInteger(task[key]) || task[key] < 0)

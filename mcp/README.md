@@ -7,6 +7,8 @@ MCP 管理的数据与资料入口。
 - [组合清单校验器](validate_catalog.py)
 - [共用设计资料](docs/README.md)
 - [公共测试](tests/README.md)
+- [排故报告固定业务制品生成](shared/fault-report-v3/README.md)
+- [巡检与排故固定报告制品](shared/security-report-acceptance/README.md)
 
 MCP 域切换前，`manager.json` v2 保存服务、服务授权、分组及发布凭据。启用 `HEP_MCP_PG_ENABLED` 后，服务、服务授权和分组发布凭据由 PostgreSQL 保存，通过平台管理入口更新。`manager.json` 继续维护分组定义，组合仍归 `compositions/`。服务授权 `auth.type` 可为 `none`、`header`、`passwordToken` 或 `openapiSecurity`。仅 `passwordToken` 使用 `tokenResponsePath`，默认 `token`。
 

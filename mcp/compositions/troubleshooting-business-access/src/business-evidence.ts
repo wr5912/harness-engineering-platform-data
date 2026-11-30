@@ -1,4 +1,5 @@
 // 只投影本次已读到的 SOC 结果；不发现能力、不发请求、不生成观测时间。
+import { targetConnectionCheck } from './target-connection.ts'
 type Value = Record<string, any>
 type Side = 'source' | 'target'
 type Device = { id: string; name: string; ip: string; interface?: string }
@@ -9,6 +10,8 @@ const records = (v: unknown): Value[] => Array.isArray(v) ? v.filter(object) : [
 const text = (v: unknown) => typeof v === 'string' ? v.trim() : ''
 const enumOf = (v: unknown) => text(v).toUpperCase()
 const timed = (v: unknown): v is string => typeof v === 'string' && /T.*(?:Z|[+-]\d{2}:\d{2})$/i.test(v) && Number.isFinite(Date.parse(v))
+export const socLocalTime = (v: unknown): v is string => typeof v === 'string'
+  && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?$/u.test(v) && Number.isFinite(Date.parse(`${v}Z`))
 const pairId = (input: Value) => `pair:${input.source.ip}->${input.target.ip}`
 const endpointLabel = (ip: string, port: number, protocol: string) => `${ip.includes(':') ? `[${ip}]` : ip}:${port}/${protocol.toUpperCase()}`
 const service = (input: Value) => endpointLabel(input.target.ip, input.port, input.protocol)
@@ -29,6 +32,18 @@ const latestAtom = (id: string, objectId: string, predicate: string, value: unkn
 const onlineValue = (value: unknown) => value === true || ['ONLINE', '在线'].includes(enumOf(value)) ? true
   : value === false || ['OFFLINE', '离线'].includes(enumOf(value)) ? false : null
 
+function currentProbe(signal: Value, evidence: Value) {
+  if (signal.source !== 'PROBE_OR_COLLECTION_CONFIRMATION' || signal.validity !== 'CURRENT') return false
+  const outcome = text(signal.outcome).toLowerCase()
+  if (outcome !== 'reachable' && outcome !== 'unreachable' || signal.supportsOnline !== (outcome === 'reachable')) return false
+  const clock = [signal.observedAt, evidence.evaluatedAt, signal.validUntil]
+  // Z is only an ordering aid for three values on the same SOC clock. Keep the original timestamps.
+  const values = evidence.timeBasis === 'DATABASE_LOCAL' && clock.every(socLocalTime)
+    ? clock.map(value => Date.parse(`${value}Z`)) : clock.map(value => timed(value) ? Date.parse(value) : NaN)
+  const [observed, evaluated, validUntil] = values
+  return observed <= evaluated && evaluated < validUntil
+}
+
 export function latestState(which: Side, current: unknown, asset: Value) {
   const p = object(current) ? current : {}, evidence = object(p.stateEvidence) ? p.stateEvidence : null
   const bound = p.assetId === asset.assetId && p.ip === asset.ip && Number.isSafeInteger(asset.assetId) && !!text(asset.ip)
@@ -39,19 +54,23 @@ export function latestState(which: Side, current: unknown, asset: Value) {
   const observedSignals = valid ? signals.filter(signal => signal.validity === 'VALID' && timed(signal.observedAt) && typeof signal.supportsOnline === 'boolean') : []
   const online = valid ? onlineValue(p.online) : null
   const evidenceOnline = onlineValue(evidence?.online)
+  const currentProbes = valid && evidence ? signals.filter(signal => currentProbe(signal, evidence)) : []
+  const probeConflict = new Set(currentProbes.map(signal => signal.supportsOnline)).size > 1
   const inconsistent = online !== null && evidenceOnline !== null && online !== evidenceOnline
     || online !== null && observedSignals.some(signal => signal.supportsOnline !== online)
-    || new Set(observedSignals.map(signal => signal.supportsOnline)).size > 1
+    || new Set(observedSignals.map(signal => signal.supportsOnline)).size > 1 || probeConflict
+  const hasCurrentProbe = online !== null && !inconsistent && currentProbes.some(signal => signal.supportsOnline === online)
   const label = which === 'source' ? '源端' : '目标'
   const gaps: Gap[] = []
   if (!bound) gaps.push(gap('SOC状态返回对象与已核资产不一致'))
   else if (!valid) gaps.push(gap('SOC状态结果失败或不完整，当前状态待核查'))
   else if (inconsistent) gaps.push(gap('SOC在线标签和可核状态记录不一致，需核对各记录的适用时间与来源'))
   else if (online === null) gaps.push(gap('SOC未返回明确在线状态'))
-  if (valid && online !== null && !observedSignals.length) gaps.push(gap('SOC在线/离线标签仅为已有记录；无可核带时区状态信号，不等于本次真实响应或访问根因'))
+  if (valid && online !== null && !observedSignals.length && !hasCurrentProbe) gaps.push(gap('SOC在线/离线标签仅为已有记录；缺少可核的当前状态信号，不能确认设备响应或访问根因'))
   const atoms: Value[] = observedSignals.map((signal, index) => ({ ...latestAtom(`${which}-online-${index}`, `asset:${asset.assetId}`, `${which}-online`, signal.supportsOnline),
     cause_id: which === 'source' ? 'source-abnormal' : 'target-offline', observed_at: signal.observedAt }))
   if (online !== null && !inconsistent) atoms.push(latestAtom(`${which}-soc-latest`, `asset:${asset.assetId}`, `${which}-online`, online))
+  if (hasCurrentProbe) atoms.push(latestAtom(`${which}-current-probe`, `asset:${asset.assetId}`, `${which}-online`, online))
   return { assetId: asset.assetId, ip: asset.ip, online: valid && !inconsistent ? p.online : null, onlineBasis: valid ? p.onlineBasis : null,
     assetType: (bound && p.assetType) || asset.assetType || null, os: (bound && (p.os ?? p.osType)) || asset.os || null,
     stateEvidence: bound ? evidence : null, observation_mode: SOC_LATEST, source_observations, atoms, gaps,
@@ -61,17 +80,18 @@ export function latestState(which: Side, current: unknown, asset: Value) {
 
 export function portFacts(payload: unknown, input: Value, atoms: readonly Value[] = []) {
   const p = object(payload) ? payload : {}, state = enumOf(p.status)
-  const matches = echo(p, ['ip'], input.target.ip) && echo(p, ['assetId', 'targetAssetId'], input.target.assetId)
+  const matches = echo(p, ['ip'], input.target.ip) && (input.target.assetId === undefined || echo(p, ['assetId', 'targetAssetId'], input.target.assetId))
     && echo(p, ['port'], input.port) && echo(p, ['protocol'], input.protocol)
   const bound = matches && p.ip === input.target.ip && p.port !== undefined && p.protocol !== undefined
   const usable = object(payload) && matches && !unusable(p)
   const noRecord = usable && bound && state === 'NO_RECORD'
   // 在 NO_RECORD 或错对象回执中看到混入的原子也不判监听；原回执由调用方保留。
-  const checkedAtoms = usable && state !== 'NO_RECORD' ? atoms.filter(atom => atom.object_id === pairId(input)
+  const checkedAtoms = usable && !['NO_RECORD', 'CLOSED', 'OPEN'].includes(state) ? atoms.filter(atom => atom.object_id === pairId(input)
     && ['listener-state', 'service-state'].includes(atom.predicate) && atom.applicability === 'applicable'
     && atom.result === 'observed' && atom.provenance_verified === true && timed(atom.observed_at)) : []
   const listenerAtoms = checkedAtoms.filter(atom => atom.predicate === 'listener-state')
-  const reported = bound && usable ? ['LISTENING', 'OPEN'].includes(state) ? 'listening' : ['NOT_LISTENING', 'CLOSED'].includes(state) ? 'not-listening' : null : null
+  // 端口视图没有可核的本机采样来源时，扫描 CLOSED/OPEN 或聚合状态不能替代本机监听观察。
+  const reported = bound && usable && state === 'LISTENING' ? 'listening' : null
   const disagreement = new Set([...listenerAtoms.map(atom => atom.value), ...(reported ? [reported] : [])]).size > 1
   const listener = disagreement ? null : reported ?? (listenerAtoms.length ? listenerAtoms[0].value : null)
   const latest = reported && !disagreement ? [latestAtom('target-latest-listener', pairId(input), 'listener-state', reported)] : []
@@ -162,6 +182,9 @@ export function pathFacts(payload: unknown, input: Value) {
   const nat = (value: Value) => value.natApplied === true || !!text(value.viaSrcIp) && value.viaSrcIp !== input.source.ip
     || !!text(value.viaDstIp) && value.viaDstIp !== input.target.ip
   const translated = same && (nat(p) || !!diagnosis && nat(diagnosis))
+  const translation_unresolved = [p, diagnosis].some(row => row && (/nat_snapshot_pending|nat_publication_incomplete|vip_unresolved/i.test(String(row.reason ?? ''))
+    || records(row.missingEvidence).some(item => item.evidenceType === 'nat_snapshot')
+    || Array.isArray(row.natCandidates) && row.natCandidates.length > 0 && row.natApplied !== false))
   const gaps = same ? uniqueGaps([...gapRecords(diagnosis?.gaps), ...gapRecords(p.gaps)]) : []
   const hasModelGaps = gaps.length > 0
   const complete = !failed && same && !translated && route !== null && ids.every(validDeviceId) && new Set(ids).size === ids.length
@@ -196,7 +219,7 @@ export function pathFacts(payload: unknown, input: Value) {
   // 精确配置模型的拒绝只支持候选，不构造成生效判据；不从 reachable=false 推导拒绝。
   const deny = diagnosis && exact && !failed && !translated && diagnosis.portEvaluated === true && ['DENY', 'BLOCKED'].includes(enumOf(diagnosis.verdict))
   return { business_path: { complete, nodes, devices, status: modelNormal ? 'normal' : 'unknown', message }, link_checks, devices,
-    translated: Boolean(translated), message, gaps,
+    translated: Boolean(translated), translation_unresolved, message, gaps,
     atoms: deny ? [latestAtom('configuration-model-deny', pairId(input), 'path-verdict', 'DENY')] : [], observation_mode: SOC_LATEST }
 }
 
@@ -242,8 +265,13 @@ const savedPath = (item: Value) => item.check === 'configuration-path' && object
 
 /** 报告顶层采用同 Run、已取得的投影；不累加可能相互重叠的日志窗。 */
 export function selectBusinessEvidence(report: Value) {
-  return { business_path: last(savedItems(report), savedPath)?.business_path ?? null,
-    flow_summary: last(observedItems(report), item => item.check === 'policyEvidence' && usableFlow(item.flow_summary))?.flow_summary ?? null }
+  const observed = observedItems(report)
+  const historical = last(observed, item => item.check === 'pathEvidence' && object(item.path_traffic))?.path_traffic ?? null
+  const actual = historical?.flowSummary
+  return { business_path: last(savedItems(report), savedPath)?.business_path ?? null, path_traffic: historical,
+    flow_summary: actual?.exact > 0 ? { count: actual.exact, passed_count: actual.allowed, failed_count: actual.denied }
+      : historical || report.input?.from || report.input?.to ? null
+        : last(observed, item => item.check === 'policyEvidence' && usableFlow(item.flow_summary))?.flow_summary ?? null }
 }
 
 const observedAtom = (item: Value, objectId: string, predicate: string, read: (value: unknown) => boolean) => records(item.atoms).some(atom =>
@@ -261,7 +289,7 @@ const hasPathBlock = (input: Value, item: Value) => item.check === 'configuratio
   && (item.business_path?.complete === true && hasAbnormal(item, 'policy_checks')
     || observedAtom(item, pairId(input), 'path-verdict', v => v === 'DENY' || v === 'BLOCKED'))
 
-/** 只补足报告中的候选支持：SOC 最新记录无时区时不是时序判据，不进入确认/反驳，不驱动新请求。 */
+/** 只补足当前报告的候选，历史故障和新取证由各自的合同判断。 */
 export function assessBusinessSupport(report: Value) {
   const causes = records(report.causes), input = report.input
   if (!input?.source || !input.target || report.scope?.time?.query_window || input.from || input.to) return causes
@@ -274,8 +302,17 @@ export function assessBusinessSupport(report: Value) {
       case 'target-offline': {
         const side: Side = cause.id === 'source-abnormal' ? 'source' : 'target'
         const states = observed.filter(item => !records(item.conflicts).length && boundState(report, item, side, false))
+        const probe = `${side}-current-probe`
+        if (!input.faultStartedAt && !report.scope?.time?.fault_started_at && !states.length
+          && observed.some(item => !records(item.conflicts).length && boundState(report, item, side, true)
+          && records(item.atoms).some(atom => atom.id === probe && atom.value === true))) {
+          return { ...cause, status: 'refuted', message: 'SOC 当前探测证据排除本轮设备离线；业务连接仍按独立证据判断。',
+            refutation: { status: 'refuted', evidence_ids: [probe] }, refutation_evidence_ids: [probe] }
+        }
         if (!observed.some(item => boundState(report, item, side, true))) support = states
-        reason = 'SOC最新离线记录支持这一候选；未确认当前设备状态或该访问的因果关系。'
+        reason = support.some(item => records(item.atoms).some(atom => atom.id === probe && atom.value === false))
+          ? 'SOC 当前有效探测确认地址不可达，SOC 判定设备离线；原客户端访问失败的原因仍需核实。'
+          : 'SOC最新离线记录支持这一候选；未确认当前设备状态或该访问的因果关系。'
         break
       }
       case 'service-not-listening':
@@ -303,31 +340,52 @@ export function enrichBusinessConclusion(report: Value, previous: Value) {
   if (!text(input?.source?.ip) || !text(input?.target?.ip) || !text(input?.protocol) || !Number.isSafeInteger(input?.port)) return previous
   const items = savedItems(report), observed = observedItems(report), causes = assessBusinessSupport(report)
   const path = last(observed, item => item.check === 'configuration-path' && object(item.business_path))
-  const { flow_summary: flows } = selectBusinessEvidence(report)
+  const targetRead = last(items, item => item.check === targetConnectionCheck)
+  const targetObservations = records(targetRead?.target_connection?.observations)
+  const { flow_summary: flows, path_traffic: traffic } = selectBusinessEvidence(report)
+  const historicalFact = last(observed, item => item.check === 'pathEvidence' && item.path_traffic?.flowSummary?.exact > 0)
+  const exactObservations = records(traffic?.observations).filter(event => event.match === 'EXACT' && text(event.observerIp))
+  const observerIps = [...new Set(exactObservations.map(event => event.observerIp))]
+  const location = observerIps.length === 1 ? `；仅确认到观察设备 ${observerIps[0]}` : ''
   const offline = (['source', 'target'] as const).filter(side => observed.some(item => boundState(report, item, side, false))
     && !observed.some(item => boundState(report, item, side, true))).map(side => side === 'source' ? '源端' : '目标')
   const listenerClosed = observed.some(item => observedListener(input, item, 'not-listening')) && !observed.some(item => observedListener(input, item, 'listening'))
   const listenerNoRecord = last(observed, item => item.check === 'portEvidence')?.status_detail === 'NO_RECORD'
   const observations = [
-    ...(flows?.failed_count && flows?.passed_count ? ['SOC查询窗内同时有放行和阻断记录']
-      : flows?.failed_count ? ['SOC查询窗内有阻断记录'] : flows?.passed_count ? ['SOC查询窗内有放行记录'] : []),
+    ...(historicalFact ? [`明确历史查询窗内，SOC 已核日志 ${flows.count} 条（放行 ${flows.passed_count}、拒绝 ${flows.failed_count}）${location}；未证明报障会话失败或恢复`]
+      : flows?.failed_count && flows?.passed_count ? ['SOC查询窗内同时有放行和阻断记录']
+        : flows?.failed_count ? ['SOC查询窗内有阻断记录'] : flows?.passed_count ? ['SOC查询窗内有放行记录'] : []),
     ...(offline.length ? [`SOC最新记录${offline.join('、')}离线`] : []),
     ...(path && hasAbnormal(path, 'link_checks') ? ['SOC路径记录有链路异常'] : []),
     ...(path && hasPathBlock(input, path) ? ['SOC配置有策略阻断线索'] : []),
     ...(listenerClosed ? ['SOC记录目标端口未监听'] : listenerNoRecord ? ['SOC暂无目标端口记录'] : []),
+    ...(targetRead && text(targetRead.message) ? [targetRead.message] : []),
   ]
   const root = object(previous.rootCause) ? previous.rootCause : { status: 'UNKNOWN(未知)', statusCode: 'UNKNOWN', title: '根因尚未确认' }
   const supported = causes.find(cause => cause.status === 'supported' && cause.id !== 'insufficient-evidence')
   const useSupport = supported && ['UNKNOWN', 'INSUFFICIENT_CAPABILITY'].includes(root.statusCode) && !causes.some(cause => ['confirmed', 'conflict'].includes(cause.status))
   const remaining = causes.filter(cause => !['refuted', 'confirmed'].includes(cause.status) && cause.id !== 'insufficient-evidence')
-  const note = '已取得的SOC记录与候选支持仅为线索；实际连接及剩余候选仍需对应证据确认。'
+  const policySupport = causes.find(cause => cause.id === 'policy-block' && cause.status === 'supported')
+  const denyLog = last(observed, item => item.check === 'path-event-detail' && item.event_detail?.ruleId && item.event_detail?.observerIp
+    && Array.isArray(policySupport?.support_evidence_ids)
+    && policySupport?.support_evidence_ids?.includes(item.id))
+  const logSource = denyLog && records(denyLog.evidence_sources).find(source => source.name === 'get_event_by_id' && text(source.source_id))
+  const note = logSource
+    ? `设备 ${denyLog.event_detail.observerIp} 的规则 ${denyLog.event_detail.ruleId} 在故障窗内记录正向拒绝（来源：${logSource.source_id} / ${logSource.name}）；无同次原客户端失败回执，未确认根因。`
+    : '已取得的SOC记录与候选支持仅为线索；实际连接及剩余候选仍需对应证据确认。'
   const rootCause = useSupport ? { ...root, statusCode: 'SUPPORTED', status: 'SUPPORTED(得到支持)', title: supported.title,
     supportingFacts: supported.support?.evidence_ids ?? supported.support_evidence_ids ?? [], note }
     : { ...root, ...(remaining.length && root.statusCode !== 'CONFIRMED' && root.statusCode !== 'CONFLICT' ? { note } : {}) }
   const currentStatus = rootCause.statusCode === 'CONFIRMED' ? previous.currentStatus
     : observations.length ? `${observations.join('；')}；当前连接待核实` : '尚未核实该连接是否失败'
+  const partialFailures = structuredClone(previous.partialFailures)
+  if (partialFailures && targetRead?.status_detail === 'NO_MATCH' && targetRead.execution_status === 'completed') {
+    for (const key of ['noData', 'successNoMatch']) partialFailures[key] = [...new Set([...(partialFailures[key] ?? []), targetConnectionCheck])]
+    partialFailures.inconclusive = records(partialFailures.inconclusive).filter(item => item.check !== targetConnectionCheck)
+    partialFailures.unknownEvidence = (partialFailures.unknownEvidence ?? []).filter((check: string) => check !== targetConnectionCheck)
+  }
   const projected = { ...previous, currentStatus, ...(useSupport ? { currentStatusCode: 'SUPPORTED' } : {}),
-    incidentSummary: `业务访问排查：${input.source.ip} 访问 ${service(input)}`, rootCause }
+    ...(partialFailures ? { partialFailures } : {}), incidentSummary: `业务访问排查：${input.source.ip} 访问 ${service(input)}`, rootCause }
   const primary = previous.primaryRecommendation
   // 端点归属阻塞优先；若身份同事尚未覆盖，本函数也不从未执行的链路造首建议。
   const identityBlocked = report.identity_blocker?.kind === 'endpoint-identity-ambiguity'
@@ -335,33 +393,66 @@ export function enrichBusinessConclusion(report: Value, previous: Value) {
   if (identityBlocked || primary?.recommendationId === 'endpoint-identity' || rootCause.statusCode === 'CONFIRMED') return projected
 
   const next: Value[] = []
-  const add = (title: string, owner: string, completionCriteria: string, evidence: Value[], verificationMethod = '只读核对同一对象、来源与观测时间，不在本次执行变更或主动探测') => {
-    next.push({ recommendationId: `R${next.length + 1}`, title, owner, completionCriteria, verificationMethod,
+  type EvidenceObjectKind = 'policy_checks' | 'candidate_policy_checks' | 'link_checks'
+  const add = (title: string, owner: string, completionCriteria: string, evidence: Value[], evidenceObjects?: { factId: string; kind: EvidenceObjectKind; object: string }[]) => {
+    next.push({ recommendationId: `R${next.length + 1}`, title, owner, completionCriteria,
+      verificationMethod: '只读核对同一对象、来源与观测时间，不在本次执行变更或主动探测',
       authorization: '只读核查', category: '核查建议(只读)', state: 'PENDING', stateLabel: 'PENDING(待处理)',
-      evidenceRefs: [...new Set(evidence.map(item => text(item.id)).filter(Boolean))] })
+      evidenceRefs: [...new Set(evidence.map(item => text(item.id)).filter(Boolean))],
+      ...(evidenceObjects?.length ? { evidenceObjects } : {}) })
+  }
+  const objectRefs = (item: Value, kind: EvidenceObjectKind, rows: Value[]) => rows.map(row => ({ factId: text(item.id), kind, object: text(row.object) }))
+  if (denyLog && logSource) add(`核对原客户端同次失败是否命中设备 ${denyLog.event_detail.observerIp} 的规则 ${denyLog.event_detail.ruleId}`,
+    '客户端或网络设备维护人员', '只读关联原客户端同次失败回执与该设备的已核拒绝原文；没有对应回执则保留候选支持，不确认根因。', [denyLog])
+  const currentTargetOffline = !report.scope?.time?.query_window && !input.from && !input.to
+    && last(observed, item => boundState(report, item, 'target', false)
+      && records(item.atoms).some(atom => atom.id === 'target-current-probe' && atom.value === false))
+  if (currentTargetOffline) add(`核对目的设备 ${input.target.ip} 的运行状态及接入接口`, '目标主机或接入网络维护人员',
+    '核对同一目标的设备运行状态和接入接口记录，区分设备自身故障与接入链路故障；再从原客户端复测这一条连接。', [currentTargetOffline])
+  const tcp = targetObservations.at(-1)
+  if (tcp && targetRead) {
+    const candidate = targetRead.target_connection.association === 'CANDIDATE'
+    const process = tcp.process?.name
+    const timestamp = tcp.observedAt
+    add(`${candidate ? '先核后端与失败请求，再' : ''}核对 ${service(input)} ${process} 的应用访问与错误日志`, '原客户端与目标应用维护人员',
+      `目标 ${service(input)} 的 ${process} 在 ${timestamp} 有观察（源端口 ${tcp.sourcePort} 为例）；请先提供原客户端失败时间、源端口、失败阶段和请求/会话 ID，${candidate ? '核对 NAT/VIP 对应的同一后端后，' : ''}再按同请求 ID 从已有应用访问/错误日志核查。该具体访问尚无已核的应用日志读取入口；不将 TCP 事件当成应用成功或失败。`, [targetRead])
+  } else if (targetRead) {
+    const window = targetRead.source_query_window ?? report.scope?.time?.query_window
+    const attempt = records(targetRead.request_attempts).findLast(item => item.status === 'failed')
+    const denied = [401, 403].includes(attempt?.http_status) || [401, 403, '401', '403', 'FORBIDDEN', 'UNAUTHORIZED'].includes(attempt?.error_code)
+    if (targetRead.status_detail === 'READ_FAILED') add(`核对 ${service(input)} 的 SOC 目标侧读证据停点`, 'SOC 平台维护责任方',
+      `${window?.from ?? '原窗口'} 至 ${window?.to ?? '原窗口'}；${targetRead.message}${denied ? '。仅核对现有授权，不换凭据、不重试。' : '。按原回执核对失败阶段，不扩窗。'}`, [targetRead])
+    else if (['SOURCE_MISMATCH', 'BINDING_UNAVAILABLE'].includes(targetRead.status_detail)) add(`核清 ${service(input)} 的后端和观察设备绑定`, '资产与目标主机维护人员',
+      `${window?.from ?? '原窗口'} 至 ${window?.to ?? '原窗口'}；${targetRead.message} 请核原资产、采集来源和网卡，不以同 IP 代替同设备。`, [targetRead])
+    else add(`核对 ${service(input)} 的原客户端失败与同时间本机记录`, '原客户端与目标主机维护人员',
+      `${window?.from ?? '原窗口'} 至 ${window?.to ?? '原窗口'}；${targetRead.message} 请提供原错误、源端口、失败阶段和同一后端当时保存的记录。`, [targetRead])
+  } else if (historicalFact && flows.passed_count > 0 && flows.failed_count === 0 && observerIps.length === 1) {
+    add(`核对目标 ${service(input)} 是否收到该连接或返回响应`, '目标主机或网络维护人员',
+      '从目标既有日志核对原连接同次入站或回包；仅有防火墙放行不能证明目标收到或故障已恢复。', [historicalFact])
   }
   const pending = last(items, item => item.check === 'portEvidence' && item.execution_status !== 'not_executed')
-  if (pending && (!observedListener(input, pending, 'listening') || observedListener(input, pending, 'not-listening'))) {
+  if (!tcp && pending && (!observedListener(input, pending, 'listening') || observedListener(input, pending, 'not-listening'))) {
     add(`核查目标服务 ${service(input)} 的监听进程与服务状态`, '目标主机系统管理员',
       '取得对应端口的监听进程、服务运行状态及主机防火墙的只读记录', [pending])
   }
   if (path) for (const check of records(path.policy_checks)) if (check.status !== 'normal' && text(check.object)) {
     add(`${check.status === 'abnormal' ? '核对可能的阻断策略' : '补齐策略数据'}：${check.object}`, '网络设备维护人员',
-      '取得该设备对冻结连接的匹配规则、默认动作及同会话处理结果，或注明缺失范围', [path])
+      '取得该设备对冻结连接的匹配规则、默认动作及同会话处理结果，或注明缺失范围', [path], objectRefs(path, 'policy_checks', [check]))
   }
   const related = last(observed, item => item.check === 'pathEvidence' && records(item.candidate_policy_checks).length > 0)
   const incomplete = records(related?.candidate_policy_checks).filter(check => check.count > 0 && text(check.object))
   if (incomplete.length && related) add(`核查未能解析的设备策略：${incomplete.map(check => check.object).join('、')}`, '网络设备维护人员',
-    '补齐相应规则的解析结果，并核对其与实际业务路径的关系', [related])
+    '补齐相应规则的解析结果，并核对其与实际业务路径的关系', [related], objectRefs(related, 'candidate_policy_checks', incomplete))
   const attemptedPath = last(items, item => item.check === 'configuration-path' && item.execution_status !== 'not_executed')
-  if (attemptedPath && !path?.business_path.complete) add(path?.translated
+  const route = last(observed, item => item.check === 'routeEvidence')
+  if (!tcp && attemptedPath && !path?.business_path.complete) add(path?.translated
     ? `核对 ${input.source.ip} → ${input.target.ip} 的NAT映射及转换前后设备路径与策略`
     : `补齐 ${input.source.ip} → ${input.target.ip} 的实际首跳、设备与接口路径`, '网络维护人员',
-    '按顺序核对实际经过的设备和相邻接口，并核实回程；有NAT时关联转换前后连接', [attemptedPath])
-  else if (path) {
+    '按顺序核对实际经过的设备和相邻接口，并核实回程；有NAT时关联转换前后连接', route ? [attemptedPath, route] : [attemptedPath])
+  else if (!tcp && path) {
     const unclear = records(path.link_checks).filter(check => check.status !== 'normal' && text(check.object))
     if (unclear.length) add('核查已列路径中的相邻设备接口与链路状态', '网络维护人员',
-      `核对带来源的接口链路观察：${unclear.map(check => check.object).join('；')}`, [path])
+      '取得这些相邻接口各自带来源的链路状态，或注明缺失范围', [path], objectRefs(path, 'link_checks', unclear))
   }
   if (!next.length) return projected
   // 先修复已发生的 SOC 通道故障，而不是让业务侧误处置；其余具体建议仍保留。
