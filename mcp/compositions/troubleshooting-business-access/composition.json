@@ -2140,6 +2140,72 @@
         "flowDigest": "768db008c85c9eff88340c827a77a93ed00f47d632f252f872fbea97ec2261fe"
       },
       "implementationDigest": "4e70831b511b5be1a6ac9676f7efabc5b942e566037f50afc1d1290e5f6c8ce8"
+    },
+    {
+      "versionId": "de9f35dd84bfaa04da3208a115670f24f52de9429d4cadaf6f3de68405564c71",
+      "publishedAt": "2026-11-30T16:59:58.119Z",
+      "config": {
+        "toolName": "diagnose_business_access",
+        "title": "业务访问故障排查",
+        "description": "按冻结连接逐项读取 SOC 状态、端口和策略证据；台账零匹配时继续适用的 IP 查询，分别保存独立实测的能力资格与证据缺口。",
+        "connectionId": "platform-compositions",
+        "readonly": true,
+        "implementation": "b0beb30a609e82603087fccbe37a36d0d1500417c0ab9f8b8974442f52fcad6e",
+        "workflow": "troubleshooting-business-access",
+        "connections": {
+          "detect": "ai-soc-detect",
+          "graph": "ai-soc-graph",
+          "master": "ai-soc-master",
+          "event": "ai-soc-event",
+          "response": "ai-soc-response"
+        },
+        "options": {
+          "lookupRecent": true,
+          "fixedDependencies": [
+            {
+              "compositionId": "troubleshooting-device-offline",
+              "versionId": "0dd48ab763dfa85ce38cb4eba10a8fa78099efaf5eea6ddf064e6ed5c439e02a"
+            }
+          ]
+        },
+        "kind": "workflow",
+        "engine": "lfx",
+        "flowDigest": "6488f3933765f64909fbe98de8b3401d5ee2f030c688805439c81bee5c3ec10b"
+      },
+      "implementationDigest": "b0beb30a609e82603087fccbe37a36d0d1500417c0ab9f8b8974442f52fcad6e"
+    },
+    {
+      "versionId": "7ad362e18616d8f0e01f1039c55900a84ade726dcff6bea5e835e058cc735419",
+      "publishedAt": "2026-11-30T17:14:50.959Z",
+      "config": {
+        "toolName": "diagnose_business_access",
+        "title": "业务访问故障排查",
+        "description": "按冻结连接逐项读取 SOC 状态、端口和策略证据；台账零匹配时继续适用的 IP 查询，分别保存独立实测的能力资格与证据缺口。",
+        "connectionId": "platform-compositions",
+        "readonly": true,
+        "implementation": "ecc0b3ba55a85b5ef90097a54835cd4a0990e83153691fd5b3caebc995293ea4",
+        "workflow": "troubleshooting-business-access",
+        "connections": {
+          "detect": "ai-soc-detect",
+          "graph": "ai-soc-graph",
+          "master": "ai-soc-master",
+          "event": "ai-soc-event",
+          "response": "ai-soc-response"
+        },
+        "options": {
+          "lookupRecent": true,
+          "fixedDependencies": [
+            {
+              "compositionId": "troubleshooting-device-offline",
+              "versionId": "8f558f6505f8d963aa65baef5193b0292ad7ca7401e1a5eb1778fa5152d2afe1"
+            }
+          ]
+        },
+        "kind": "workflow",
+        "engine": "lfx",
+        "flowDigest": "1dc5c0c443c25d3b4bb12975eb2af70bb88939cd6a2f03a59a0187b503c79bd6"
+      },
+      "implementationDigest": "ecc0b3ba55a85b5ef90097a54835cd4a0990e83153691fd5b3caebc995293ea4"
     }
   ],
   "published": {
@@ -2148,7 +2214,7 @@
     "description": "按冻结连接逐项读取 SOC 状态、端口和策略证据；台账零匹配时继续适用的 IP 查询，分别保存独立实测的能力资格与证据缺口。",
     "connectionId": "platform-compositions",
     "readonly": true,
-    "implementation": "4e70831b511b5be1a6ac9676f7efabc5b942e566037f50afc1d1290e5f6c8ce8",
+    "implementation": "ecc0b3ba55a85b5ef90097a54835cd4a0990e83153691fd5b3caebc995293ea4",
     "workflow": "troubleshooting-business-access",
     "connections": {
       "detect": "ai-soc-detect",
@@ -2162,14 +2228,14 @@
       "fixedDependencies": [
         {
           "compositionId": "troubleshooting-device-offline",
-          "versionId": "40328e63e4160d9c36cefdf17cfc2a0f776152730980b34224bf8acf6186259b"
+          "versionId": "8f558f6505f8d963aa65baef5193b0292ad7ca7401e1a5eb1778fa5152d2afe1"
         }
       ]
     },
     "kind": "workflow",
     "engine": "lfx",
-    "flowDigest": "768db008c85c9eff88340c827a77a93ed00f47d632f252f872fbea97ec2261fe",
-    "publishedAt": "2026-11-30T15:32:46.537Z"
+    "flowDigest": "1dc5c0c443c25d3b4bb12975eb2af70bb88939cd6a2f03a59a0187b503c79bd6",
+    "publishedAt": "2026-11-30T17:14:50.959Z"
   },
-  "publishedVersionId": "16d6b956623d0cd35dacf898e8305697297e8911dcca94b72fb4e0cc81f4c703"
+  "publishedVersionId": "7ad362e18616d8f0e01f1039c55900a84ade726dcff6bea5e835e058cc735419"
 }
