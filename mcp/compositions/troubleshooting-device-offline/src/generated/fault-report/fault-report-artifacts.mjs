@@ -100,7 +100,8 @@ function safeProjection(value) {
         const authorizationText = key === "authorization" && typeof entry === "string" && !/Bearer\s|Basic\s|api[_-]?key|token|secret|password|credential|cookie/i.test(entry)
         if (secretKey.test(key) && !authorizationText) continue
         if (key === "identity" && typeof entry === "string" && /^[\s]*[\[{]/u.test(entry)) continue
-        if (!(fields.has(key) || parent === "checks" && checkNames.has(key))) continue
+        if (!(fields.has(key) || parent === "checks" && checkNames.has(key)
+          || parent === "candidate_path" && key === "candidates")) continue
         const projected = visit(entry, depth + 1, key)
         if (projected !== undefined) output[key] = projected
       }
