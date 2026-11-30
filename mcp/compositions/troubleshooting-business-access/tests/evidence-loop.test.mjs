@@ -91,6 +91,21 @@ test('fixture：SOC401独立停点，不反复取证或替换身份', () => {
  assert.equal(f.calls(),0)
 })
 
+test('已核两端时，明确的图谱接口拒绝只停止该来源，其他独立检查继续', () => {
+ const f = independentFixture()
+ const config = { connections: { graph: 'ai-soc-graph', master: 'ai-soc-master' } }
+ f.shared.assets = { source: { assetId: 1 }, target: { assetId: 2 } }
+ f.shared.facts.denied = { id: 'denied', check: 'configuration-path', message: 'HTTP 403 权限拒绝',
+   raw_receipt_refs: [{ run_id: f.context.runId, receipt_id: 'denied-receipt' }] }
+ f.shared.receipts['denied-receipt'] = { id: 'denied-receipt', attempted: true, error: '权限拒绝', http_status: 403,
+   serverId: 'ai-soc-graph', operation: 'get_graph_path_query' }
+ const result = f.loop.loopDecision({}, config, f.context)
+ assert.equal(result.route, 'rule')
+ assert.equal(result.check, 'sourceState')
+ assert.deepEqual(f.shared.diagnostic_loop.denied_sources, ['ai-soc-graph'])
+ assert.equal(f.loop.loopRule({ check: 'routeEvidence' }, config, f.context).route, 'stop')
+})
+
 test('端点验证尝试过后，证据冲突仍可执行已有的独立只读规则', () => {
   const f = independentFixture()
   f.shared.assets = { source: { assetId: 1 }, target: { assetId: 2 } }

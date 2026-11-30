@@ -66,15 +66,16 @@ const candidateRules = [
 ] as const
 const allowedReads = Object.freeze({ master: ['list_soc_asset', 'get_soc_asset_by_asset_id', targetPortRead.operation, 'get_soc_asset_collection_capability', 'get_soc_asset_online_transitions', targetConnectionIdentity.sources, targetConnectionIdentity.resolve], detect: ['list_detect_alert', 'get_detect_alert_group_members'], graph: ['get_reachability_path_by_ip', 'get_reachability_acl_hit', 'get_graph_path_query', 'get_reachability_route_candidates', policyFlowRead.operation, pathTrafficRead.operation], event: [pathEventRead.operation, targetConnectionRead.operation],
   response: [sourceTcpAction.discovery.definitions, sourceTcpAction.discovery.candidates] })
-function readonlyMapping(frozen: Value, targetAssetId?: number): Record<string, [string, string, Value]> {
+function readonlyMapping(frozen: Value, targetAssetId?: number, initialWindow?: Value): Record<string, [string, string, Value]> {
   const pair = { srcIp: frozen.source.ip, dstIp: frozen.target.ip }
   const connection = { ...pair, port: frozen.port, protocol: frozen.protocol }
+  const lookup = initialWindow ?? frozen
   return {
     ...(targetPortRead.phaseA ? { portEvidence: [targetPortRead.alias, targetPortRead.operation, { ip: frozen.target.ip, port: frozen.port, protocol: frozen.protocol }] as [string, string, Value] } : {}),
     routeEvidence: ['graph', 'get_reachability_route_candidates', pair],
     ...(policyFlowRead.phaseA ? { policyEvidence: [policyFlowRead.alias, policyFlowRead.operation, connection] as [string, string, Value] } : {}),
-    ...(eligiblePathTraffic(frozen) ? { pathEvidence: [pathTrafficRead.alias, pathTrafficRead.operation,
-      { ...connection, probeStartMs: Date.parse(frozen.from), probeEndMs: Date.parse(frozen.to) }] as [string, string, Value] } : {}),
+    ...(eligiblePathTraffic({ ...frozen, from: lookup.from, to: lookup.to }) ? { pathEvidence: [pathTrafficRead.alias, pathTrafficRead.operation,
+      { ...connection, probeStartMs: Date.parse(lookup.from), probeEndMs: Date.parse(lookup.to) }] as [string, string, Value] } : {}),
     collectionCapability: ['master', 'get_soc_asset_collection_capability', { assetId: targetAssetId }],
   }
 }
@@ -86,6 +87,7 @@ export const inputSchema = { type: 'object', additionalProperties: false, requir
   resume_run_id: { type: 'string', pattern: '^run-[0-9a-f-]{36}$', description: '公开延续入口：继承同冻结范围、同版本已保存诊断；未知执行不重放。' },
    faultStartedAt: { type: ['string', 'null'], description: '故障开始时间；未知可省略或null，不阻挡当前状态检查。' },
   from: { type: 'string', description: '可选历史证据查询窗，与to同时提供；只查已有日志，不发探测，也不代表故障起点。' }, to: { type: 'string', description: '固定窗口终点，ISO-8601且带Z或UTC偏移。' },
+  lookupRecent: { type: 'boolean', description: '当前报障时查本次请求前十分钟的已有路径日志，只作为初查窗口。' },
   includeEventDetail: { type: 'boolean', description: '需核实防火墙接口、进出方向或日志规则原文时才设为 true；最多按索引和事件 ID 回读一条匹配的已有记录，不搜索、不探测。' },
   sourcePort: { type: 'integer', minimum: 1, maximum: 65535, description: '可选，已知原请求源端口，用于收窄目标侧历史 TCP 观察；不是客户端失败证明。' },
 } }
@@ -153,7 +155,7 @@ function reassess(context: Context, fact: Value) {
   const atoms = all.flatMap(item => Array.isArray(item.atoms)
     ? item.atoms.filter((atom: Value) => atom.predicate !== 'verified-path-event') : [])
   const { input, scope, facts } = context.shared
-  const window = scope.time.query_window
+  const window = scope.time.query_window ?? scope.time.initial_log_window
   if (window) {
     const from = Math.max(Date.parse(window.from), Date.parse(scope.time.fault_started_at ?? window.from))
     const to = Date.parse(window.to)
@@ -172,6 +174,7 @@ function reassess(context: Context, fact: Value) {
       const event = traffic.observations.find(sameRef), detail = item.event_detail
       if (event?.match !== 'EXACT' || event.direction !== 'FORWARD' || event.action !== 'DENY'
         || event.srcIp !== input.source.ip || event.dstIp !== input.target.ip || event.dstPort !== input.port || event.protocol !== input.protocol.toUpperCase()
+        || input.sourcePort !== undefined && event.srcPort !== input.sourcePort
         || !event.observerIp || event.observerIp !== detail.observerIp || event.eventTimeMs !== detail.eventTimeMs
         || !Number.isSafeInteger(event.eventTimeMs) || !(event.eventTimeMs >= from && event.eventTimeMs < to)) continue
       // 仅支持候选；设备事件不是原客户端同次失败，也不产生确认原子。
@@ -262,6 +265,7 @@ export function create(soc: Soc) {
     let raw: any, attempted = false
     try {
       if (!serverId) throw new Error(`未绑定只读连接：${alias}`)
+      if (context.shared.diagnostic_loop?.denied_sources?.includes(serverId)) throw new Error('本次已收到该 SOC 来源的拒绝，保留原错误。')
       if (!(allowedReads as Value)[alias]?.includes(operation)) throw new Error('动作不在本次冻结只读能力中')
       if (operation === targetConnectionRead.operation && serverId !== targetConnectionRead.serverId
         || [targetConnectionIdentity.sources, targetConnectionIdentity.resolve].some(op => op === operation) && serverId !== targetConnectionIdentity.serverId
@@ -531,7 +535,13 @@ export function create(soc: Soc) {
     prepare(input: Value, config: Value) {
       if (!isIP(input.source?.ip ?? '') || !isIP(input.target?.ip ?? '') || !['tcp', 'udp'].includes(input.protocol) || !Number.isSafeInteger(input.port) || input.port < 1 || input.port > 65535) throw new Error('必须提供已确认的源/目标IP、协议和单个端口；缺DNS不猜IP')
       if (input.sourcePort !== undefined && (!Number.isSafeInteger(input.sourcePort) || input.sourcePort < 1 || input.sourcePort > 65535)) throw new Error('可选源端口须为 1–65535 的整数')
-      const time = diagnosticTime(input)
+      const requestedTime = diagnosticTime(input)
+      const time = input.lookupRecent === true && !requestedTime.query_window ? {
+        ...requestedTime, initial_log_window: {
+          from: new Date(Date.parse(requestedTime.observation_requested_at) - 10 * 60_000).toISOString(),
+          to: requestedTime.observation_requested_at,
+        },
+      } : requestedTime
       return { input: structuredClone(input), scope: { time, tool_pool_version: toolPoolV1.version, requested: structuredClone(input), frozen_at: new Date().toISOString(), source: structuredClone(input.source), target: structuredClone(input.target), protocol: input.protocol, port: input.port, from: input.from, to: input.to, playbook: 'soc-existing-business-access', policy, allowed_reads: allowedReads, candidate_states: causeStates }, assets: {}, facts: {}, receipts: {}, evidence_sequence: 0, request_count: 0, diagnostic_loop: { round: 0, round_limit: 24, attempts: {}, pending: null, stop_reason: null }, rounds: [], causes: causeDefinitions.map(([id, title]) => ({ id, title, status: 'unknown', support: { evidence_ids: [] }, refutation: { evidence_ids: [] } })), connection_fingerprints: Object.fromEntries(Object.values<string>(config.connections).map(id => [id, soc.fingerprint?.(id)])) }
     },
     artifacts,
@@ -704,14 +714,16 @@ export function create(soc: Soc) {
       },
       evidenceSummary: (input: Value) => evidenceSummary(input),
       controlledProposal(input: Value, config: Value, context: Context) {
-        return controlledDiagnosticProposal(soc, readonlyMapping(context.shared.input, context.shared.assets.target?.assetId), input, config, context)
+        return controlledDiagnosticProposal(soc, readonlyMapping(context.shared.input, context.shared.assets.target?.assetId,
+          context.shared.scope.time.initial_log_window), input, config, context)
       },
       async readonlyEvidence(input: Value, config: Value, context: Context) {
         // 固定 POST 只读步骤不进入受控提议的 GET 映射，参数只能由冻结范围生成。
         if (input.check === targetConnectionCheck) return observeTargetConnection(config, context)
         const receipts: Value[] = []
         const frozen = context.shared.input
-        const entry = readonlyMapping(frozen, context.shared.assets.target?.assetId)[input.check]
+        const initialWindow = context.shared.scope.time.initial_log_window
+        const entry = readonlyMapping(frozen, context.shared.assets.target?.assetId, initialWindow)[input.check]
         if (!entry && input.check === 'pathEvidence') return store(context, input.check, 'not_checked', { message: '缺少明确历史查询窗，未读取路径流量。' })
         if (!entry) throw new Error('没有已核只读取证映射')
         try {
@@ -726,13 +738,16 @@ export function create(soc: Soc) {
                 : { atoms, message: '仅保留现有 SOC 记录，不构成因果确认' }
           if (input.check === 'pathEvidence') {
              const { srcIp, dstIp, port, protocol, probeStartMs, probeEndMs } = entry[2]
-             const traffic = projectPathTraffic(reply, { sourceIp: srcIp, targetIp: dstIp, port, protocol, windowStartMs: probeStartMs, windowEndMs: probeEndMs })
+             const traffic = projectPathTraffic(reply, { sourceIp: srcIp, targetIp: dstIp, port, protocol, windowStartMs: probeStartMs,
+               windowEndMs: probeEndMs, ...(frozen.sourcePort !== undefined ? { sourcePort: frozen.sourcePort } : {}) })
              // 原文回读、策略流和配置路径分别记账，不覆盖已取得的观察。
              const fact = store(context, input.check, traffic.flowSummary.exact ? 'observed' : 'unknown', { ...facts,
                path_traffic: traffic, status_detail: traffic.trafficStatus ?? traffic.status, source_query_window: summary.source_window,
                gaps: [...facts.gaps, ...traffic.gaps.map(gap => ({ check: input.check, ...gap }))] }, receipts)
-             if (pathEventRead.phaseA && frozen.includeEventDetail === true) {
-               const selected = traffic.observations.filter(event => event.match === 'EXACT' && event.observerIp).sort((a, b) =>
+             if (pathEventRead.phaseA && (frozen.includeEventDetail === true || initialWindow)
+               && !context.shared.diagnostic_loop.denied_sources?.includes(config.connections?.[pathEventRead.alias])) {
+               const selected = traffic.observations.filter(event => event.match === 'EXACT' && event.observerIp
+                 && (frozen.includeEventDetail === true || event.action === 'DENY')).sort((a, b) =>
                  Number(b.action === 'DENY') - Number(a.action === 'DENY') || b.eventTimeMs - a.eventTimeMs).slice(0, pathEventRead.maxReads)
                for (const { index, id } of selected) {
                  const detailReceipts: Value[] = []

@@ -69,6 +69,14 @@ export function evidenceLoop(components: Value, policy: Value, reassess: (contex
     collectionCapability: { component: 'readonlyEvidence', purpose: '疑似离线目标的采集适用性' },
     endpointVerification: { component: 'endpointVerification', purpose: '为原客户端建连和目标端口监听核对当前能力' },
   }
+  const connectionAliases: Record<string, string[]> = {
+    identity: ['master'], sourceState: ['master'], targetState: ['master'], portEvidence: ['master'],
+    path: ['graph'], pathEvidence: ['graph'], policyEvidence: ['graph'], routeEvidence: ['graph'],
+    [targetConnectionCheck]: ['master', 'event'], collectionCapability: ['master'],
+    sourceAlerts: ['detect'], targetAlerts: ['detect'], endpointVerification: ['response'],
+  }
+  const sourceAllowed = (check: string, context: Value, config: Value) => !(connectionAliases[check] ?? [])
+    .some(alias => state(context).denied_sources?.includes(config.connections?.[alias]))
   const fingerprint = (name: string, context: Value) => canonical([name, context.shared.scope.requested, checks[name].purpose])
   const blockerOf = (context: Value) => identityBlocker(endpointIdentities(Object.values<Value>(context.shared.facts)))
   const independentStatus = (check: string, context: Value) =>
@@ -82,7 +90,8 @@ export function evidenceLoop(components: Value, policy: Value, reassess: (contex
   }
   const addressPairReady = (context: Value) => sides.every(side => addressReady(side, context))
   const historicalTrafficReady = (context: Value) => {
-    return eligiblePathTraffic(context.shared.scope.requested) && addressPairReady(context)
+    const { requested, time } = context.shared.scope
+    return eligiblePathTraffic({ ...requested, ...time.initial_log_window }) && addressPairReady(context)
   }
   // 每轮重算可用规则和区分价值；不是必执行清单，不等待所有分支汇总。
   function nextRule(context: Value, config: Value) {
@@ -109,12 +118,14 @@ export function evidenceLoop(components: Value, policy: Value, reassess: (contex
         value: 37, ids: [], reason: '已有记录不足或冲突，核对同一源和目标的现场取证能力' },
     ]
     const blocker = blockerOf(context)
-    return rules.filter(rule => rule.ready && (!blocker || independentStatus(rule.check, context)) && (!rule.ids.length || unresolved(rule.ids))
+    return rules.filter(rule => rule.ready && sourceAllowed(rule.check, context, config)
+      && (!blocker || independentStatus(rule.check, context)) && (!rule.ids.length || unresolved(rule.ids))
       && typeof components[checks[rule.check].component] === 'function' && !loop.attempts[fingerprint(rule.check, context)]).sort((a, b) => b.value - a.value)[0]
   }
   function validate(value: Value, context: Value, config: Value) {
     const check = checks[value.check], loop = state(context)
     if (!check) return stop(context, '未核能力或无明确执行点；不虚构动作')
+    if (!sourceAllowed(value.check, context, config)) return stop(context, '该检查依赖已拒绝访问的 SOC 来源，保留原拒绝记录。')
     if (context.shared.request_count >= policy.request_limit || loop.round >= loop.round_limit) return stop(context, '预算耗尽')
     // 真实多候选先由用户选定端点；只允许唯一对侧的独立 SOC 状态快照。
     const blocker = blockerOf(context)
@@ -190,17 +201,31 @@ export function evidenceLoop(components: Value, policy: Value, reassess: (contex
       const loop = state(context), causes = context.shared.causes
       if (loop.stop_reason) return stop(context, loop.stop_reason)
       const authPattern = /(?:\b401\b|\b403\b|API Key 无效|权限拒绝)/i
+      const deniedSources = new Set<string>()
+      const scopedSources = ['graph', 'event', 'detect', 'response'].map(alias => config.connections?.[alias]).filter(Boolean)
       const authProblem = Object.values<Value>(context.shared.facts).filter(fact => fact.check !== 'path-event-detail').flatMap(fact => {
         const endpointFailures = Object.values<Value>(fact.endpoint_identities ?? {}).filter(identity => identity.status === 'failed').map(identity => identity.reason)
         const targetDenied = fact.check === targetConnectionCheck && Array.isArray(fact.request_attempts) && fact.request_attempts.some((attempt: Value) => attempt.status === 'failed'
           && ([401, 403].includes(attempt.http_status) || /^(?:401|403|FORBIDDEN|UNAUTHORIZED)$/i.test(String(attempt.error_code))))
         const message = targetDenied ? fact.message : [fact.message, fact.error, ...endpointFailures].find(reason => typeof reason === 'string' && authPattern.test(reason))
-        return message ? [{ fact, message }] : []
+        const references = Array.isArray(fact.raw_receipt_refs) ? fact.raw_receipt_refs : []
+        const denied = references.filter(ref => ref?.run_id === context.runId)
+          .map(ref => context.shared.receipts?.[ref.receipt_id])
+          .filter(receipt => receipt?.attempted === true && receipt.error && [receipt.http_status, receipt.mcp_status, receipt.error_code]
+            .some(status => /^(?:401|403|FORBIDDEN|UNAUTHORIZED)$/iu.test(String(status))))
+        if (!message && !denied.length) return []
+        if (fact.check !== 'unique-endpoints' && addressPairReady(context) && denied.length
+          && denied.every(receipt => scopedSources.includes(receipt.serverId) && receipt.serverId !== config.connections?.master)) {
+          denied.forEach(receipt => deniedSources.add(receipt.serverId))
+          return []
+        }
+        return [{ fact, message: message ?? denied[0]?.error }]
       })[0]
       if (authProblem) {
         loop.blocker = { kind: 'soc-authentication', evidence_id: authProblem.fact.id, retryable: false, message: authProblem.message }
         return stop(context, 'SOC认证/授权401或403：停止本次取证；不自动重试、不沿用旧资产ID，需有效服务凭据或权限变更后复验')
       }
+      if (deniedSources.size) loop.denied_sources = [...deniedSources]
       const blocker = blockerOf(context)
       if (blocker) {
         // 不让两端相关证据或模型提议越过待确认身份；对侧状态已有保留即可停。
@@ -215,11 +240,13 @@ export function evidenceLoop(components: Value, policy: Value, reassess: (contex
       if (offline && !loop.offline_reuse) loop.offline_reuse = {candidate_id:offline.id,status:'requested',evidence_ids:offline.support?.evidence_ids??[]}
       if (causes.some((cause: Value) => cause.status === 'conflict')) {
         const endpointRule = typeof components.endpointVerification === 'function'
-          && endpointVerificationAvailable(context.shared, config) && !loop.attempts[fingerprint('endpointVerification', context)]
+          && endpointVerificationAvailable(context.shared, config) && sourceAllowed('endpointVerification', context, config)
+          && !loop.attempts[fingerprint('endpointVerification', context)]
         if (endpointRule) return snapshot(context, { route: 'rule', check: 'endpointVerification', reason: '端点或策略证据冲突，核对独立验证能力' })
       }
       const rule = nextRule(context, config)
       if (rule) return snapshot(context, { route: 'rule', check: rule.check, reason: rule.reason })
+      if (deniedSources.size) return stop(context, '已完成可独立执行的检查。其余检查受 SOC 来源权限限制，原错误已保留。')
       const targetRead = Object.values<Value>(context.shared.facts).findLast(fact => fact.check === targetConnectionCheck)
       if (targetRead?.target_connection?.observations.length) {
         return stop(context, '目标入站 TCP 观察已保存；该连接没有已核的同请求应用日志读取入口或原客户端失败回执。')

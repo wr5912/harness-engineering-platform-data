@@ -38,7 +38,8 @@ export function targetConnectionPlan(shared: Value) {
     return { ready: false as const, reason: '未见端口记录或已有路径的适用取证缺口。' }
   }
   if (!targetConnectionRead.phaseA || input?.protocol !== 'tcp') return { ready: false as const, reason: '本分支只适用于 TCP 业务访问。' }
-  const window = shared.scope?.time?.query_window
+  const explicitWindow = shared.scope?.time?.query_window
+  const window = explicitWindow ?? shared.scope?.time?.initial_log_window
   const from = Date.parse(window?.from), to = Date.parse(window?.to)
   if (!(from < to)) return { ready: false as const, reason: '缺少有效的原故障窗，不推测时间。' }
   if (!isIP(input.source?.ip ?? '') || !isIP(input.target?.ip ?? '') || input.source.ip === input.target.ip || !port(input.port)
@@ -57,7 +58,7 @@ export function targetConnectionPlan(shared: Value) {
   if (facts.some(item => item.check === targetConnectionCheck && item.target_connection?.association === 'BOUND_OBSERVATION')) {
     return { ready: false as const, reason: '本次已取得已核目标连接观察。' }
   }
-  const candidate = fromIdentity.status === 'not_found' || fromIdentity.secondary_address_conflicts?.length
+  const candidate = !explicitWindow || fromIdentity.status === 'not_found' || fromIdentity.secondary_address_conflicts?.length
     || relevant.some(item => item.translated === true || item.translation_unresolved === true)
     || target.addressIdentity?.state && target.addressIdentity.state !== 'CONSISTENT'
     || Array.isArray(target.wazuhIpConflicts) && target.wazuhIpConflicts.length > 0

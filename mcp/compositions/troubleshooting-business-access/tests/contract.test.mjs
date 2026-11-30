@@ -48,6 +48,8 @@ function fixture({ failOperation, ambiguous = false, request = input(), assetPag
       }
       case 'list_detect_alert': return { code: 200, data: { groups: [], totalGroups: 0, totalAlerts: 0, truncated: false, snapshotId: `mock-${args.req.assetId}`, asOf: '2026-11-01T01:00:00Z' } }
       case 'get_graph_path_query': return { code: 200, data: { diagnosis: { sourceIp: args.srcIp, targetIp: args.dstIp, port: args.port, protocol: args.protocol, portEvaluated: true, verdict: 'UNKNOWN' } } }
+      case 'get_graph_path_evidence': return { code: 200, data: { sourceIp: args.srcIp, targetIp: args.dstIp, port: args.port, protocol: args.protocol,
+        trafficEvidence: { status: 'AVAILABLE', windowStartMs: args.probeStartMs, windowEndMs: args.probeEndMs, unassigned: [], truncated: false } } }
       default: assert.fail(`Mock禁止未声明的接口（包括任何主动接口）：${operation}`)
     }
   }
@@ -86,6 +88,25 @@ test('冻结三路身份、对象和时间；历史窗口可省略', async () =>
   assert.deepEqual(state.shared.scope.source, input(false).source)
   assert.throws(() => state.workflow.prepare({ ...input(false), from: '2026-11-01T00:00:00Z' }, config))
   assert.throws(() => state.workflow.prepare({ ...input(false), protocol: 'http' }, config))
+})
+
+test('当前 TCP 报障初查近期路径日志，同时保留当前设备状态口径', async () => {
+  const request = { ...input(false), lookupRecent: true }
+  const state = fixture({ request })
+  await state.invoke('resolve', request, 'resolve')
+  const { time } = state.shared.scope
+  assert.equal(time.query_window, null)
+  assert.equal(time.fault_started_at, null)
+  assert.equal(time.initial_log_window.to, time.observation_requested_at)
+  assert.equal(Date.parse(time.initial_log_window.to) - Date.parse(time.initial_log_window.from), 600_000)
+  const path = await state.invoke('readonlyEvidence', { check: 'pathEvidence' }, 'recent-logs')
+  assert.deepEqual(state.requests.find(item => item.operation === 'get_graph_path_evidence')?.args, {
+    srcIp: request.source.ip, dstIp: request.target.ip, port: request.port, protocol: request.protocol,
+    probeStartMs: Date.parse(time.initial_log_window.from), probeEndMs: Date.parse(time.initial_log_window.to),
+  })
+  assert.equal(path.path_traffic.flowSummary.exact, 0)
+  assert.equal(state.requests.filter(item => item.operation === 'get_event_by_id').length, 0)
+  assert.equal(fixture({ request: { ...input(), lookupRecent: true } }).shared.scope.time.initial_log_window, undefined)
 })
 
 test('完整分页、明确ID和候选冲突保留；同IP多资产不取首条', async () => {

@@ -352,7 +352,7 @@ export function enrichBusinessConclusion(report: Value, previous: Value) {
   const listenerClosed = observed.some(item => observedListener(input, item, 'not-listening')) && !observed.some(item => observedListener(input, item, 'listening'))
   const listenerNoRecord = last(observed, item => item.check === 'portEvidence')?.status_detail === 'NO_RECORD'
   const observations = [
-    ...(historicalFact ? [`明确历史查询窗内，SOC 已核日志 ${flows.count} 条（放行 ${flows.passed_count}、拒绝 ${flows.failed_count}）${location}；未证明报障会话失败或恢复`]
+    ...(historicalFact ? [`${report.scope?.time?.initial_log_window ? '近期日志初查窗' : '明确历史查询窗'}内，SOC 已核日志 ${flows.count} 条（放行 ${flows.passed_count}、拒绝 ${flows.failed_count}）${location}；未证明报障会话失败或恢复`]
       : flows?.failed_count && flows?.passed_count ? ['SOC查询窗内同时有放行和阻断记录']
         : flows?.failed_count ? ['SOC查询窗内有阻断记录'] : flows?.passed_count ? ['SOC查询窗内有放行记录'] : []),
     ...(offline.length ? [`SOC最新记录${offline.join('、')}离线`] : []),
