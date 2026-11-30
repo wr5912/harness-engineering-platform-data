@@ -874,6 +874,29 @@
         "flowDigest": "6a4fa41cf89c56e5fe6e5b13ac4dafb93e71ce4baefbfe1020481f965f4c3436"
       },
       "implementationDigest": "ca31ccef891509482bbb0f7c4a195b5ea599ce26e78c43e65d78d9e4169a35da"
+    },
+    {
+      "versionId": "c261ffd9010dc9b19592022dbecd51b3e0d58111518bbbf220a8bdf09bcd641e",
+      "publishedAt": "2026-11-30T09:19:28.250Z",
+      "config": {
+        "toolName": "diagnose_device_offline",
+        "title": "设备不在线排查",
+        "description": "逐轮设备可用性诊断：紧凑首屏与统一结论；五类部分失败分存（failed/unavailable/notExecuted/noData/unknownEvidence）；提议独立预算收口；建议落到责任方。只读，不探测、不写配置、不处置。",
+        "connectionId": "platform-compositions",
+        "readonly": true,
+        "implementation": "6077f7e0af037f3e46bba4d04b0fdad9b22e0484a6b5f91ba6272495c0939409",
+        "workflow": "troubleshooting-device-offline",
+        "connections": {
+          "detect": "ai-soc-detect",
+          "graph": "ai-soc-graph",
+          "ingest": "ai-soc-ingest",
+          "master": "ai-soc-master"
+        },
+        "kind": "workflow",
+        "engine": "lfx",
+        "flowDigest": "6fa821cab57c152f19bf9b9e8ed9d5af88e10b6f7a2e1a6b5dc9f7612dd542c9"
+      },
+      "implementationDigest": "6077f7e0af037f3e46bba4d04b0fdad9b22e0484a6b5f91ba6272495c0939409"
     }
   ],
   "published": {
@@ -882,7 +905,7 @@
     "description": "逐轮设备可用性诊断：紧凑首屏与统一结论；五类部分失败分存（failed/unavailable/notExecuted/noData/unknownEvidence）；提议独立预算收口；建议落到责任方。只读，不探测、不写配置、不处置。",
     "connectionId": "platform-compositions",
     "readonly": true,
-    "implementation": "ca31ccef891509482bbb0f7c4a195b5ea599ce26e78c43e65d78d9e4169a35da",
+    "implementation": "6077f7e0af037f3e46bba4d04b0fdad9b22e0484a6b5f91ba6272495c0939409",
     "workflow": "troubleshooting-device-offline",
     "connections": {
       "detect": "ai-soc-detect",
@@ -892,8 +915,8 @@
     },
     "kind": "workflow",
     "engine": "lfx",
-    "flowDigest": "6a4fa41cf89c56e5fe6e5b13ac4dafb93e71ce4baefbfe1020481f965f4c3436",
-    "publishedAt": "2026-11-30T07:53:39.942Z"
+    "flowDigest": "6fa821cab57c152f19bf9b9e8ed9d5af88e10b6f7a2e1a6b5dc9f7612dd542c9",
+    "publishedAt": "2026-11-30T09:19:28.250Z"
   },
-  "publishedVersionId": "11fa0d39468b290192c385a56ab1117fc6012f368d0deabaa0529b353bdf0a0d"
+  "publishedVersionId": "c261ffd9010dc9b19592022dbecd51b3e0d58111518bbbf220a8bdf09bcd641e"
 }
