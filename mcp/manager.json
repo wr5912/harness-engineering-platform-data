@@ -272,11 +272,22 @@
             "search_graph_assets",
             "get_graph_resolve_ip_host",
             "get_graph_path_query",
+            "get_graph_path_evidence",
             "get_soc_topology_grouping"
           ],
           "resourceUris": [],
           "resourceTemplates": [
             "http://172.16.138.223:18088/soc/topology/grouping/zone/{zoneId}/members{?layerId}"
+          ]
+        },
+        {
+          "serverId": "ai-soc-event",
+          "names": [
+            "get_event_by_id"
+          ],
+          "resourceUris": [],
+          "resourceTemplates": [
+            "http://172.16.138.223:8083/event/{id}{?index}"
           ]
         },
         {

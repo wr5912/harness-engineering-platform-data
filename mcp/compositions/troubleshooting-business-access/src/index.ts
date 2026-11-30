@@ -439,13 +439,15 @@ export function create(soc: Soc) {
     } catch (error: any) { if (error?.persistenceFailure) throw error; context.signal.throwIfAborted(); return store(context, `${which}-soc-state`, 'failed', { assetId: asset.assetId, ip: asset.ip, message: String(error.message) }, receipts) }
   }
   async function alerts(which: 'source' | 'target', config: Value, context: Context) {
-    if (!context.shared.scope.time.query_window) return store(context, `${which}-alerts`, 'not_checked', { executed: false, gaps: [{ status: 'not_checked', reason: '未提供历史查询窗；不猜时间或发告警请求，当前状态检查独立继续' }] })
+    const window = context.shared.scope.time.query_window ?? context.shared.scope.time.initial_log_window
+    if (!window) return store(context, `${which}-alerts`, 'not_checked', { executed: false, gaps: [{ status: 'not_checked', reason: '没有可用的告警查询时段，设备状态仍会检查' }] })
+    const { from, to } = window
     const receipts: Value[] = [], asset = context.shared.assets[which], groups: Value[] = [], members: Value[] = []
     let snapshotId: string | undefined, expected: number | undefined, expectedAlerts: number | undefined, asOf: string | undefined
     const groupKeys = new Set<string>()
     try {
       for (let pageNum = 1; ; pageNum++) {
-        const reply = await read('detect', 'list_detect_alert', { req: { assetId: String(asset.assetId), from: context.shared.input.from, to: context.shared.input.to, pageNum, pageSize: 100, ...(snapshotId ? { snapshotId } : {}) } }, config, context, receipts)
+        const reply = await read('detect', 'list_detect_alert', { req: { assetId: String(asset.assetId), from, to, pageNum, pageSize: 100, ...(snapshotId ? { snapshotId } : {}) } }, config, context, receipts)
         const page = reply.data
         if (!object(page) || !Array.isArray(page.groups) || !Number.isSafeInteger(page.totalGroups) || page.totalGroups < 0 || page.truncated !== false || typeof page.snapshotId !== 'string' || !timed(page.asOf)) throw new Error('告警缺少完整分页、快照或明确时间合同')
         if (snapshotId && snapshotId !== page.snapshotId || expected !== undefined && expected !== page.totalGroups) throw new Error('告警快照或总组数发生变化')
@@ -467,7 +469,7 @@ export function create(soc: Soc) {
         members.push(memberRecord)
         let cursor: string | undefined, total: number | undefined
         for (let pageNum = 1; ; pageNum++) {
-          const reply = await read('detect', 'get_detect_alert_group_members', { req: { assetId: String(asset.assetId), from: context.shared.input.from, to: context.shared.input.to, snapshotId, groupKey: group.groupKey, pageNum, pageSize: 100, ...(cursor ? { cursor } : {}) } }, config, context, receipts)
+          const reply = await read('detect', 'get_detect_alert_group_members', { req: { assetId: String(asset.assetId), from, to, snapshotId, groupKey: group.groupKey, pageNum, pageSize: 100, ...(cursor ? { cursor } : {}) } }, config, context, receipts)
           const page = reply.data
           if (!object(page) || page.truncated === true || page.snapshotId !== undefined && page.snapshotId !== snapshotId || page.groupKey !== undefined && page.groupKey !== group.groupKey) throw new Error('告警成员返回截断、错组或快照变化')
           // 只接受明确且不冲突的结构化列表；无法核清输出合同就保留partial，不猜成空结果。
@@ -501,7 +503,7 @@ export function create(soc: Soc) {
       }
       if (memberCount !== expectedAlerts) throw new Error('完整组成员数与快照总告警数不一致，保留覆盖缺口')
       return store(context, `${which}-alerts`, 'observed', { assetId: asset.assetId, ip: asset.ip, snapshotId, asOf, totalGroups: expected, totalAlerts: expectedAlerts, groups, groupMemberResponses: members, member_count: memberCount,
-        from: context.shared.input.from, to: context.shared.input.to, message: groups.length ? '已在同一窗口和快照下续读所有组页及可核完整的成员页；仅为告警事实，不直接判根因。' : '该对象固定窗口内无告警组且未截断；不证明无故障。' }, receipts)
+        from, to, message: groups.length ? '已查完整时段的告警。是否与本次故障有关，需结合连接证据核实。' : '所查时段内未查到该设备的告警。' }, receipts)
     } catch (error: any) { if (error?.persistenceFailure) throw error; context.signal.throwIfAborted(); return store(context, `${which}-alerts`, 'partial', { assetId: asset.assetId, ip: asset.ip, snapshotId: snapshotId ?? null, groups, groupMemberResponses: members, totalGroups: expected ?? null, totalAlerts: expectedAlerts ?? null, message: String(error.message) }, receipts) }
   }
   function summary(input: Value, _config: Value, context: Context) {

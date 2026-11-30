@@ -108,6 +108,14 @@ test('当前 TCP 报障初查近期路径日志，同时保留当前设备状态
   })
   assert.equal(path.path_traffic.flowSummary.exact, 0)
   assert.equal(state.requests.filter(item => item.operation === 'get_event_by_id').length, 0)
+  for (const side of ['source', 'target']) {
+    await state.invoke(side + 'Alerts', {}, side + '-alerts')
+  }
+  const alertReads = state.requests.filter(item => item.operation === 'list_detect_alert')
+  assert.deepEqual([...new Set(alertReads.map(item => item.args.req.assetId))].sort(),
+    [state.shared.assets.source.assetId, state.shared.assets.target.assetId].map(String).sort())
+  assert.ok(alertReads.every(item => item.args.req.from === time.initial_log_window.from
+    && item.args.req.to === time.initial_log_window.to))
   assert.equal(fixture({ request: input(), options }).shared.scope.time.initial_log_window, undefined)
   assert.equal(fixture({ request }).shared.scope.time.initial_log_window, undefined)
 })
