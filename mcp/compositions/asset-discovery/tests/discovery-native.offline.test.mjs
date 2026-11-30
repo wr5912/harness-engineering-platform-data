@@ -7,7 +7,6 @@ import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import test from 'node:test'
-import { create } from '../src/index.ts'
 
 const program = process.env.HARNESS_PROGRAM_ROOT
 const plugin = join(program, 'platform/plugin')
@@ -40,7 +39,7 @@ test('发现原生链：未启动、排队、首轮截止、重连、产物晚�
   const compiled = join(root, 'platform.mjs')
   await symlink(join(plugin, 'node_modules'), join(root, 'node_modules'), 'dir')
   await build({ stdin: { contents: `export {createMcpHandler, createMcpGatewayFetchHandler} from './src/mcp/index.ts';
-    export {lfxWorkflow} from './src/mcp/lfx-runtime.ts'; export {freezeLfxBundle} from './src/mcp/lfx-assets.ts';
+    export {freezeLfxBundle} from './src/mcp/lfx-assets.ts';
     export {publishCompositionVersion} from './src/mcp/compositions.ts';
     export {getBusinessControl, withBusinessContext} from './src/business-control/core.ts'`,
     resolveDir: plugin, loader: 'ts' }, outfile: compiled, bundle: true, packages: 'external', format: 'esm', platform: 'node' })
@@ -92,8 +91,7 @@ test('发现原生链：未启动、排队、首轮截止、重连、产物晚�
     }
     return { content: [{ type: 'text', text: `{"code":200,"data":${data}}` }] }
   }, { fingerprint: () => 'fixture-soc' })
-  const workflow = platform.lfxWorkflow(root, 'asset-discovery', create(soc), soc)
-  const options = { compositionsFile: catalog, extension: { workflows: { 'asset-discovery': workflow } },
+  const options = { compositionsFile: catalog, extension: { lfxAdapter: soc },
     servers: () => [{ id: 'ai-soc-master', specUrl: 'http://soc-fixture.invalid/openapi.json' }] }
   let gateway = platform.createMcpGatewayFetchHandler(root, platform.createMcpHandler(root, options))
   let seq = 0
@@ -110,7 +108,7 @@ test('发现原生链：未启动、排队、首轮截止、重连、产物晚�
   const artifact = id => call(tool.artifact, { run_id: id, artifactId: 'discovery' })
 
   const listed = await rpc('tools/list')
-  assert.ok(Object.values(tool).every(name => listed.result.tools.some(entry => entry.name === name)))
+  assert.ok(Object.values(tool).every(name => listed.result.tools.some(entry => entry.name === name)), JSON.stringify(listed.result._meta))
   const notStarted = await call(tool.start, { ...input, autoAdopt: true }, 'fixture-invalid')
   assert.equal(notStarted.result.isError, true)
   assert.deepEqual(calls, [])

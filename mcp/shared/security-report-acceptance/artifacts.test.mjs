@@ -1,7 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { renderArtifacts as inspection } from './inspection.ts'
 import { renderArtifacts as fault } from './fault.ts'
 import { renderArtifacts as faultWithTemplateProvenance } from './fault-with-template-provenance.ts'
@@ -52,12 +53,15 @@ for (const kind of ['routine', 'deep']) {
   })
 }
 
+const programModule = path => pathToFileURL(join(process.env.HARNESS_PROGRAM_ROOT, path)).href
+const { loadLfxBundle, lfxDigest } = await import(programModule('platform/plugin/src/mcp/lfx-assets.ts'))
+const { typedWorkflow } = await import(programModule('platform/plugin/src/mcp/lfx-runtime.ts'))
+const dataRoot = fileURLToPath(new URL('../../../', import.meta.url))
+
 async function fixedWorkflow(composition, digest) {
-  const path = new URL(`../../compositions/${composition}/versions/${digest}/bundle.json`, import.meta.url)
-  const bundle = JSON.parse(readFileSync(path, 'utf8'))
-  assert.equal(createHash('sha256').update(JSON.stringify(bundle)).digest('hex'), digest)
-  const { create } = await import(`data:text/javascript;base64,${Buffer.from(bundle.typescript).toString('base64')}`)
-  return create(async () => assert.fail('仅计算报告，不应请求上游'))
+  const bundle = loadLfxBundle(dataRoot, composition, { flowDigest: digest })
+  assert.equal(lfxDigest(bundle), digest)
+  return typedWorkflow(bundle, async () => assert.fail('仅计算报告，不应请求上游'))
 }
 
 for (const [composition, digest, kind] of [
