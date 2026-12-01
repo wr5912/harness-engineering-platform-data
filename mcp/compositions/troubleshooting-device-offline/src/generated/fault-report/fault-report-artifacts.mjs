@@ -127,6 +127,8 @@ function scrub(value, depth = 0) {
     .replace(/((?:password|passwd|token|api[_-]?key|secret|credential|cookie)\s*[:=]\s*)(?:"[^"\r\n]*"|'[^'\r\n]*'|[^\s,;&<>]+)/gi, '$1[已隐藏]')
 }
 
+export { scrub as scrubFaultReceipt }
+
 // HTML 只使用同次 Run 的展示字段和已引用回执，完整结构化证据保留在 details。
 function presentation(result) {
   const projected = safeProjection(result)
@@ -204,6 +206,7 @@ function presentation(result) {
   const conclusion = projected.unified_conclusion, savedConclusion = result.unified_conclusion
   const report = { kind: projected.kind, run_id: projected.run_id,
     ...(result.kind === 'business-access' ? { field_checks: [] } : {}),
+    generated_at: projected.generated_at,
     scope: { ...projected.scope, time: {
       query_window: window ? safeProjection({ from: window.from, to: window.to }) : null,
       ...(result.kind === 'business-access' && initialWindow
@@ -246,7 +249,8 @@ export function createFaultReportArtifacts(template, templateSource) {
   const standaloneCsp = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src ${scriptHashes}; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">`
 
   function renderHtml(model, title, standalone) {
-    const document = template.replace('<head>', () => `<head>${templateMetadata}${standalone ? standaloneCsp : ''}`)
+    const view = standalone ? template.replace('<html ', '<html data-fault-view="report" ') : template
+    const document = view.replace('<head>', () => `<head>${templateMetadata}${standalone ? standaloneCsp : ''}`)
       .replace('{{TITLE}}', title).replace('{{EVIDENCE_DATA}}', '[]')
     return injectJsonData(document, '__FAULT_PRESENTATION_DATA__', model)
   }
