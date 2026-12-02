@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import { isIP } from 'node:net'
 import { injectJsonData } from './business-html.mjs'
 
 const faultReportSource = 'business:security-operations-expert'
@@ -129,6 +130,22 @@ function scrub(value, depth = 0) {
 
 export { scrub as scrubFaultReceipt }
 
+function receiptContext(receipt) {
+  const { operation, arguments: args, started_at: startedAt } = receipt
+  const from = typeof args?.srcIp === 'string' && isIP(args.srcIp) ? args.srcIp : ''
+  const host = args?.dstIp ?? args?.ip
+  const port = args?.port
+  const hasPort = Number.isInteger(port) && port > 0 && port <= 65535
+  const family = typeof host === 'string' ? isIP(host) : 0
+  const to = family && hasPort ? `${family === 6 ? '[' + host + ']' : host}:${port}` : family ? host : ''
+  const address = [from, to].filter(Boolean).join(' → ')
+  return {
+    ...(typeof operation === 'string' && /^[a-z][a-z0-9_]{0,95}$/u.test(operation) && { operation }),
+    ...(address && { address }),
+    ...(typeof startedAt === 'string' && /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|[+-]\d{2}:?\d{2})?$/u.test(startedAt) && { startedAt }),
+  }
+}
+
 // HTML 只使用同次 Run 的展示字段和已引用回执，完整结构化证据保留在 details。
 function presentation(result) {
   const projected = safeProjection(result)
@@ -179,7 +196,7 @@ function presentation(result) {
       http_status: receipt.http_status ?? null, error_code: scrub(receipt.error_code ?? null),
       response: receipt.raw == null && receipt.receipt == null ? null : content,
     }
-    return { id: receipt.id, content, truncated: false }
+    return { id: receipt.id, ...receiptContext(receipt), content, truncated: false }
   })
   const causeSide = value => ({ ...safeProjection(value), evidence_ids: Array.isArray(value?.evidence_ids) ? value.evidence_ids.filter(id => typeof id === 'string').map(id => scrub(id)) : [] })
   const causes = records(result.causes).map(cause => ({ ...safeProjection(cause), support: causeSide(cause.support), refutation: causeSide(cause.refutation),
@@ -260,7 +277,7 @@ export function createFaultReportArtifacts(template, templateSource) {
     for (const receiptChars of [Infinity, 16_000, 8_000, 4_000, 2_000, 900, 0]) {
       const receipts = model.receipts.map(receipt => {
         const text = JSON.stringify(receipt.content, null, 2) ?? '未记录'
-        return text.length <= receiptChars ? receipt : { id: receipt.id, text: text.slice(0, receiptChars), truncated: true }
+        return text.length <= receiptChars ? receipt : { ...receipt, content: undefined, text: text.slice(0, receiptChars), truncated: true }
       })
       const chat = renderHtml({ ...model, receipts }, title, false)
       if (Buffer.byteLength(chat) <= 256 * 1024) return chat
