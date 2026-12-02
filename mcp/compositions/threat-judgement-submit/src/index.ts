@@ -6999,8 +6999,10 @@ var choice = (kind, required = [], properties = {}) => ({
   type: "object",
   additionalProperties: false,
   required: ["kind", ...required],
-  properties: { kind: { const: kind }, ...properties }
+  properties: { kind: { type: "string", const: kind }, ...properties }
 });
+var evidenceDigest = { type: "string", pattern: "^[a-f0-9]{64}$" };
+var failureReason = { type: "string", enum: ["EvidenceUnavailable", "ModelUnavailable", "NoValidJudgement"] };
 function submitJudgement(soc) {
   const cases = caseStore(soc);
   function info(context, state) {
@@ -7010,15 +7012,23 @@ function submitJudgement(soc) {
     ...common(soc),
     inputSchema: { type: "object", additionalProperties: false, required: ["run_id", "outcome"], properties: {
       run_id: runId,
-      outcome: { oneOf: [
-        choice("fast"),
-        choice("result", ["evidence_sha256", "judgement"], {
-          evidence_sha256: { type: "string", pattern: "^[a-f0-9]{64}$" },
+      outcome: {
+        type: "object",
+        description: "JSON \u5BF9\u8C61\u3002kind \u4E3A result \u65F6\u63D0\u4EA4\u540C\u6B21\u8BC1\u636E\u6307\u7EB9\u548C\u7814\u5224\u5BF9\u8C61\uFF0C\u4E3A fast \u65F6\u4F7F\u7528\u51BB\u7ED3\u540D\u5355\u7ED3\u8BBA\uFF0C\u4E3A failure \u65F6\u586B\u5199\u5931\u8D25\u539F\u56E0\u3002",
+        properties: {
+          kind: { type: "string", enum: ["result", "fast", "failure"] },
+          evidence_sha256: evidenceDigest,
           judgement: json,
-          suggestions: json
-        }),
-        choice("failure", ["reason"], { reason: { enum: ["EvidenceUnavailable", "ModelUnavailable", "NoValidJudgement"] } })
-      ] }
+          suggestions: json,
+          reason: failureReason
+        },
+        required: ["kind"],
+        oneOf: [
+          choice("fast"),
+          choice("result", ["evidence_sha256", "judgement"], { evidence_sha256: evidenceDigest, judgement: json, suggestions: json }),
+          choice("failure", ["reason"], { reason: failureReason })
+        ]
+      }
     } },
     components: {
       async loadSnapshot(input, config, context) {

@@ -166,8 +166,10 @@ export function prepareEvidence(soc: Soc) {
 
 const choice = (kind: string, required: string[] = [], properties: Value = {}) => ({
   type: 'object', additionalProperties: false,
-  required: ['kind', ...required], properties: { kind: { const: kind }, ...properties },
+  required: ['kind', ...required], properties: { kind: { type: 'string', const: kind }, ...properties },
 })
+const evidenceDigest = { type: 'string', pattern: '^[a-f0-9]{64}$' }
+const failureReason = { type: 'string', enum: ['EvidenceUnavailable', 'ModelUnavailable', 'NoValidJudgement'] }
 
 export function submitJudgement(soc: Soc) {
   const cases = caseStore(soc)
@@ -179,12 +181,18 @@ export function submitJudgement(soc: Soc) {
     ...common(soc),
     inputSchema: { type: 'object', additionalProperties: false, required: ['run_id', 'outcome'], properties: {
       run_id: runId,
-      outcome: { oneOf: [
-        choice('fast'),
-        choice('result', ['evidence_sha256', 'judgement'], { evidence_sha256: { type: 'string', pattern: '^[a-f0-9]{64}$' },
-          judgement: json, suggestions: json }),
-        choice('failure', ['reason'], { reason: { enum: ['EvidenceUnavailable', 'ModelUnavailable', 'NoValidJudgement'] } }),
-      ] },
+      outcome: {
+        type: 'object',
+        description: 'JSON 对象。kind 为 result 时提交同次证据指纹和研判对象，为 fast 时使用冻结名单结论，为 failure 时填写失败原因。',
+        properties: { kind: { type: 'string', enum: ['result', 'fast', 'failure'] }, evidence_sha256: evidenceDigest,
+          judgement: json, suggestions: json, reason: failureReason },
+        required: ['kind'],
+        oneOf: [
+          choice('fast'),
+          choice('result', ['evidence_sha256', 'judgement'], { evidence_sha256: evidenceDigest, judgement: json, suggestions: json }),
+          choice('failure', ['reason'], { reason: failureReason }),
+        ],
+      },
     } },
     components: {
       async loadSnapshot(input: Value, config: Value, context: SplitContext) {

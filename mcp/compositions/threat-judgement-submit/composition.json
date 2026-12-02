@@ -50,6 +50,31 @@
         "flowDigest": "9e16f58864f3399c0c6967c5561e683e01cbe2c6e246203bb0f9208878712bc3"
       },
       "implementationDigest": "ac065db86db4f889b27d2c02af00f6d63dbe6134351458efe1653de03a982f25"
+    },
+    {
+      "versionId": "e7f6a420cad4e1a64df3719ca4e1509c3617672aab46609f10057eb57407ce83",
+      "publishedAt": "2026-12-02T08:58:32.750Z",
+      "config": {
+        "toolName": "submit_threat_judgement",
+        "title": "提交威胁研判",
+        "description": "校验原取证会话、证据指纹和结构化研判，归档报告并按原研判号回写 SOC。",
+        "connectionId": "platform-compositions",
+        "readonly": false,
+        "implementation": "8a30795e06f368be05da7340dae667ff0d20083774ce6a4b53593492e97668d7",
+        "workflow": "threat-judgement-submit",
+        "connections": {
+          "correlate": "ai-soc-correlate",
+          "detect": "ai-soc-detect",
+          "event": "ai-soc-event",
+          "master": "ai-soc-master",
+          "ingest": "ai-soc-ingest",
+          "graph": "ai-soc-graph"
+        },
+        "kind": "workflow",
+        "engine": "lfx",
+        "flowDigest": "8da4be4f01cfae1059b9495f2cd7817c87032bfda20b3d32188766fc3b9d36ee"
+      },
+      "implementationDigest": "8a30795e06f368be05da7340dae667ff0d20083774ce6a4b53593492e97668d7"
     }
   ],
   "published": {
@@ -58,7 +83,7 @@
     "description": "校验原取证会话、证据指纹和结构化研判，归档报告并按原研判号回写 SOC。",
     "connectionId": "platform-compositions",
     "readonly": false,
-    "implementation": "ac065db86db4f889b27d2c02af00f6d63dbe6134351458efe1653de03a982f25",
+    "implementation": "8a30795e06f368be05da7340dae667ff0d20083774ce6a4b53593492e97668d7",
     "workflow": "threat-judgement-submit",
     "connections": {
       "correlate": "ai-soc-correlate",
@@ -70,8 +95,8 @@
     },
     "kind": "workflow",
     "engine": "lfx",
-    "flowDigest": "9e16f58864f3399c0c6967c5561e683e01cbe2c6e246203bb0f9208878712bc3",
-    "publishedAt": "2026-12-02T08:47:52.041Z"
+    "flowDigest": "8da4be4f01cfae1059b9495f2cd7817c87032bfda20b3d32188766fc3b9d36ee",
+    "publishedAt": "2026-12-02T08:58:32.750Z"
   },
-  "publishedVersionId": "d502a97da6f4f1720a0e1d2a5f6257b772878cb97005a889e0c4a3191bb80ea6"
+  "publishedVersionId": "e7f6a420cad4e1a64df3719ca4e1509c3617672aab46609f10057eb57407ce83"
 }
