@@ -20,16 +20,18 @@ export const conflict = { status: 'claim_failed', claim_status: 'rejected', erro
 
 export function fixture({ reply = page([row(1), row(2), row(3)]), outcomes = {}, defaultOutcome = completed, discovery,
   reportMode = 'matched', signal = new AbortController().signal } = {}) {
-  const calls = [], events = []
+  const calls = [], events = [], reads = []
   const soc = Object.assign(async (connection, operation, args, signal, expectedFingerprint) => {
     assert.equal(connection, 'fixture-correlate')
     assert.equal(operation, OPERATION)
-    assert.deepEqual(args, { pageNum: 1, pageSize: 100, previewPriority: false })
+    assert.equal(args.previewPriority, false)
     assert.equal(expectedFingerprint, 'fixture-fingerprint')
     signal.throwIfAborted()
     events.push('get')
-    if (reply instanceof Error) throw reply
-    return reply
+    reads.push(args)
+    const value = typeof reply === 'function' ? reply(args) : reply
+    if (value instanceof Error) throw value
+    return value
   }, {
     fingerprint: () => 'fixture-fingerprint',
     describe: async (connection, operation, signal) => {
@@ -64,7 +66,7 @@ export function fixture({ reply = page([row(1), row(2), row(3)]), outcomes = {},
       return { run_id: ROOT_RUN, status: outcome.status, results: [item] }
     },
   }
-  return { workflow, input, context, calls, events }
+  return { workflow, input, context, calls, events, reads }
 }
 
 export async function componentBatch(f) {

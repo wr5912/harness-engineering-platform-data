@@ -50,6 +50,31 @@
         "flowDigest": "2b2a6160ba37c43f9c362e8f468fd8028a582081ac5302346c2511f7eeefab6e"
       },
       "implementationDigest": "2f4b6b1ad02eb67eec58050485f8bd8c0a51eef9696d0381542cb06b2e67c905"
+    },
+    {
+      "versionId": "ae249a2aaad66adbbac80d43eb8c8f4b274d59935962fd167757f21439fb2a70",
+      "publishedAt": "2026-12-02T09:36:33.875Z",
+      "config": {
+        "toolName": "prepare_threat_evidence",
+        "title": "准备威胁研判证据",
+        "description": "认领单个已确认事件，按名单和五源证据选择研判路径，冻结同案证据并返回运行标识。",
+        "connectionId": "platform-compositions",
+        "readonly": false,
+        "implementation": "2399de99804b421707967debb07c37a33a85ad7a8161f1248a3df70372a5fab6",
+        "workflow": "threat-evidence",
+        "connections": {
+          "correlate": "ai-soc-correlate",
+          "detect": "ai-soc-detect",
+          "event": "ai-soc-event",
+          "master": "ai-soc-master",
+          "ingest": "ai-soc-ingest",
+          "graph": "ai-soc-graph"
+        },
+        "kind": "workflow",
+        "engine": "lfx",
+        "flowDigest": "316a6717fa0aded13365d150d39c34fe28f509a654a4a8189c78ad249807d378"
+      },
+      "implementationDigest": "2399de99804b421707967debb07c37a33a85ad7a8161f1248a3df70372a5fab6"
     }
   ],
   "published": {
@@ -58,7 +83,7 @@
     "description": "认领单个已确认事件，按名单和五源证据选择研判路径，冻结同案证据并返回运行标识。",
     "connectionId": "platform-compositions",
     "readonly": false,
-    "implementation": "2f4b6b1ad02eb67eec58050485f8bd8c0a51eef9696d0381542cb06b2e67c905",
+    "implementation": "2399de99804b421707967debb07c37a33a85ad7a8161f1248a3df70372a5fab6",
     "workflow": "threat-evidence",
     "connections": {
       "correlate": "ai-soc-correlate",
@@ -70,8 +95,8 @@
     },
     "kind": "workflow",
     "engine": "lfx",
-    "flowDigest": "2b2a6160ba37c43f9c362e8f468fd8028a582081ac5302346c2511f7eeefab6e",
-    "publishedAt": "2026-12-02T08:47:11.469Z"
+    "flowDigest": "316a6717fa0aded13365d150d39c34fe28f509a654a4a8189c78ad249807d378",
+    "publishedAt": "2026-12-02T09:36:33.875Z"
   },
-  "publishedVersionId": "0b4213927433ab8c780eeeee128ee6e58cce4f84b4fd3854134434b6ad7b9b9b"
+  "publishedVersionId": "ae249a2aaad66adbbac80d43eb8c8f4b274d59935962fd167757f21439fb2a70"
 }

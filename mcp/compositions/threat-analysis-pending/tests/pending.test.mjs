@@ -72,7 +72,7 @@ test('区分真实空表、结构异常、业务回执失败和 MCP 失败，零
     [{ ok: false, status: 503, json: { code: 503, data: [] } }, 'failed', 'pending_fetch_failed', 'PENDING_REQUEST_FAILED'],
   ]) {
     const f = fixture({ reply }), result = await componentBatch(f)
-    assert.deepEqual(f.events, ['describe', 'get'])
+    assert.deepEqual(f.events, ['describe', ...Array(reply.data?._truncated ? 4 : 1).fill('get')])
     assert.deepEqual(f.calls, [])
     assert.equal(result.status, status)
     assert.equal(result.stopped_reason, reason)
@@ -106,6 +106,7 @@ test('冲突跳过且不计额度，下一次成功即停，只投影原报告�
   const f = fixture({ reply: page([row(1), row(1), row(2), row(3)]), outcomes: { [id(1)]: { ...conflict, error_code: 'already_claimed' } } })
   const result = await componentBatch(f)
   assert.deepEqual(f.events, ['describe', 'get'])
+  assert.deepEqual(f.reads.map(({ pageNum, pageSize }) => [pageNum, pageSize]), [[1, 10]])
   assert.deepEqual(f.calls, [id(1), id(2)])
   assert.equal(result.run_id, ROOT_RUN)
   assert.deepEqual([result.found, result.attempted, result.completed, result.skipped_claim_rejected, result.failed], [3, 1, 1, 1, 0])
@@ -116,6 +117,25 @@ test('冲突跳过且不计额度，下一次成功即停，只投影原报告�
   ])
   assert.ok(!JSON.stringify(result).includes('不应透出'))
   assert.ok(!JSON.stringify(result).includes(reportBody))
+})
+
+test('响应超限逐级缩页，冲突耗尽后才读下一页，回执不明立即停止', async () => {
+  const oversized = Object.assign(new Error('上游响应过大'), { status: 502 })
+  const f = fixture({
+    reply: ({ pageNum, pageSize }) => pageSize > 2 ? oversized : page([row(pageNum), row(pageNum + 1)]),
+    outcomes: { [id(1)]: conflict, [id(2)]: conflict, [id(3)]: new Error('未收到子运行回执') },
+  })
+  const result = await componentBatch(f)
+  assert.deepEqual(f.reads.map(({ pageNum, pageSize }) => [pageNum, pageSize]), [[1, 10], [1, 5], [1, 2], [2, 2]])
+  assert.deepEqual(f.calls, [id(1), id(2), id(3)])
+  assert.equal(result.results.at(-1).status, 'unknown')
+  const tooBig = fixture({ reply: () => oversized })
+  assert.equal((await componentBatch(tooBig)).pending_error.code, 'PENDING_RESPONSE_TOO_LARGE')
+  assert.deepEqual(tooBig.reads.map(({ pageSize }) => pageSize), [10, 5, 2, 1])
+  assert.deepEqual(tooBig.calls, [])
+  const unavailable = fixture({ reply: Object.assign(new Error('gateway unavailable'), { status: 502 }) })
+  assert.equal((await componentBatch(unavailable)).pending_error.code, 'PENDING_REQUEST_FAILED')
+  assert.equal(unavailable.reads.length, 1)
 })
 
 test('原运行保留完整研判摘要并独立投影业务校验、SOC 回写和归档状态', async () => {

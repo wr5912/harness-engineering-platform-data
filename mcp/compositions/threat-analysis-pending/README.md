@@ -17,9 +17,9 @@
 
 ## 选择与停点
 
-固定 GET `get_correlate_incident_judge_pending`，查询参数为 `pageNum=1`、`pageSize=100`、`previewPriority=false`。读取前核对 GET 和冻结的来源指纹。仅看首页，按上游顺序校验、保序去重；响应确有空数组才算空表，缺列表、截断或全是无效 ID 不算空表。混合返回时忽略无效或冲突 ID，只处理有效项。
+固定 GET `get_correlate_incident_judge_pending`，读取前核对 GET 和冻结的来源指纹。以 `pageNum=1`、`pageSize=10`、`previewPriority=false` 开始，明确超限或截断时依次缩到 5、2、1 条并保序去重。只有本页有效候选均被明确拒领时才读下一页，本次最多查看前 100 条。空数组且表明无记录才算空表，缺列表、读到最小页仍超限、全是无效 ID 或其他读取失败均返回具体原因。
 
-每次仅传 `{incident_id}` 给固定主编排，并核对父 Run、唯一同事件单项及其独立案内 Run。只有子项同时满足 `status=claim_failed`、`claim_status=rejected`、`skip_pending_candidate=true` 才记为 `skipped_claim_rejected` 并允许取下一个；不能仅按 409、异常或摘要文字判定。其余结果（含 `unknown` 或回执不明）最多一项，计入 `attempted`，不重试、不换领。批次 `status=completed` 表示已按规则停止，不等于研判成功；按 `attempted`、`completed`、`failed`、`stopped_reason` 和 `results` 判断。`drained` 只说明有效首页候选耗尽，不代表待办库为空。
+每次仅传 `{incident_id}` 给固定主编排，并核对父 Run、唯一同事件单项及其独立案内 Run。只有子项同时满足 `status=claim_failed`、`claim_status=rejected`、`skip_pending_candidate=true` 才记为 `skipped_claim_rejected` 并允许取下一个；不能仅按 409、异常或摘要文字判定。其余结果（含 `unknown` 或回执不明）最多一项，计入 `attempted`，不重试、不换领。批次 `status=completed` 表示已按规则停止，不等于研判成功；按 `attempted`、`completed`、`failed`、`stopped_reason` 和 `results` 判断。`drained` 表示本次已查范围内的候选已耗尽。
 
 ## 报告回读与验证
 

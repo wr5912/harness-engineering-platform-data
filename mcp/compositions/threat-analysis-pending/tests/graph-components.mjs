@@ -13,7 +13,8 @@ for await (const line of lines) {
         ...(value.case === 'malformed' ? { reply: { data: { total: 1 } } } : {}),
         ...(value.case === 'conflict_then_completed' ? { outcomes: { [id(1)]: conflict } } : {}),
         ...(value.case === 'unknown' ? { defaultOutcome: new Error('良性模拟无回执') } : {}),
-        ...(value.case === 'all_conflict' ? { defaultOutcome: conflict, reply: page(Array.from({ length: 100 }, (_, i) => row(i + 1))) } : {}),
+        ...(value.case === 'all_conflict' ? { defaultOutcome: conflict, reply: ({ pageNum, pageSize }) =>
+          page(Array.from({ length: pageSize }, (_, i) => row((pageNum - 1) * pageSize + i + 1))) } : {}),
       })
       result = { input: current.input }
     } else if (value.action === 'component') {

@@ -2,7 +2,8 @@ import { createHash } from 'node:crypto'
 
 const OPERATION = 'get_correlate_incident_judge_pending'
 const CHILD = 'threat-analysis'
-const PAGE_SIZE = 100
+const PAGE_SIZES = [10, 5, 2, 1]
+const CANDIDATE_LIMIT = 100
 const INCIDENT_ID = /^INC-\d{8}-\d{6}$/
 const RUN_ID = /^run-[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/
 const DIGEST = /^[a-f0-9]{64}$/
@@ -20,12 +21,14 @@ type Fixed = { compositionId: string; versionId: string }
 type Artifact = { id: string; filename: string; contentType: string; body: string }
 type Report = Omit<Artifact, 'body'> & { bytes: number; sha256: string }
 type Finding = { incident_id: string; status: string; run_id?: string; report?: Report; report_status?: 'not_saved'; [key: string]: unknown }
+type Pagination = { number: number; sizeIndex: number; more: boolean; deadline: AbortSignal }
 type Progress = {
   ids: string[]
   results: Finding[]
   selected?: string
   dispatching: boolean
   attempted: 0 | 1
+  pagination?: Pagination
   error?: Obj
 }
 type Shared = { pending: Progress; connection_fingerprints: Record<string, string>; threat_artifacts: Map<string, Artifact> }
@@ -57,6 +60,8 @@ class PendingError extends Error {
   }
 }
 const formatFailure = (message: string) => new PendingError('PENDING_RESPONSE_INVALID', 'parse', message)
+const oversized = () => new PendingError('PENDING_RESPONSE_TOO_LARGE', 'invocation', '待研判列表响应超过传输上限。')
+const truncated = () => new PendingError('PENDING_RESPONSE_INVALID', 'parse', '待研判列表回执被截断。', { truncated: true })
 const mcpBody = (reply: Obj) => {
   if (reply.structuredContent !== undefined) return reply.structuredContent
   if (Array.isArray(reply.content)) {
@@ -88,7 +93,7 @@ function upstreamDetails(value: unknown) {
 }
 function unwrapPending(reply: unknown): unknown {
   if (!object(reply)) return reply
-  if (reply._truncated === true) throw formatFailure('待研判列表回执被截断。')
+  if (reply._truncated === true) throw truncated()
   const status = http(reply._meta?.[OPENAPI_META]?.status) ?? http(reply.status)
   if (reply.isError !== true && reply.ok !== false && (status === undefined || status === 200)) return mcpBody(reply)
   let rejected
@@ -102,7 +107,7 @@ function assertBusinessSuccess(value: unknown) {
   if (value.error || Object.hasOwn(value, 'code') && ![200, '200'].includes(value.code)) {
     throw new PendingError('PENDING_BUSINESS_FAILED', 'upstream', '待研判列表业务回执未成功。', upstreamDetails(value))
   }
-  if (value._truncated === true || value.data?._truncated === true) throw formatFailure('待研判列表回执被截断。')
+  if (value._truncated === true || value.data?._truncated === true) throw truncated()
 }
 function incidentIdsFromRow(row: unknown): string[] {
   if (!object(row)) return []
@@ -112,22 +117,26 @@ function incidentIdsFromRow(row: unknown): string[] {
     typeof other === 'string' && INCIDENT_ID.test(other) && other !== id)
   return ambiguous ? [] : [id]
 }
-export function pendingIncidentIds(reply: unknown): string[] {
+function pendingPage(reply: unknown, pageSize: number, firstPage: boolean) {
   const value = unwrapPending(reply)
   assertBusinessSuccess(value)
-  // 延续原桥回执的列表形状。只读首页，不把缺失列表或全坏行当成空表。
+  // 不把缺失列表或全坏行当成空表。
   const variants = (entry: unknown) => object(entry) ? fields.map(key => entry[key]) : []
   const data = object(value) ? value.data : undefined
   const lists = [...variants(data), data, ...variants(value), value].filter(Array.isArray)
   const rows = lists[0]
-  if (!rows || rows.length > PAGE_SIZE) throw formatFailure('待研判回执缺少有效的首页列表。')
+  if (!rows || rows.length > pageSize) throw formatFailure('待研判回执缺少有效的分页列表。')
   const inconsistentTotal = [data, value].some(item => object(item) && Object.hasOwn(item, 'total') && ![0, '0'].includes(item.total))
-  if (!rows.length && (inconsistentTotal || lists.some(list => list.length))) {
+  if (!rows.length && (firstPage && inconsistentTotal || lists.some(list => list.length))) {
     throw formatFailure('待研判首页为空，但同一回执的其他列表或总数与空表矛盾。')
   }
   const ids = [...new Set(rows.flatMap(incidentIdsFromRow))]
   if (rows.length && !ids.length) throw formatFailure('待研判列表非空，但没有合法、无歧义的事件 ID。')
-  return ids
+  return { ids, count: rows.length }
+}
+
+export function pendingIncidentIds(reply: unknown): string[] {
+  return pendingPage(reply, CANDIDATE_LIMIT, true).ids
 }
 
 const inputSchema = { type: 'object', required: ['batch_size'], additionalProperties: false,
@@ -168,7 +177,7 @@ const outputSchema = {
     skipped_claim_rejected: integer, failed: { enum: [0, 1] },
     stopped_reason: { enum: ['empty', 'drained', 'max_events', 'pending_fetch_failed', 'pending_response_invalid'] },
     error_type: text, pending_error: pendingErrorSchema,
-    results: { type: 'array', maxItems: PAGE_SIZE, items: { type: 'object', additionalProperties: false,
+    results: { type: 'array', maxItems: CANDIDATE_LIMIT, items: { type: 'object', additionalProperties: false,
       required: ['incident_id', 'status'], properties: {
         incident_id: { type: 'string', pattern: INCIDENT_ID.source }, run_id: { type: 'string', pattern: RUN_ID.source }, status: text,
         reason: text, claim_status: text, error_code: errorCodeSchema, error_type: text,
@@ -336,19 +345,49 @@ async function listPending(soc: Soc, input: Obj, config: Obj, context: Context) 
   const id = connection(config), fingerprint = context.shared.connection_fingerprints[id]
   const state = context.shared.pending
   const deadline = AbortSignal.any([context.signal, AbortSignal.timeout(120_000)])
-  let stage = 'discovery'
   try {
     await assertListOperation(soc, id, fingerprint, deadline, context)
-    stage = 'invocation'
-    const reply = await context.call(() => soc(id, OPERATION, { pageNum: 1, pageSize: PAGE_SIZE, previewPriority: false }, deadline, fingerprint))
-    context.signal.throwIfAborted()
-    state.ids = pendingIncidentIds(reply)
   } catch (error: any) {
     context.signal.throwIfAborted()
     if (error?.persistenceFailure) throw error
-    state.error = requestFailure(error, stage, id, deadline.aborted || error?.name === 'TimeoutError')
+    state.error = requestFailure(error, 'discovery', id, deadline.aborted || error?.name === 'TimeoutError')
+    return { route: 'failed' }
   }
+  state.pagination = { number: 1, sizeIndex: 0, more: true, deadline }
+  await readCandidates(soc, config, context)
   return { route: state.error ? 'failed' : state.ids.length ? 'ready' : 'empty' }
+}
+
+async function readCandidates(soc: Soc, config: Obj, context: Context) {
+  const state = context.shared.pending, paging = state.pagination!
+  const id = connection(config), fingerprint = context.shared.connection_fingerprints[id]
+  while (paging.more && state.results.length === state.ids.length && state.ids.length < CANDIDATE_LIMIT) {
+    const pageSize = PAGE_SIZES[paging.sizeIndex], pageNum = paging.number
+    try {
+      paging.deadline.throwIfAborted()
+      const reply = await context.call(() => soc(id, OPERATION, { pageNum, pageSize, previewPriority: false }, paging.deadline, fingerprint))
+      context.signal.throwIfAborted()
+      const { ids, count } = pendingPage(reply, pageSize, pageNum === 1)
+      for (const next of ids) {
+        if (state.ids.length === CANDIDATE_LIMIT) break
+        if (!state.ids.includes(next)) state.ids.push(next)
+      }
+      paging.more = count === pageSize && pageNum * pageSize < CANDIDATE_LIMIT
+      paging.number++
+    } catch (error: any) {
+      context.signal.throwIfAborted()
+      if (error?.persistenceFailure) throw error
+      const detail = error?.details?.upstream_reason ?? error?.receipt?.error?.message ?? error?.receipt?.error ?? error?.message
+      const tooLarge = typeof detail === 'string' && /上游响应过大|response (?:body |message )?too large|message length.*exceeds/i.test(detail)
+      if ((tooLarge || error?.details?.truncated) && paging.sizeIndex + 1 < PAGE_SIZES.length) {
+        paging.sizeIndex++
+        paging.number = 1
+        continue
+      }
+      state.error = requestFailure(tooLarge ? oversized() : error, 'invocation', id, paging.deadline.aborted || error?.name === 'TimeoutError')
+      paging.more = false
+    }
+  }
 }
 
 function selectCandidate(_input: Obj, _config: Obj, context: Context) {
@@ -360,7 +399,7 @@ function selectCandidate(_input: Obj, _config: Obj, context: Context) {
   return { incident_id: next }
 }
 
-async function runCandidate(input: Obj, config: Obj, context: Context) {
+async function runCandidate(soc: Soc, input: Obj, config: Obj, context: Context) {
   context.signal.throwIfAborted()
   const state = context.shared.pending
   const incident = state.selected
@@ -388,7 +427,8 @@ async function runCandidate(input: Obj, config: Obj, context: Context) {
   if (item.status !== 'skipped_claim_rejected') state.attempted = 1
   state.selected = undefined
   state.dispatching = false
-  return { route: state.attempted === 0 && state.results.length < state.ids.length ? 'next' : 'done' }
+  if (state.attempted === 0) await readCandidates(soc, config, context)
+  return { route: !state.error && state.attempted === 0 && state.results.length < state.ids.length ? 'next' : 'done' }
 }
 
 export function create(soc: Soc) {
@@ -399,7 +439,7 @@ export function create(soc: Soc) {
       return [connection(config)]
     },
     prepare: prepare.bind(undefined, soc),
-    components: { listPending: listPending.bind(undefined, soc), selectCandidate, runCandidate,
+    components: { listPending: listPending.bind(undefined, soc), selectCandidate, runCandidate: runCandidate.bind(undefined, soc),
       finish(_input: Obj, _config: Obj, context: Context) { return summary(context) } },
   }
 }

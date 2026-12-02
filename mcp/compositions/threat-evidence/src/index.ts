@@ -6896,6 +6896,7 @@ async function freezeOperations(soc, config, signal, parent) {
 
 // mcp/compositions/threat-analysis/src/split.ts
 var snapshotId = "threat-evidence-snapshot";
+var factSources = ["graph", "edr_detail", "asset", "threat_intel", "history"];
 var outputSchema = {
   type: "object",
   required: ["run_id", "status"],
@@ -7033,6 +7034,8 @@ function prepareEvidence(soc) {
         const frozen = snapshot.files["five-source-output.json"];
         const evidence = frozen && JSON.parse(frozen);
         if (evidence && evidence.unified_event_id !== incident.incident_id) throw new Error("\u51BB\u7ED3\u4E94\u6E90\u7684\u4E8B\u4EF6\u8EAB\u4EFD\u4E0D\u7B26");
+        const references = evidence ? evidenceReferences(evidence.enriched_context) : [];
+        if (references.length) snapshot.references = references.map(({ ref, source, field }) => ({ ref, source, field }));
         const shared = context.shared;
         const body = JSON.stringify({ ...snapshot, contract: 1, algorithm: algorithmSource.sha256, fingerprints: shared.fingerprints });
         shared.evidence = { id: snapshotId, filename: "threat-evidence.json", contentType: "application/json", internal: true, body };
@@ -7041,7 +7044,12 @@ function prepareEvidence(soc) {
           ...info(incident),
           status: snapshot.route,
           judgement_id: incident.judgement_id,
-          ...evidence ? { evidence, evidence_sha256: snapshot.run.input_sha256, low_confidence_threshold: snapshot.threshold } : {},
+          ...evidence ? {
+            evidence,
+            evidence_references: references,
+            evidence_sha256: snapshot.run.input_sha256,
+            low_confidence_threshold: snapshot.threshold
+          } : {},
           ...snapshot.route === "fast" ? { verdict: snapshot.run.result.verdict } : {},
           ...snapshot.route === "failure" ? { error_code: snapshot.run.error_type ?? "EvidenceUnavailable" } : {}
         };
@@ -7051,6 +7059,32 @@ function prepareEvidence(soc) {
       return context?.shared.evidence ? [context.shared.evidence] : [];
     }
   };
+}
+function evidenceReferences(evidence) {
+  const references = [];
+  for (const source of factSources) {
+    let collect = function(value, path, depth) {
+      if (references.length - first >= 10 || depth > 12 || path.length > 240) return;
+      if (typeof value === "boolean" || typeof value === "number" || typeof value === "string" && value.trim()) {
+        if (path) references.push({
+          ref: `R${String(references.length + 1).padStart(3, "0")}`,
+          source,
+          field: path,
+          preview: typeof value === "string" && value.length > 120 ? value.slice(0, 120) + "\u2026" : value
+        });
+      } else if (value && typeof value === "object") {
+        for (const [key, item] of Object.entries(value)) {
+          if (references.length - first >= 10) break;
+          if (!key || /[.\[\]]/.test(key) || /^(?:entity_ref|node_id|activity_id|event_type|rule_id|rule_name)$/i.test(key)) continue;
+          if (Array.isArray(value) && !path) continue;
+          collect(item, Array.isArray(value) ? `${path}[${key}]` : path ? `${path}.${key}` : key, depth + 1);
+        }
+      }
+    };
+    const first = references.length;
+    collect(evidence?.[source], "", 0);
+  }
+  return references;
 }
 export {
   prepareEvidence as create

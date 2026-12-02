@@ -6930,6 +6930,7 @@ async function freezeOperations(soc, config, signal, parent) {
 // mcp/compositions/threat-analysis/src/split.ts
 var evidenceSource = "threat-evidence";
 var snapshotId = "threat-evidence-snapshot";
+var factSources = ["graph", "edr_detail", "asset", "threat_intel", "history"];
 var json = { type: "object", additionalProperties: true };
 var outputSchema = {
   type: "object",
@@ -7003,6 +7004,46 @@ var choice = (kind, required = [], properties = {}) => ({
 });
 var evidenceDigest = { type: "string", pattern: "^[a-f0-9]{64}$" };
 var failureReason = { type: "string", enum: ["EvidenceUnavailable", "ModelUnavailable", "NoValidJudgement"] };
+function restoreEvidenceValues(snapshot, outcome) {
+  if (snapshot.route !== "full" || outcome.kind !== "result") return;
+  const frozen = JSON.parse(snapshot.files["five-source-output.json"]);
+  const evidence = frozen.enriched_context;
+  const judgement = outcome.judgement;
+  if (!Object.hasOwn(judgement, "unified_event_id")) judgement.unified_event_id = frozen.unified_event_id;
+  if (judgement.primary_claim && !Object.hasOwn(judgement.primary_claim, "type"))
+    judgement.primary_claim.type = frozen.event_snapshot?.judgement_target?.claim_type;
+  const { key_claims, counter_evidence } = judgement;
+  const index = new Map(snapshot.references?.map((row) => [row.ref, row]) ?? []);
+  const refs = [
+    ...Array.isArray(key_claims) ? key_claims.flatMap((claim) => Array.isArray(claim?.evidence) ? claim.evidence : []) : [],
+    ...Array.isArray(counter_evidence) ? counter_evidence : []
+  ];
+  for (const ref of refs) {
+    if (!ref || typeof ref !== "object") continue;
+    if (Object.hasOwn(ref, "ref")) {
+      const saved = index.get(ref.ref);
+      if (!saved || ["source", "field", "value"].some((key) => Object.hasOwn(ref, key)))
+        throw new Error("\u8BC1\u636E\u7F16\u53F7\u672A\u5728\u672C\u6B21\u53D6\u8BC1\u767B\u8BB0\uFF0C\u6216\u4E0E\u539F\u5B57\u6BB5\u5F15\u7528\u6DF7\u7528");
+      ref.source = saved.source;
+      ref.field = saved.field;
+      delete ref.ref;
+    }
+    if (Object.hasOwn(ref, "value")) continue;
+    const { source, field } = ref;
+    if (!factSources.includes(source) || typeof field !== "string" || !/^[^.\[\]]+(?:\.[^.\[\]]+|\[\d+\])*$/.test(field)) continue;
+    let value = evidence?.[source];
+    for (const [, key, index2] of field.matchAll(/([^.\[\]]+)|\[(\d+)\]/g)) {
+      const part = index2 ?? key;
+      if (!value || typeof value !== "object" || (Array.isArray(value) ? !/^\d+$/.test(part) : index2 !== void 0)) {
+        value = void 0;
+        break;
+      }
+      const property = Array.isArray(value) ? Number(part) : part;
+      value = Object.hasOwn(value, property) ? value[property] : void 0;
+    }
+    if (value !== void 0) ref.value = value;
+  }
+}
 function submitJudgement(soc) {
   const cases = caseStore(soc);
   function info(context, state) {
@@ -7014,7 +7055,7 @@ function submitJudgement(soc) {
       run_id: runId,
       outcome: {
         type: "object",
-        description: "JSON \u5BF9\u8C61\u3002kind \u4E3A result \u65F6\u63D0\u4EA4\u540C\u6B21\u8BC1\u636E\u6307\u7EB9\u548C\u7814\u5224\u5BF9\u8C61\uFF0C\u4E3A fast \u65F6\u4F7F\u7528\u51BB\u7ED3\u540D\u5355\u7ED3\u8BBA\uFF0C\u4E3A failure \u65F6\u586B\u5199\u5931\u8D25\u539F\u56E0\u3002",
+        description: "JSON \u5BF9\u8C61\u3002result \u63D0\u4EA4\u540C\u6B21\u8BC1\u636E\u6307\u7EB9\u548C\u7814\u5224\uFF0C\u4F18\u5148\u5F15\u7528\u53D6\u8BC1\u56DE\u6267\u7684 ref\uFF1B\u4E5F\u53EF\u586B source \u548C field\uFF0C\u539F\u503C\u7531\u7F16\u6392\u8BFB\u53D6\u3002fast \u4F7F\u7528\u540D\u5355\u7ED3\u8BBA\uFF0Cfailure \u586B\u5199\u5931\u8D25\u539F\u56E0\u3002",
         properties: {
           kind: { type: "string", enum: ["result", "fast", "failure"] },
           evidence_sha256: evidenceDigest,
@@ -7047,6 +7088,12 @@ function submitJudgement(soc) {
       },
       async validate(_input, _config, context) {
         const state = cases.get(context), { incident, snapshot, outcome } = state;
+        try {
+          restoreEvidenceValues(snapshot, outcome);
+        } catch (error) {
+          await state.close?.();
+          return { ...receipt("invalid", context, incident), error: error instanceof Error ? error.message : "\u8BF7\u6838\u5BF9\u672C\u6848\u8BC1\u636E\u5F15\u7528" };
+        }
         const validation = await state.worker.step("restore", { snapshot, outcome });
         if (validation.error || validation.phase !== "write") {
           await state.close?.();

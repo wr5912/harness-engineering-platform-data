@@ -3,7 +3,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import test from 'node:test'
 import { create, incidentIds } from '../src/index.ts'
 import { fixedOperation, operations } from '../src/soc.ts'
-import { prepareEvidence, submitJudgement } from '../src/split.ts'
+import { evidenceReferences, prepareEvidence, restoreEvidenceValues, submitJudgement } from '../src/split.ts'
 
 const FIRST = 'INC-20261010-000001'
 const SECOND = 'INC-20261010-000002'
@@ -179,6 +179,38 @@ test('固定父流程只经共享运行身份接收原件，不把正文序列�
   const [item] = result.results
   assert.equal(map.get(item.report.id).body, artifacts[0].body)
   assert.deepEqual(JSON.parse(JSON.stringify(shared)).threat_artifacts, {})
+})
+
+test('仅从同案冻结路径补充原值，保留错误的显式值供校验拒绝', () => {
+  const image = String.raw`C:\Windows\System32\example.exe`
+  const frozen = { unified_event_id: FIRST, event_snapshot: { judgement_target: { claim_type: '行为核查' } },
+    enriched_context: { edr_detail: { entities: [{ processes: [{ image, active: false }] }] } } }
+  const references = evidenceReferences(frozen.enriched_context)
+  assert.deepEqual(references.map(({ ref, preview }) => [ref, preview]), [['R001', image], ['R002', false]])
+  const snapshot = { route: 'full', references, files: { 'five-source-output.json': JSON.stringify(frozen) } }
+  const edr = field => ({ source: 'edr_detail', field })
+  const exact = edr('entities[0].processes[0].image')
+  const supplied = { ...exact, value: '另一个文件' }
+  const missing = edr('entities[0].processes[1].image')
+  const counter = { ref: 'R002', fact: '未运行' }
+  const malformed = edr('entities..0.processes[0].image')
+  const outcome = { kind: 'result', judgement: {
+    primary_claim: { result: '证据不足' }, key_claims: [{ evidence: [exact, supplied, missing, malformed] }],
+    counter_evidence: [counter],
+  } }
+  restoreEvidenceValues(snapshot, outcome)
+  assert.equal(exact.value, image)
+  assert.deepEqual(counter, { ...edr('entities[0].processes[0].active'), value: false, fact: '未运行' })
+  assert.equal(outcome.judgement.unified_event_id, FIRST)
+  assert.equal(outcome.judgement.primary_claim.type, '行为核查')
+  assert.equal(supplied.value, '另一个文件')
+  assert.ok([missing, malformed].every(ref => !Object.hasOwn(ref, 'value')))
+  for (const ref of [{ ref: 'R999' }, { ref: 'R001', value: image }]) {
+    const invalid = { kind: 'result', judgement: { key_claims: [{ evidence: [ref] }] } }
+    assert.throws(() => restoreEvidenceValues(snapshot, invalid), /证据编号/)
+  }
+  assert.ok(evidenceReferences({ edr_detail: { rows: Array(100).fill(image.repeat(20)) } })
+    .every(({ preview }, i, all) => all.length === 10 && preview.length === 121))
 })
 
 test('拆分流程冻结快判，错误引用无写入，终态只回写一次并保留回执未知', async () => {

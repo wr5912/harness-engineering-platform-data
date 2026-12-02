@@ -96,7 +96,8 @@ async def verify(client, process, graph, scenario, terminal, reason, count, atte
     assert callback.completed.count("list-pending") == 1, callback.completed
     assert callback.completed.count("select") == callback.completed.count("analyze") == count, callback.completed
     observations = (await callback.request({"action": "test-observations"}))["value"]
-    assert observations["events"] == ["describe", "get"], observations
+    expected_reads = 10 if scenario == "all_conflict" else 1
+    assert observations["events"] == ["describe"] + ["get"] * expected_reads, observations
     assert observations["calls"] == [f"INC-20260101-{i:06d}" for i in range(1, count + 1)], observations
     print(f"{scenario}: {terminal}, {count} fixture calls", flush=True)
 
