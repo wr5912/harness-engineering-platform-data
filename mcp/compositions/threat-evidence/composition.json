@@ -1,0 +1,77 @@
+{
+  "id": "threat-evidence",
+  "versions": [
+    {
+      "versionId": "05d41903680b33f2e56b40d20bded14d3d4806f10ca5ed2f966fbee81f961d13",
+      "publishedAt": "2026-12-02T08:30:12.126Z",
+      "config": {
+        "toolName": "prepare_threat_evidence",
+        "title": "准备威胁研判证据",
+        "description": "认领单个已确认事件，按名单和五源证据选择研判路径，冻结同案证据并返回运行标识。",
+        "connectionId": "platform-compositions",
+        "readonly": false,
+        "implementation": "059ac374c4ec3acbb0f3a2fac48240be369b266ab38d59861036b2b292e4a2ba",
+        "workflow": "threat-evidence",
+        "connections": {
+          "correlate": "ai-soc-correlate",
+          "detect": "ai-soc-detect",
+          "event": "ai-soc-event",
+          "master": "ai-soc-master",
+          "ingest": "ai-soc-ingest",
+          "graph": "ai-soc-graph"
+        },
+        "kind": "workflow",
+        "engine": "lfx",
+        "flowDigest": "a15db3fa0d99b93fe9683fdf2ff7b1231e69399c738a1ececa59517568d6a0ff"
+      },
+      "implementationDigest": "059ac374c4ec3acbb0f3a2fac48240be369b266ab38d59861036b2b292e4a2ba"
+    },
+    {
+      "versionId": "0b4213927433ab8c780eeeee128ee6e58cce4f84b4fd3854134434b6ad7b9b9b",
+      "publishedAt": "2026-12-02T08:47:11.469Z",
+      "config": {
+        "toolName": "prepare_threat_evidence",
+        "title": "准备威胁研判证据",
+        "description": "认领单个已确认事件，按名单和五源证据选择研判路径，冻结同案证据并返回运行标识。",
+        "connectionId": "platform-compositions",
+        "readonly": false,
+        "implementation": "2f4b6b1ad02eb67eec58050485f8bd8c0a51eef9696d0381542cb06b2e67c905",
+        "workflow": "threat-evidence",
+        "connections": {
+          "correlate": "ai-soc-correlate",
+          "detect": "ai-soc-detect",
+          "event": "ai-soc-event",
+          "master": "ai-soc-master",
+          "ingest": "ai-soc-ingest",
+          "graph": "ai-soc-graph"
+        },
+        "kind": "workflow",
+        "engine": "lfx",
+        "flowDigest": "2b2a6160ba37c43f9c362e8f468fd8028a582081ac5302346c2511f7eeefab6e"
+      },
+      "implementationDigest": "2f4b6b1ad02eb67eec58050485f8bd8c0a51eef9696d0381542cb06b2e67c905"
+    }
+  ],
+  "published": {
+    "toolName": "prepare_threat_evidence",
+    "title": "准备威胁研判证据",
+    "description": "认领单个已确认事件，按名单和五源证据选择研判路径，冻结同案证据并返回运行标识。",
+    "connectionId": "platform-compositions",
+    "readonly": false,
+    "implementation": "2f4b6b1ad02eb67eec58050485f8bd8c0a51eef9696d0381542cb06b2e67c905",
+    "workflow": "threat-evidence",
+    "connections": {
+      "correlate": "ai-soc-correlate",
+      "detect": "ai-soc-detect",
+      "event": "ai-soc-event",
+      "master": "ai-soc-master",
+      "ingest": "ai-soc-ingest",
+      "graph": "ai-soc-graph"
+    },
+    "kind": "workflow",
+    "engine": "lfx",
+    "flowDigest": "2b2a6160ba37c43f9c362e8f468fd8028a582081ac5302346c2511f7eeefab6e",
+    "publishedAt": "2026-12-02T08:47:11.469Z"
+  },
+  "publishedVersionId": "0b4213927433ab8c780eeeee128ee6e58cce4f84b4fd3854134434b6ad7b9b9b"
+}

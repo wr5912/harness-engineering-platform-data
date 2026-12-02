@@ -73,12 +73,12 @@ export function startWorker(root: string, identity: { incident_id: string; run_i
   }
   send({ ...identity, directory: root, model })
   return {
-    step(phase: string) {
+    step(phase: string, value?: Value) {
       signal.throwIfAborted()
       return new Promise<Value>((resolve, reject) => {
         if (pending) return reject(new Error('同一案内阶段正在运行'))
         pending = { resolve, reject }
-        try { send({ phase }) } catch { fail() }
+        try { send({ phase, value }) } catch { fail() }
       })
     },
     async close() {

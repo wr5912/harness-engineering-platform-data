@@ -3,6 +3,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import test from 'node:test'
 import { create, incidentIds } from '../src/index.ts'
 import { fixedOperation, operations } from '../src/soc.ts'
+import { prepareEvidence, submitJudgement } from '../src/split.ts'
 
 const FIRST = 'INC-20261010-000001'
 const SECOND = 'INC-20261010-000002'
@@ -65,7 +66,7 @@ function fixture(options = {}) {
     const result = await components.finishBatch({ items: results }, config, context)
     return { result, artifacts: workflow.artifacts(result, context), shared }
   }
-  return { run, calls, models, nodes }
+  return { run, calls, models, nodes, soc }
 }
 
 test('单件与批量互斥、保序去重，禁止缩短或改写事件 ID', () => {
@@ -178,4 +179,55 @@ test('固定父流程只经共享运行身份接收原件，不把正文序列�
   const [item] = result.results
   assert.equal(map.get(item.report.id).body, artifacts[0].body)
   assert.deepEqual(JSON.parse(JSON.stringify(shared)).threat_artifacts, {})
+})
+
+test('拆分流程冻结快判，错误引用无写入，终态只回写一次并保留回执未知', async () => {
+  for (const lostWrite of [false, true]) {
+    const f = fixture({ lostWrite }), prepare = prepareEvidence(f.soc), submit = submitJudgement(f.soc)
+    const signal = AbortSignal.timeout(10_000)
+    async function context(workflow) {
+      return { shared: await workflow.prepare({}, config, signal), signal, sessionScoped: true,
+        runId: `run-${randomUUID()}`, nodeId: 'result', call: fn => fn(), progress() {} }
+    }
+    const prepared = await context(prepare)
+    const claimed = await prepare.components.claim({ incident_id: FIRST }, config, prepared)
+    assert.equal(claimed.phase, 'basic')
+    const basic = await prepare.components.basic(claimed, config, prepared)
+    assert.equal(basic.phase, 'freeze')
+    const evidence = await prepare.components.freeze(basic, config, prepared)
+    assert.equal(evidence.status, 'fast')
+    assert.equal(evidence.claim_status, 'claimed')
+    const [snapshot] = prepare.artifacts(evidence, prepared)
+    assert.equal(snapshot.internal, true)
+    const input = { run_id: evidence.run_id, outcome: { kind: 'fast' } }
+    await assert.rejects(submit.components.loadSnapshot(input, config, await context(submit)), /原取证会话权限/)
+    let terminal
+    async function execute(request) {
+      const delivery = await context(submit)
+      delivery.inputArtifact = (id, name) => {
+        assert.deepEqual([id, name], ['threat-evidence', snapshot.id])
+        return snapshot
+      }
+      delivery.once = async (_key, call) => terminal ??= { state: 'responded', result: await call(), runId: delivery.runId }
+      const loaded = await submit.components.loadSnapshot(request, config, delivery)
+      const validated = await submit.components.validate(loaded, config, delivery)
+      if (validated.phase === 'invalid') return { result: submit.components.finishInvalid(validated, config, delivery), delivery }
+      const written = await submit.components.write(validated, config, delivery)
+      const finish = written.phase === 'prior' ? submit.components.finishPrior : submit.components.deliver
+      return { result: finish(written, config, delivery), delivery }
+    }
+    await assert.rejects(execute({ ...input, outcome: { kind: 'result', evidence_sha256: '0'.repeat(64) } }), /证据指纹/)
+    const validation = await execute({ ...input, outcome: { kind: 'failure', reason: 'NoValidJudgement' } })
+    assert.equal(validation.result.status, 'validation_failed')
+    assert.deepEqual(f.calls.filter(([name]) => [WRITE, FAIL].includes(name)), [])
+    const { result: receipt, delivery } = await execute(input)
+    assert.equal(receipt.status, lostWrite ? 'unknown' : 'completed')
+    const { result: replay } = await execute(input)
+    assert.equal(replay.status, lostWrite ? 'unknown' : 'duplicate')
+    assert.equal(replay.original_run_id, delivery.runId)
+    const writes = f.calls.filter(([name]) => [WRITE, FAIL].includes(name))
+    assert.equal(writes.length, 1)
+    assert.equal(writes[0][0], WRITE)
+    assert.equal(submit.artifacts(receipt, delivery)[0].body, writes[0][1].body.reportHtml)
+  }
 })

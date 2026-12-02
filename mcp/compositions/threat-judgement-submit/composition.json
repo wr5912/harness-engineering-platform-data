@@ -1,0 +1,77 @@
+{
+  "id": "threat-judgement-submit",
+  "versions": [
+    {
+      "versionId": "eaedbb37e628c221c2bd6b5e4b1880a9d6baf141c52d346cd11686754d370554",
+      "publishedAt": "2026-12-02T08:30:56.545Z",
+      "config": {
+        "toolName": "submit_threat_judgement",
+        "title": "提交威胁研判",
+        "description": "校验原取证会话、证据指纹和结构化研判，归档报告并按原研判号回写 SOC。",
+        "connectionId": "platform-compositions",
+        "readonly": false,
+        "implementation": "42591c92a5c5d3ef0c65a7ec9263ad1ba11652fe9bc132cf1d11fc76bfdbc91b",
+        "workflow": "threat-judgement-submit",
+        "connections": {
+          "correlate": "ai-soc-correlate",
+          "detect": "ai-soc-detect",
+          "event": "ai-soc-event",
+          "master": "ai-soc-master",
+          "ingest": "ai-soc-ingest",
+          "graph": "ai-soc-graph"
+        },
+        "kind": "workflow",
+        "engine": "lfx",
+        "flowDigest": "3ca86daf47b4d5a367127da1e1bbdade1bb0a55134a68cf1ff27253fe316b1f0"
+      },
+      "implementationDigest": "42591c92a5c5d3ef0c65a7ec9263ad1ba11652fe9bc132cf1d11fc76bfdbc91b"
+    },
+    {
+      "versionId": "d502a97da6f4f1720a0e1d2a5f6257b772878cb97005a889e0c4a3191bb80ea6",
+      "publishedAt": "2026-12-02T08:47:52.041Z",
+      "config": {
+        "toolName": "submit_threat_judgement",
+        "title": "提交威胁研判",
+        "description": "校验原取证会话、证据指纹和结构化研判，归档报告并按原研判号回写 SOC。",
+        "connectionId": "platform-compositions",
+        "readonly": false,
+        "implementation": "ac065db86db4f889b27d2c02af00f6d63dbe6134351458efe1653de03a982f25",
+        "workflow": "threat-judgement-submit",
+        "connections": {
+          "correlate": "ai-soc-correlate",
+          "detect": "ai-soc-detect",
+          "event": "ai-soc-event",
+          "master": "ai-soc-master",
+          "ingest": "ai-soc-ingest",
+          "graph": "ai-soc-graph"
+        },
+        "kind": "workflow",
+        "engine": "lfx",
+        "flowDigest": "9e16f58864f3399c0c6967c5561e683e01cbe2c6e246203bb0f9208878712bc3"
+      },
+      "implementationDigest": "ac065db86db4f889b27d2c02af00f6d63dbe6134351458efe1653de03a982f25"
+    }
+  ],
+  "published": {
+    "toolName": "submit_threat_judgement",
+    "title": "提交威胁研判",
+    "description": "校验原取证会话、证据指纹和结构化研判，归档报告并按原研判号回写 SOC。",
+    "connectionId": "platform-compositions",
+    "readonly": false,
+    "implementation": "ac065db86db4f889b27d2c02af00f6d63dbe6134351458efe1653de03a982f25",
+    "workflow": "threat-judgement-submit",
+    "connections": {
+      "correlate": "ai-soc-correlate",
+      "detect": "ai-soc-detect",
+      "event": "ai-soc-event",
+      "master": "ai-soc-master",
+      "ingest": "ai-soc-ingest",
+      "graph": "ai-soc-graph"
+    },
+    "kind": "workflow",
+    "engine": "lfx",
+    "flowDigest": "9e16f58864f3399c0c6967c5561e683e01cbe2c6e246203bb0f9208878712bc3",
+    "publishedAt": "2026-12-02T08:47:52.041Z"
+  },
+  "publishedVersionId": "d502a97da6f4f1720a0e1d2a5f6257b772878cb97005a889e0c4a3191bb80ea6"
+}

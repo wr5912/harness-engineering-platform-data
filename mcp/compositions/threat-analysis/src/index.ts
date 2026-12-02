@@ -5,7 +5,7 @@ import { aliases, claimOperation, envelope, fixedOperation, operations, verifyOp
 type Value = Record<string, any>
 type Route = { provider: string; model: string; reasoningEffort?: string }
 type Artifact = { id: string; filename: string; contentType: string; body: string }
-type Soc = ((connection: string, name: string, args: Value, signal: AbortSignal, fingerprint: string) => Promise<unknown>) & {
+export type Soc = ((connection: string, name: string, args: Value, signal: AbortSignal, fingerprint: string) => Promise<unknown>) & {
   requireThreatReasoner?: () => unknown
   askThreatReasoner?: (entry: any, incident: Incident, phase: 'infer' | 'rules', request: Value, signal: AbortSignal) => Promise<Value>
   fingerprint?: (id: string) => string
@@ -13,19 +13,19 @@ type Soc = ((connection: string, name: string, args: Value, signal: AbortSignal,
   threatModelRoute?: (options: Value | undefined, signal: AbortSignal) => Promise<Route>
   inferThreatFrozen?: (route: Route, request: Value, signal: AbortSignal) => Promise<Value>
 }
-type Incident = {
+export type Incident = {
   incident_id: string; run_id: string; judgement_id?: string; phase: string; claim_status?: string;
   worker?: ReturnType<typeof startWorker>; busy?: boolean; result?: Value; writes: Set<string>
 }
 type Shared = { scope: { incident_ids: string[] }; route: Route; reasoner?: unknown; fingerprints: Record<string, string>;
   threat_artifacts: Map<string, Artifact>; cases: Map<string, Incident>; admissions: Set<string>;
   workspace?: Awaited<ReturnType<typeof openWorkspace>>; allow: Set<string> }
-type Context = { runId: string; nodeId: string; signal: AbortSignal; shared: Shared;
+export type Context = { runId: string; nodeId: string; signal: AbortSignal; shared: Shared;
   call<T>(fn: () => Promise<T>): Promise<T>; progress(value: Value): void }
 type Preparation = Pick<Context, 'call'> & Partial<Pick<Context, 'shared'>>
 const maxBatch = 10
-const incidentId = { type: 'string', pattern: '^INC-[0-9]{8}-[0-9]{6}$' }
-const runId = { type: 'string', pattern: '^run-[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$' }
+export const incidentId = { type: 'string', pattern: '^INC-[0-9]{8}-[0-9]{6}$' }
+export const runId = { type: 'string', pattern: '^run-[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$' }
 const contentType = 'text/html; charset=utf-8'
 export const inputSchema = { type: 'object', additionalProperties: false,
   properties: { incident_id: incidentId, incident_ids: { type: 'array', minItems: 1, maxItems: maxBatch, items: incidentId } },
@@ -52,7 +52,7 @@ export function incidentIds(input: Value): string[] {
   }
   return [...new Set<string>(ids)]
 }
-function connection(config: Value, alias: string) {
+export function connection(config: Value, alias: string) {
   const bound = config.connections?.[alias]
   if (bound !== `ai-soc-${alias}`) throw new Error(`未绑定已登记的研判来源：${alias}`)
   return bound as string
@@ -78,7 +78,7 @@ function assertStage(input: Value, context: Context, phase: string) {
 function progress(context: Context, incident: Incident, stage: string, extra: Value = {}) {
   context.progress({ status: 'running', incident_id: incident.incident_id, result: { ...snapshotIdentity(incident), stage, ...extra } })
 }
-function admitReport(state: Incident, result: Value, html: unknown, shared: Shared) {
+export function admitReport(state: Incident, result: Value, html: unknown, shared: Pick<Shared, 'threat_artifacts'>) {
   const meta = result.delivery?.storage?.report
   if (meta?.status !== 'saved') return
   if (typeof html !== 'string') { result.report_status = 'not_saved'; return }
@@ -91,7 +91,7 @@ function admitReport(state: Incident, result: Value, html: unknown, shared: Shar
   shared.threat_artifacts.set(artifact.id, artifact)
   result.report = report
 }
-function projectResult(value: Value) {
+export function projectResult(value: Value) {
   const { result: _evidence, ...delivery } = value
   return delivery // 用户交付使用固定摘要；证据正文保留在同次 SOC resultJson 与报告中。
 }
@@ -141,7 +141,7 @@ function boundWrite(incident: Incident, operation: ReturnType<typeof fixedOperat
   incident.writes.add(incident.phase)
 }
 
-async function dependency(soc: Required<Soc>, kind: 'soc' | 'model', payload: Value, timeout: number,
+export async function dependency(soc: Required<Soc>, kind: 'soc' | 'model', payload: Value, timeout: number,
   incident: Incident, config: Value, context: Context) {
   const signal = AbortSignal.any([context.signal, AbortSignal.timeout(timeout * 1000)])
   if (kind === 'model') {
@@ -165,13 +165,13 @@ async function dependency(soc: Required<Soc>, kind: 'soc' | 'model', payload: Va
   return envelope(result, selected.write)
 }
 
-function assertAdapter(soc: Soc): asserts soc is Required<Soc> {
+export function assertAdapter(soc: Soc): asserts soc is Required<Soc> {
   if (!soc.threatCatalog || !soc.fingerprint) {
     throw new Error('当前运行环境未装载固定研判模型及操作目录；未认领事件')
   }
 }
 
-async function freezeOperations(soc: Required<Soc>, config: Value, signal: AbortSignal, parent?: Preparation) {
+export async function freezeOperations(soc: Required<Soc>, config: Value, signal: AbortSignal, parent?: Preparation) {
   const fingerprints: Record<string, string> = {}, allow = new Set<string>()
   async function work(alias: string) {
     const source = connection(config, alias), fingerprint = soc.fingerprint(source)

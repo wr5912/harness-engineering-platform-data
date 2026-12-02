@@ -1,0 +1,731 @@
+{
+  "name": "提交威胁研判",
+  "description": "校验原取证会话、证据指纹和结构化研判，归档报告并按原研判号回写 SOC。",
+  "metadata": {
+    "hep": {
+      "typescript": "src/index.ts"
+    }
+  },
+  "data": {
+    "nodes": [
+      {
+        "id": "input",
+        "type": "genericNode",
+        "position": {
+          "x": 0,
+          "y": 0
+        },
+        "data": {
+          "id": "input",
+          "type": "HepInput",
+          "node": {
+            "display_name": "研判输入",
+            "description": "使用本会话原取证 run_id 和 outcome。",
+            "template": {
+              "_type": "Component",
+              "code": {
+                "type": "code",
+                "name": "code",
+                "show": true,
+                "value": "from hep_lfx import HepInput as BaseComponent\n\n\nclass HepInput(BaseComponent):\n    display_name = '研判输入'\n"
+              }
+            },
+            "base_classes": [
+              "Data"
+            ],
+            "outputs": [
+              {
+                "name": "result",
+                "display_name": "输入",
+                "method": "build",
+                "types": [
+                  "Data"
+                ],
+                "selected": "Data",
+                "cache": false
+              }
+            ],
+            "is_output": false,
+            "metadata": {
+              "kind": "input"
+            }
+          }
+        }
+      },
+      {
+        "id": "load-snapshot",
+        "type": "genericNode",
+        "position": {
+          "x": 310,
+          "y": 0
+        },
+        "data": {
+          "id": "load-snapshot",
+          "type": "ThreatStep",
+          "node": {
+            "display_name": "读取并核对同案证据",
+            "description": "校验原会话、研判运行、证据指纹和 SOC 来源。",
+            "template": {
+              "_type": "Component",
+              "value": {
+                "type": "other",
+                "_input_type": "DataInput",
+                "show": true,
+                "name": "value",
+                "display_name": "输入",
+                "input_types": [
+                  "Data"
+                ],
+                "required": true,
+                "list": false
+              },
+              "code": {
+                "type": "code",
+                "name": "code",
+                "show": true,
+                "value": "from hep_lfx import HepComponent, component, payload\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\n\n\nclass ThreatStep(HepComponent):\n    display_name = '读取并核对同案证据'\n    inputs = [DataInput(name='value', required=True)]\n    outputs = [Output(name='result', method='build', cache=False)]\n\n    async def build(self) -> Data:\n        return Data(data=await component('loadSnapshot', payload(self.value), self._id))\n"
+              }
+            },
+            "base_classes": [
+              "Data"
+            ],
+            "outputs": [
+              {
+                "name": "result",
+                "display_name": "阶段回执",
+                "method": "build",
+                "types": [
+                  "Data"
+                ],
+                "selected": "Data",
+                "cache": false
+              }
+            ],
+            "is_output": false,
+            "metadata": {
+              "kind": "action"
+            }
+          }
+        }
+      },
+      {
+        "id": "validate",
+        "type": "genericNode",
+        "position": {
+          "x": 620,
+          "y": 0
+        },
+        "data": {
+          "id": "validate",
+          "type": "ThreatStep",
+          "node": {
+            "display_name": "校验结论和规则建议",
+            "description": "校验结构与证据引用，按现有门槛校验可选规则建议。",
+            "template": {
+              "_type": "Component",
+              "value": {
+                "type": "other",
+                "_input_type": "DataInput",
+                "show": true,
+                "name": "value",
+                "display_name": "输入",
+                "input_types": [
+                  "Data"
+                ],
+                "required": true,
+                "list": false
+              },
+              "code": {
+                "type": "code",
+                "name": "code",
+                "show": true,
+                "value": "from hep_lfx import HepComponent, component, payload\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\n\n\nclass ThreatStep(HepComponent):\n    display_name = '校验结论和规则建议'\n    inputs = [DataInput(name='value', required=True)]\n    outputs = [Output(name='result', method='build', cache=False)]\n\n    async def build(self) -> Data:\n        return Data(data=await component('validate', payload(self.value), self._id))\n"
+              }
+            },
+            "base_classes": [
+              "Data"
+            ],
+            "outputs": [
+              {
+                "name": "result",
+                "display_name": "阶段回执",
+                "method": "build",
+                "types": [
+                  "Data"
+                ],
+                "selected": "Data",
+                "cache": false
+              }
+            ],
+            "is_output": false,
+            "metadata": {
+              "kind": "action"
+            }
+          }
+        }
+      },
+      {
+        "id": "validation-route",
+        "type": "genericNode",
+        "position": {
+          "x": 930,
+          "y": 0
+        },
+        "data": {
+          "id": "validation-route",
+          "type": "ThreatPhase",
+          "node": {
+            "display_name": "检查校验结果",
+            "description": "结构化结论或失败处置有效时才进入写回。",
+            "template": {
+              "_type": "Component",
+              "value": {
+                "type": "other",
+                "_input_type": "DataInput",
+                "show": true,
+                "name": "value",
+                "display_name": "阶段回执",
+                "input_types": [
+                  "Data"
+                ],
+                "required": true,
+                "list": false
+              },
+              "code": {
+                "type": "code",
+                "name": "code",
+                "show": true,
+                "value": "from hep_lfx import HepComponent, payload\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\n\n\nclass ThreatPhase(HepComponent):\n    display_name = '检查校验结果'\n    inputs = [DataInput(name='value', required=True)]\n    outputs = [\n        Output(name='write', display_name='可以处置', method='route_write', group_outputs=True, cache=False),\n        Output(name='invalid', display_name='校验失败', method='route_invalid', group_outputs=True, cache=False),\n    ]\n\n    def route(self) -> Data:\n        selected = payload(self.value).get('phase')\n        choices = ('write', 'invalid')\n        if selected not in choices:\n            raise ValueError(f'意外的阶段回执：{selected!r}；预期 {choices}')\n        excluded = [name for name in choices if name != selected]\n        for name in excluded:\n            self.stop(name)\n        self.graph.exclude_branches_conditionally(self._id, excluded)\n        return self.value\n\n    def route_write(self) -> Data:\n        return self.route()\n\n    def route_invalid(self) -> Data:\n        return self.route()\n"
+              }
+            },
+            "base_classes": [
+              "Data"
+            ],
+            "outputs": [
+              {
+                "name": "write",
+                "display_name": "可以处置",
+                "method": "route_write",
+                "types": [
+                  "Data"
+                ],
+                "selected": "Data",
+                "cache": false,
+                "group_outputs": true
+              },
+              {
+                "name": "invalid",
+                "display_name": "校验失败",
+                "method": "route_invalid",
+                "types": [
+                  "Data"
+                ],
+                "selected": "Data",
+                "cache": false,
+                "group_outputs": true
+              }
+            ],
+            "is_output": false,
+            "metadata": {
+              "kind": "condition"
+            }
+          }
+        }
+      },
+      {
+        "id": "invalid",
+        "type": "genericNode",
+        "position": {
+          "x": 1240,
+          "y": -270
+        },
+        "data": {
+          "id": "invalid",
+          "type": "ThreatStep",
+          "node": {
+            "display_name": "返回校验错误",
+            "description": "保留错误供同一会话修正后提交。",
+            "template": {
+              "_type": "Component",
+              "value": {
+                "type": "other",
+                "_input_type": "DataInput",
+                "show": true,
+                "name": "value",
+                "display_name": "输入",
+                "input_types": [
+                  "Data"
+                ],
+                "required": true,
+                "list": false
+              },
+              "code": {
+                "type": "code",
+                "name": "code",
+                "show": true,
+                "value": "from hep_lfx import HepComponent, component, payload\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\n\n\nclass ThreatStep(HepComponent):\n    display_name = '返回校验错误'\n    inputs = [DataInput(name='value', required=True)]\n    outputs = [Output(name='result', method='build', cache=False)]\n\n    async def build(self) -> Data:\n        return Data(data=await component('finishInvalid', payload(self.value), self._id))\n"
+              }
+            },
+            "base_classes": [
+              "Data"
+            ],
+            "outputs": [
+              {
+                "name": "result",
+                "display_name": "结果",
+                "method": "build",
+                "types": [
+                  "Data"
+                ],
+                "selected": "Data",
+                "cache": false
+              }
+            ],
+            "is_output": true,
+            "metadata": {
+              "kind": "output"
+            }
+          }
+        }
+      },
+      {
+        "id": "write",
+        "type": "genericNode",
+        "position": {
+          "x": 1240,
+          "y": 0
+        },
+        "data": {
+          "id": "write",
+          "type": "ThreatStep",
+          "node": {
+            "display_name": "生成报告并按原研判号写回 SOC",
+            "description": "防重后执行正式结果或失败回写，保留真实回执。",
+            "template": {
+              "_type": "Component",
+              "value": {
+                "type": "other",
+                "_input_type": "DataInput",
+                "show": true,
+                "name": "value",
+                "display_name": "输入",
+                "input_types": [
+                  "Data"
+                ],
+                "required": true,
+                "list": false
+              },
+              "code": {
+                "type": "code",
+                "name": "code",
+                "show": true,
+                "value": "from hep_lfx import HepComponent, component, payload\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\n\n\nclass ThreatStep(HepComponent):\n    display_name = '生成报告并按原研判号写回 SOC'\n    inputs = [DataInput(name='value', required=True)]\n    outputs = [Output(name='result', method='build', cache=False)]\n\n    async def build(self) -> Data:\n        return Data(data=await component('write', payload(self.value), self._id))\n"
+              }
+            },
+            "base_classes": [
+              "Data"
+            ],
+            "outputs": [
+              {
+                "name": "result",
+                "display_name": "阶段回执",
+                "method": "build",
+                "types": [
+                  "Data"
+                ],
+                "selected": "Data",
+                "cache": false
+              }
+            ],
+            "is_output": false,
+            "metadata": {
+              "kind": "action"
+            }
+          }
+        }
+      },
+      {
+        "id": "write-route",
+        "type": "genericNode",
+        "position": {
+          "x": 1550,
+          "y": 0
+        },
+        "data": {
+          "id": "write-route",
+          "type": "ThreatPhase",
+          "node": {
+            "display_name": "检查本次回执",
+            "description": "本次执行后交付报告及状态；已有操作则返回原运行。",
+            "template": {
+              "_type": "Component",
+              "value": {
+                "type": "other",
+                "_input_type": "DataInput",
+                "show": true,
+                "name": "value",
+                "display_name": "阶段回执",
+                "input_types": [
+                  "Data"
+                ],
+                "required": true,
+                "list": false
+              },
+              "code": {
+                "type": "code",
+                "name": "code",
+                "show": true,
+                "value": "from hep_lfx import HepComponent, payload\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\n\n\nclass ThreatPhase(HepComponent):\n    display_name = '检查本次回执'\n    inputs = [DataInput(name='value', required=True)]\n    outputs = [\n        Output(name='deliver', display_name='本次有结果', method='route_deliver', group_outputs=True, cache=False),\n        Output(name='prior', display_name='重复或已有回执待核对', method='route_prior', group_outputs=True, cache=False),\n    ]\n\n    def route(self) -> Data:\n        selected = payload(self.value).get('phase')\n        choices = ('deliver', 'prior')\n        if selected not in choices:\n            raise ValueError(f'意外的阶段回执：{selected!r}；预期 {choices}')\n        excluded = [name for name in choices if name != selected]\n        for name in excluded:\n            self.stop(name)\n        self.graph.exclude_branches_conditionally(self._id, excluded)\n        return self.value\n\n    def route_deliver(self) -> Data:\n        return self.route()\n\n    def route_prior(self) -> Data:\n        return self.route()\n"
+              }
+            },
+            "base_classes": [
+              "Data"
+            ],
+            "outputs": [
+              {
+                "name": "deliver",
+                "display_name": "本次有结果",
+                "method": "route_deliver",
+                "types": [
+                  "Data"
+                ],
+                "selected": "Data",
+                "cache": false,
+                "group_outputs": true
+              },
+              {
+                "name": "prior",
+                "display_name": "重复或已有回执待核对",
+                "method": "route_prior",
+                "types": [
+                  "Data"
+                ],
+                "selected": "Data",
+                "cache": false,
+                "group_outputs": true
+              }
+            ],
+            "is_output": false,
+            "metadata": {
+              "kind": "condition"
+            }
+          }
+        }
+      },
+      {
+        "id": "original",
+        "type": "genericNode",
+        "position": {
+          "x": 1860,
+          "y": -270
+        },
+        "data": {
+          "id": "original",
+          "type": "ThreatStep",
+          "node": {
+            "display_name": "返回原运行",
+            "description": "提供原运行标识及重复或未知状态。",
+            "template": {
+              "_type": "Component",
+              "value": {
+                "type": "other",
+                "_input_type": "DataInput",
+                "show": true,
+                "name": "value",
+                "display_name": "输入",
+                "input_types": [
+                  "Data"
+                ],
+                "required": true,
+                "list": false
+              },
+              "code": {
+                "type": "code",
+                "name": "code",
+                "show": true,
+                "value": "from hep_lfx import HepComponent, component, payload\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\n\n\nclass ThreatStep(HepComponent):\n    display_name = '返回原运行'\n    inputs = [DataInput(name='value', required=True)]\n    outputs = [Output(name='result', method='build', cache=False)]\n\n    async def build(self) -> Data:\n        return Data(data=await component('finishPrior', payload(self.value), self._id))\n"
+              }
+            },
+            "base_classes": [
+              "Data"
+            ],
+            "outputs": [
+              {
+                "name": "result",
+                "display_name": "结果",
+                "method": "build",
+                "types": [
+                  "Data"
+                ],
+                "selected": "Data",
+                "cache": false
+              }
+            ],
+            "is_output": true,
+            "metadata": {
+              "kind": "output"
+            }
+          }
+        }
+      },
+      {
+        "id": "deliver",
+        "type": "genericNode",
+        "position": {
+          "x": 1860,
+          "y": 0
+        },
+        "data": {
+          "id": "deliver",
+          "type": "ThreatStep",
+          "node": {
+            "display_name": "交付报告和 SOC 回执",
+            "description": "核对报告原件并向原会话交付，保留独立的 SOC 保存状态。",
+            "template": {
+              "_type": "Component",
+              "value": {
+                "type": "other",
+                "_input_type": "DataInput",
+                "show": true,
+                "name": "value",
+                "display_name": "输入",
+                "input_types": [
+                  "Data"
+                ],
+                "required": true,
+                "list": false
+              },
+              "code": {
+                "type": "code",
+                "name": "code",
+                "show": true,
+                "value": "from hep_lfx import HepComponent, component, payload\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\n\n\nclass ThreatStep(HepComponent):\n    display_name = '交付报告和 SOC 回执'\n    inputs = [DataInput(name='value', required=True)]\n    outputs = [Output(name='result', method='build', cache=False)]\n\n    async def build(self) -> Data:\n        return Data(data=await component('deliver', payload(self.value), self._id))\n"
+              }
+            },
+            "base_classes": [
+              "Data"
+            ],
+            "outputs": [
+              {
+                "name": "result",
+                "display_name": "结果",
+                "method": "build",
+                "types": [
+                  "Data"
+                ],
+                "selected": "Data",
+                "cache": false
+              }
+            ],
+            "is_output": true,
+            "metadata": {
+              "kind": "output"
+            }
+          }
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "input-result-load-snapshot",
+        "source": "input",
+        "target": "load-snapshot",
+        "sourceHandle": "result",
+        "targetHandle": "value",
+        "data": {
+          "sourceHandle": {
+            "id": "input",
+            "name": "result",
+            "dataType": "Data",
+            "output_types": [
+              "Data"
+            ]
+          },
+          "targetHandle": {
+            "id": "load-snapshot",
+            "fieldName": "value",
+            "inputTypes": [
+              "Data"
+            ],
+            "type": "DataInput"
+          }
+        }
+      },
+      {
+        "id": "load-snapshot-result-validate",
+        "source": "load-snapshot",
+        "target": "validate",
+        "sourceHandle": "result",
+        "targetHandle": "value",
+        "data": {
+          "sourceHandle": {
+            "id": "load-snapshot",
+            "name": "result",
+            "dataType": "Data",
+            "output_types": [
+              "Data"
+            ]
+          },
+          "targetHandle": {
+            "id": "validate",
+            "fieldName": "value",
+            "inputTypes": [
+              "Data"
+            ],
+            "type": "DataInput"
+          }
+        }
+      },
+      {
+        "id": "validate-result-validation-route",
+        "source": "validate",
+        "target": "validation-route",
+        "sourceHandle": "result",
+        "targetHandle": "value",
+        "data": {
+          "sourceHandle": {
+            "id": "validate",
+            "name": "result",
+            "dataType": "Data",
+            "output_types": [
+              "Data"
+            ]
+          },
+          "targetHandle": {
+            "id": "validation-route",
+            "fieldName": "value",
+            "inputTypes": [
+              "Data"
+            ],
+            "type": "DataInput"
+          }
+        }
+      },
+      {
+        "id": "validation-route-invalid-invalid",
+        "source": "validation-route",
+        "target": "invalid",
+        "sourceHandle": "invalid",
+        "targetHandle": "value",
+        "data": {
+          "sourceHandle": {
+            "id": "validation-route",
+            "name": "invalid",
+            "dataType": "Data",
+            "output_types": [
+              "Data"
+            ]
+          },
+          "targetHandle": {
+            "id": "invalid",
+            "fieldName": "value",
+            "inputTypes": [
+              "Data"
+            ],
+            "type": "DataInput"
+          }
+        }
+      },
+      {
+        "id": "validation-route-write-write",
+        "source": "validation-route",
+        "target": "write",
+        "sourceHandle": "write",
+        "targetHandle": "value",
+        "data": {
+          "sourceHandle": {
+            "id": "validation-route",
+            "name": "write",
+            "dataType": "Data",
+            "output_types": [
+              "Data"
+            ]
+          },
+          "targetHandle": {
+            "id": "write",
+            "fieldName": "value",
+            "inputTypes": [
+              "Data"
+            ],
+            "type": "DataInput"
+          }
+        }
+      },
+      {
+        "id": "write-result-write-route",
+        "source": "write",
+        "target": "write-route",
+        "sourceHandle": "result",
+        "targetHandle": "value",
+        "data": {
+          "sourceHandle": {
+            "id": "write",
+            "name": "result",
+            "dataType": "Data",
+            "output_types": [
+              "Data"
+            ]
+          },
+          "targetHandle": {
+            "id": "write-route",
+            "fieldName": "value",
+            "inputTypes": [
+              "Data"
+            ],
+            "type": "DataInput"
+          }
+        }
+      },
+      {
+        "id": "write-route-prior-original",
+        "source": "write-route",
+        "target": "original",
+        "sourceHandle": "prior",
+        "targetHandle": "value",
+        "data": {
+          "sourceHandle": {
+            "id": "write-route",
+            "name": "prior",
+            "dataType": "Data",
+            "output_types": [
+              "Data"
+            ]
+          },
+          "targetHandle": {
+            "id": "original",
+            "fieldName": "value",
+            "inputTypes": [
+              "Data"
+            ],
+            "type": "DataInput"
+          }
+        }
+      },
+      {
+        "id": "write-route-deliver-deliver",
+        "source": "write-route",
+        "target": "deliver",
+        "sourceHandle": "deliver",
+        "targetHandle": "value",
+        "data": {
+          "sourceHandle": {
+            "id": "write-route",
+            "name": "deliver",
+            "dataType": "Data",
+            "output_types": [
+              "Data"
+            ]
+          },
+          "targetHandle": {
+            "id": "deliver",
+            "fieldName": "value",
+            "inputTypes": [
+              "Data"
+            ],
+            "type": "DataInput"
+          }
+        }
+      }
+    ]
+  }
+}
