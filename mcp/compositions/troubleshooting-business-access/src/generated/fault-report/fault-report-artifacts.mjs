@@ -222,7 +222,7 @@ function presentation(result) {
   }
   const conclusion = projected.unified_conclusion, savedConclusion = result.unified_conclusion
   const report = { kind: projected.kind, run_id: projected.run_id,
-    ...(result.kind === 'business-access' ? { field_checks: [] } : {}),
+    field_checks: [],
     generated_at: projected.generated_at,
     scope: { ...projected.scope, time: {
       query_window: window ? safeProjection({ from: window.from, to: window.to }) : null,
