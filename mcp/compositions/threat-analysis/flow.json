@@ -1,6 +1,6 @@
 {
   "name": "threat-analysis",
-  "description": "将单件或批量输入规范化，依序研判各事件并返回有序结果。",
+  "description": "逐件冻结取证；由安全运营智能体研判；编排校验同案结果、回写 SOC 并交付报告。",
   "metadata": {
     "hep": {
       "typescript": "src/index.ts"
@@ -119,7 +119,7 @@
           "id": "batch",
           "type": "HepBatch",
           "node": {
-            "display_name": "按顺序逐件研判",
+            "display_name": "逐件取证、业务智能体研判与回写",
             "description": "顺序执行内嵌单件流程，按输入顺序收集各自的终态。",
             "template": {
               "_type": "Component",
@@ -440,7 +440,7 @@
                           "type": "ThreatPhase",
                           "node": {
                             "display_name": "分流：基础研判回执",
-                            "description": "根据回执进入补充取证，处理已知快判或失败，或在状态未知时立即返回。",
+                            "description": "根据回执进入补充取证与证据冻结，处理已知快判或失败，或在状态未知时立即返回。",
                             "template": {
                               "_type": "Component",
                               "value": {
@@ -459,7 +459,7 @@
                                 "type": "code",
                                 "name": "code",
                                 "show": true,
-                                "value": "from hep_lfx import HepComponent, payload\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\n\n\nclass ThreatPhase(HepComponent):\n    display_name = '分流：基础研判回执'\n    inputs = [DataInput(name='value', required=True)]\n    outputs = [\n        Output(name='enrich', display_name='需要补充取证', method='route_enrich', group_outputs=True, cache=False),\n        Output(name='write', display_name='快判或基础取证失败', method='route_write', group_outputs=True, cache=False),\n        Output(name='finish', display_name='状态未知：返回', method='route_finish', group_outputs=True, cache=False),\n    ]\n\n    def route(self) -> Data:\n        selected = payload(self.value).get('phase')\n        choices = ('enrich', 'write', 'finish')\n        if selected not in choices:\n            raise ValueError(f'意外的阶段回执：{selected!r}；预期 {choices}')\n        excluded = [name for name in choices if name != selected]\n        for name in excluded:\n            self.stop(name)\n        self.graph.exclude_branches_conditionally(self._id, excluded)\n        return self.value\n\n    def route_enrich(self) -> Data:\n        return self.route()\n\n    def route_write(self) -> Data:\n        return self.route()\n\n    def route_finish(self) -> Data:\n        return self.route()\n"
+                                "value": "from hep_lfx import HepComponent, payload\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\n\n\nclass ThreatPhase(HepComponent):\n    display_name = '分流：基础研判回执'\n    inputs = [DataInput(name='value', required=True)]\n    outputs = [\n        Output(name='enrich', display_name='需要补充取证与证据冻结', method='route_enrich', group_outputs=True, cache=False),\n        Output(name='write', display_name='快判或基础取证失败', method='route_write', group_outputs=True, cache=False),\n        Output(name='finish', display_name='状态未知：返回', method='route_finish', group_outputs=True, cache=False),\n    ]\n\n    def route(self) -> Data:\n        selected = payload(self.value).get('phase')\n        choices = ('enrich', 'write', 'finish')\n        if selected not in choices:\n            raise ValueError(f'意外的阶段回执：{selected!r}；预期 {choices}')\n        excluded = [name for name in choices if name != selected]\n        for name in excluded:\n            self.stop(name)\n        self.graph.exclude_branches_conditionally(self._id, excluded)\n        return self.value\n\n    def route_enrich(self) -> Data:\n        return self.route()\n\n    def route_write(self) -> Data:\n        return self.route()\n\n    def route_finish(self) -> Data:\n        return self.route()\n"
                               }
                             },
                             "base_classes": [
@@ -468,7 +468,7 @@
                             "outputs": [
                               {
                                 "name": "enrich",
-                                "display_name": "需要补充取证",
+                                "display_name": "需要补充取证与证据冻结",
                                 "method": "route_enrich",
                                 "types": [
                                   "Data"
@@ -686,7 +686,7 @@
                           "id": "enrich",
                           "type": "ThreatStep",
                           "node": {
-                            "display_name": "补充取证",
+                            "display_name": "补充取证与证据冻结",
                             "description": "补充研判所需证据，由回执决定是否推断。",
                             "template": {
                               "_type": "Component",
@@ -706,7 +706,7 @@
                                 "type": "code",
                                 "name": "code",
                                 "show": true,
-                                "value": "from hep_lfx import HepComponent, component, payload\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\n\n\nclass ThreatStep(HepComponent):\n    display_name = '补充取证'\n    inputs = [DataInput(name='value', required=True)]\n    outputs = [Output(name='result', method='build', cache=False)]\n\n    async def build(self) -> Data:\n        return Data(data=await component('enrich', payload(self.value), self._id))\n"
+                                "value": "from hep_lfx import HepComponent, component, payload\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\n\n\nclass ThreatStep(HepComponent):\n    display_name = '补充取证与证据冻结'\n    inputs = [DataInput(name='value', required=True)]\n    outputs = [Output(name='result', method='build', cache=False)]\n\n    async def build(self) -> Data:\n        return Data(data=await component('enrich', payload(self.value), self._id))\n"
                               }
                             },
                             "base_classes": [
@@ -742,7 +742,7 @@
                           "id": "enrich-phase",
                           "type": "ThreatPhase",
                           "node": {
-                            "display_name": "分流：补充取证回执",
+                            "display_name": "分流：补充取证与证据冻结回执",
                             "description": "只有具备证据才进入推断；区分已知失败和状态未知。",
                             "template": {
                               "_type": "Component",
@@ -762,7 +762,7 @@
                                 "type": "code",
                                 "name": "code",
                                 "show": true,
-                                "value": "from hep_lfx import HepComponent, payload\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\n\n\nclass ThreatPhase(HepComponent):\n    display_name = '分流：补充取证回执'\n    inputs = [DataInput(name='value', required=True)]\n    outputs = [\n        Output(name='infer', display_name='具备证据：完整研判', method='route_infer', group_outputs=True, cache=False),\n        Output(name='write', display_name='取证失败：由回调处理', method='route_write', group_outputs=True, cache=False),\n        Output(name='finish', display_name='状态未知：返回', method='route_finish', group_outputs=True, cache=False),\n    ]\n\n    def route(self) -> Data:\n        selected = payload(self.value).get('phase')\n        choices = ('infer', 'write', 'finish')\n        if selected not in choices:\n            raise ValueError(f'意外的阶段回执：{selected!r}；预期 {choices}')\n        excluded = [name for name in choices if name != selected]\n        for name in excluded:\n            self.stop(name)\n        self.graph.exclude_branches_conditionally(self._id, excluded)\n        return self.value\n\n    def route_infer(self) -> Data:\n        return self.route()\n\n    def route_write(self) -> Data:\n        return self.route()\n\n    def route_finish(self) -> Data:\n        return self.route()\n"
+                                "value": "from hep_lfx import HepComponent, payload\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\n\n\nclass ThreatPhase(HepComponent):\n    display_name = '分流：补充取证与证据冻结回执'\n    inputs = [DataInput(name='value', required=True)]\n    outputs = [\n        Output(name='infer', display_name='具备证据：完整研判', method='route_infer', group_outputs=True, cache=False),\n        Output(name='write', display_name='取证失败：由回调处理', method='route_write', group_outputs=True, cache=False),\n        Output(name='finish', display_name='状态未知：返回', method='route_finish', group_outputs=True, cache=False),\n    ]\n\n    def route(self) -> Data:\n        selected = payload(self.value).get('phase')\n        choices = ('infer', 'write', 'finish')\n        if selected not in choices:\n            raise ValueError(f'意外的阶段回执：{selected!r}；预期 {choices}')\n        excluded = [name for name in choices if name != selected]\n        for name in excluded:\n            self.stop(name)\n        self.graph.exclude_branches_conditionally(self._id, excluded)\n        return self.value\n\n    def route_infer(self) -> Data:\n        return self.route()\n\n    def route_write(self) -> Data:\n        return self.route()\n\n    def route_finish(self) -> Data:\n        return self.route()\n"
                               }
                             },
                             "base_classes": [
@@ -821,7 +821,7 @@
                           "id": "finish-enrich-unknown",
                           "type": "ThreatStep",
                           "node": {
-                            "display_name": "返回：补充取证状态未知",
+                            "display_name": "返回：补充取证与证据冻结状态未知",
                             "description": "返回该阶段的未知回执，不执行任何后续业务步骤。",
                             "template": {
                               "_type": "Component",
@@ -841,7 +841,7 @@
                                 "type": "code",
                                 "name": "code",
                                 "show": true,
-                                "value": "from hep_lfx import HepComponent, component, payload\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\n\n\nclass ThreatStep(HepComponent):\n    display_name = '返回：补充取证状态未知'\n    inputs = [DataInput(name='value', required=True)]\n    outputs = [Output(name='result', method='build', cache=False)]\n\n    async def build(self) -> Data:\n        return Data(data=await component('finish', payload(self.value), self._id))\n"
+                                "value": "from hep_lfx import HepComponent, component, payload\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\n\n\nclass ThreatStep(HepComponent):\n    display_name = '返回：补充取证与证据冻结状态未知'\n    inputs = [DataInput(name='value', required=True)]\n    outputs = [Output(name='result', method='build', cache=False)]\n\n    async def build(self) -> Data:\n        return Data(data=await component('finish', payload(self.value), self._id))\n"
                               }
                             },
                             "base_classes": [
@@ -877,8 +877,8 @@
                           "id": "write-enrich",
                           "type": "ThreatStep",
                           "node": {
-                            "display_name": "回写：补充取证失败",
-                            "description": "由回调处理补充取证失败的实际回写行为。",
+                            "display_name": "回写：补充取证与证据冻结失败",
+                            "description": "由回调处理补充取证与证据冻结失败的实际回写行为。",
                             "template": {
                               "_type": "Component",
                               "value": {
@@ -897,7 +897,7 @@
                                 "type": "code",
                                 "name": "code",
                                 "show": true,
-                                "value": "from hep_lfx import HepComponent, component, payload\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\n\n\nclass ThreatStep(HepComponent):\n    display_name = '回写：补充取证失败'\n    inputs = [DataInput(name='value', required=True)]\n    outputs = [Output(name='result', method='build', cache=False)]\n\n    async def build(self) -> Data:\n        return Data(data=await component('write', payload(self.value), self._id))\n"
+                                "value": "from hep_lfx import HepComponent, component, payload\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\n\n\nclass ThreatStep(HepComponent):\n    display_name = '回写：补充取证与证据冻结失败'\n    inputs = [DataInput(name='value', required=True)]\n    outputs = [Output(name='result', method='build', cache=False)]\n\n    async def build(self) -> Data:\n        return Data(data=await component('write', payload(self.value), self._id))\n"
                               }
                             },
                             "base_classes": [
@@ -933,7 +933,7 @@
                           "id": "finish-enrich",
                           "type": "ThreatStep",
                           "node": {
-                            "display_name": "返回：补充取证失败",
+                            "display_name": "返回：补充取证与证据冻结失败",
                             "description": "返回失败路径的单件结果。",
                             "template": {
                               "_type": "Component",
@@ -953,7 +953,7 @@
                                 "type": "code",
                                 "name": "code",
                                 "show": true,
-                                "value": "from hep_lfx import HepComponent, component, payload\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\n\n\nclass ThreatStep(HepComponent):\n    display_name = '返回：补充取证失败'\n    inputs = [DataInput(name='value', required=True)]\n    outputs = [Output(name='result', method='build', cache=False)]\n\n    async def build(self) -> Data:\n        return Data(data=await component('finish', payload(self.value), self._id))\n"
+                                "value": "from hep_lfx import HepComponent, component, payload\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\n\n\nclass ThreatStep(HepComponent):\n    display_name = '返回：补充取证与证据冻结失败'\n    inputs = [DataInput(name='value', required=True)]\n    outputs = [Output(name='result', method='build', cache=False)]\n\n    async def build(self) -> Data:\n        return Data(data=await component('finish', payload(self.value), self._id))\n"
                               }
                             },
                             "base_classes": [
@@ -989,8 +989,8 @@
                           "id": "infer",
                           "type": "ThreatStep",
                           "node": {
-                            "display_name": "模型推断",
-                            "description": "读取同一研判记录开展推断，回执传入规则阶段。",
+                            "display_name": "业务智能体研判",
+                            "description": "向当前会话交付冻结同案证据，等待业务智能体按自身模型和研判规则形成结论。",
                             "template": {
                               "_type": "Component",
                               "value": {
@@ -1009,7 +1009,7 @@
                                 "type": "code",
                                 "name": "code",
                                 "show": true,
-                                "value": "from hep_lfx import HepComponent, component, payload\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\n\n\nclass ThreatStep(HepComponent):\n    display_name = '模型推断'\n    inputs = [DataInput(name='value', required=True)]\n    outputs = [Output(name='result', method='build', cache=False)]\n\n    async def build(self) -> Data:\n        return Data(data=await component('infer', payload(self.value), self._id))\n"
+                                "value": "from hep_lfx import HepComponent, component, payload\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\n\n\nclass ThreatStep(HepComponent):\n    display_name = '业务智能体研判'\n    inputs = [DataInput(name='value', required=True)]\n    outputs = [Output(name='result', method='build', cache=False)]\n\n    async def build(self) -> Data:\n        return Data(data=await component('infer', payload(self.value), self._id))\n"
                               }
                             },
                             "base_classes": [
@@ -1045,7 +1045,7 @@
                           "id": "infer-phase",
                           "type": "ThreatPhase",
                           "node": {
-                            "display_name": "分流：模型推断回执",
+                            "display_name": "分流：业务智能体研判回执",
                             "description": "只有确认推断结果才进入规则阶段。",
                             "template": {
                               "_type": "Component",
@@ -1065,7 +1065,7 @@
                                 "type": "code",
                                 "name": "code",
                                 "show": true,
-                                "value": "from hep_lfx import HepComponent, payload\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\n\n\nclass ThreatPhase(HepComponent):\n    display_name = '分流：模型推断回执'\n    inputs = [DataInput(name='value', required=True)]\n    outputs = [\n        Output(name='rules', display_name='推断已返回：规则判定', method='route_rules', group_outputs=True, cache=False),\n        Output(name='finish', display_name='状态未知：返回', method='route_finish', group_outputs=True, cache=False),\n    ]\n\n    def route(self) -> Data:\n        selected = payload(self.value).get('phase')\n        choices = ('rules', 'finish')\n        if selected not in choices:\n            raise ValueError(f'意外的阶段回执：{selected!r}；预期 {choices}')\n        excluded = [name for name in choices if name != selected]\n        for name in excluded:\n            self.stop(name)\n        self.graph.exclude_branches_conditionally(self._id, excluded)\n        return self.value\n\n    def route_rules(self) -> Data:\n        return self.route()\n\n    def route_finish(self) -> Data:\n        return self.route()\n"
+                                "value": "from hep_lfx import HepComponent, payload\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\n\n\nclass ThreatPhase(HepComponent):\n    display_name = '分流：业务智能体研判回执'\n    inputs = [DataInput(name='value', required=True)]\n    outputs = [\n        Output(name='rules', display_name='推断已返回：规则判定', method='route_rules', group_outputs=True, cache=False),\n        Output(name='finish', display_name='状态未知：返回', method='route_finish', group_outputs=True, cache=False),\n    ]\n\n    def route(self) -> Data:\n        selected = payload(self.value).get('phase')\n        choices = ('rules', 'finish')\n        if selected not in choices:\n            raise ValueError(f'意外的阶段回执：{selected!r}；预期 {choices}')\n        excluded = [name for name in choices if name != selected]\n        for name in excluded:\n            self.stop(name)\n        self.graph.exclude_branches_conditionally(self._id, excluded)\n        return self.value\n\n    def route_rules(self) -> Data:\n        return self.route()\n\n    def route_finish(self) -> Data:\n        return self.route()\n"
                               }
                             },
                             "base_classes": [
@@ -1113,7 +1113,7 @@
                           "id": "finish-infer-unknown",
                           "type": "ThreatStep",
                           "node": {
-                            "display_name": "返回：模型推断状态未知",
+                            "display_name": "返回：业务智能体研判状态未知",
                             "description": "返回该阶段的未知回执，不执行任何后续业务步骤。",
                             "template": {
                               "_type": "Component",
@@ -1133,7 +1133,7 @@
                                 "type": "code",
                                 "name": "code",
                                 "show": true,
-                                "value": "from hep_lfx import HepComponent, component, payload\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\n\n\nclass ThreatStep(HepComponent):\n    display_name = '返回：模型推断状态未知'\n    inputs = [DataInput(name='value', required=True)]\n    outputs = [Output(name='result', method='build', cache=False)]\n\n    async def build(self) -> Data:\n        return Data(data=await component('finish', payload(self.value), self._id))\n"
+                                "value": "from hep_lfx import HepComponent, component, payload\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\n\n\nclass ThreatStep(HepComponent):\n    display_name = '返回：业务智能体研判状态未知'\n    inputs = [DataInput(name='value', required=True)]\n    outputs = [Output(name='result', method='build', cache=False)]\n\n    async def build(self) -> Data:\n        return Data(data=await component('finish', payload(self.value), self._id))\n"
                               }
                             },
                             "base_classes": [
@@ -1349,7 +1349,7 @@
                           "id": "write-full",
                           "type": "ThreatStep",
                           "node": {
-                            "display_name": "回写：完整研判路径",
+                            "display_name": "校验结果与回写 SOC",
                             "description": "回调处理完整研判的回写并保留结果回执。",
                             "template": {
                               "_type": "Component",
@@ -1369,7 +1369,7 @@
                                 "type": "code",
                                 "name": "code",
                                 "show": true,
-                                "value": "from hep_lfx import HepComponent, component, payload\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\n\n\nclass ThreatStep(HepComponent):\n    display_name = '回写：完整研判路径'\n    inputs = [DataInput(name='value', required=True)]\n    outputs = [Output(name='result', method='build', cache=False)]\n\n    async def build(self) -> Data:\n        return Data(data=await component('write', payload(self.value), self._id))\n"
+                                "value": "from hep_lfx import HepComponent, component, payload\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\n\n\nclass ThreatStep(HepComponent):\n    display_name = '校验结果与回写 SOC'\n    inputs = [DataInput(name='value', required=True)]\n    outputs = [Output(name='result', method='build', cache=False)]\n\n    async def build(self) -> Data:\n        return Data(data=await component('write', payload(self.value), self._id))\n"
                               }
                             },
                             "base_classes": [
@@ -2001,7 +2001,7 @@
                 "type": "code",
                 "name": "code",
                 "show": true,
-                "value": "from hep_lfx import HepBatch as BaseComponent\n\n\nclass HepBatch(BaseComponent):\n    display_name = '按顺序逐件研判'\n"
+                "value": "from hep_lfx import HepBatch as BaseComponent\n\n\nclass HepBatch(BaseComponent):\n    display_name = '逐件取证、业务智能体研判与回写'\n"
               }
             },
             "base_classes": [

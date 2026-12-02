@@ -6,6 +6,8 @@ type Value = Record<string, any>
 type Route = { provider: string; model: string; reasoningEffort?: string }
 type Artifact = { id: string; filename: string; contentType: string; body: string }
 type Soc = ((connection: string, name: string, args: Value, signal: AbortSignal, fingerprint: string) => Promise<unknown>) & {
+  requireThreatReasoner?: () => unknown
+  askThreatReasoner?: (entry: any, incident: Incident, phase: 'infer' | 'rules', request: Value, signal: AbortSignal) => Promise<Value>
   fingerprint?: (id: string) => string
   threatCatalog?: (id: string, signal: AbortSignal, fingerprint: string) => Promise<Value[]>
   threatModelRoute?: (options: Value | undefined, signal: AbortSignal) => Promise<Route>
@@ -15,7 +17,7 @@ type Incident = {
   incident_id: string; run_id: string; judgement_id?: string; phase: string; claim_status?: string;
   worker?: ReturnType<typeof startWorker>; busy?: boolean; result?: Value; writes: Set<string>
 }
-type Shared = { scope: { incident_ids: string[] }; route: Route; fingerprints: Record<string, string>;
+type Shared = { scope: { incident_ids: string[] }; route: Route; reasoner?: unknown; fingerprints: Record<string, string>;
   threat_artifacts: Map<string, Artifact>; cases: Map<string, Incident>; admissions: Set<string>;
   workspace?: Awaited<ReturnType<typeof openWorkspace>>; allow: Set<string> }
 type Context = { runId: string; nodeId: string; signal: AbortSignal; shared: Shared;
@@ -144,6 +146,10 @@ async function dependency(soc: Required<Soc>, kind: 'soc' | 'model', payload: Va
   const signal = AbortSignal.any([context.signal, AbortSignal.timeout(timeout * 1000)])
   if (kind === 'model') {
     if (!['infer', 'rules'].includes(incident.phase) || payload.model !== context.shared.route.model) throw new Error('推理不属于本次冻结研判')
+    if (context.shared.reasoner) {
+      progress(context, incident, incident.phase, { reasoning: 'business_agent' })
+      return soc.askThreatReasoner(context.shared.reasoner, incident, incident.phase as 'infer' | 'rules', payload, signal)
+    }
     return context.call(() => soc.inferThreatFrozen(context.shared.route, payload, signal))
   }
   const selected = fixedOperation(payload, incident.incident_id, incident.judgement_id)
@@ -160,7 +166,7 @@ async function dependency(soc: Required<Soc>, kind: 'soc' | 'model', payload: Va
 }
 
 function assertAdapter(soc: Soc): asserts soc is Required<Soc> {
-  if (!soc.threatModelRoute || !soc.inferThreatFrozen || !soc.threatCatalog || !soc.fingerprint) {
+  if (!soc.threatCatalog || !soc.fingerprint) {
     throw new Error('当前运行环境未装载固定研判模型及操作目录；未认领事件')
   }
 }
@@ -188,9 +194,13 @@ async function freezeOperations(soc: Required<Soc>, config: Value, signal: Abort
 async function prepare(soc: Soc, input: Value, config: Value, signal: AbortSignal, parent?: Preparation): Promise<Shared> {
   const ids = incidentIds(input)
   assertAdapter(soc)
-  const route = await soc.threatModelRoute(config.options?.analysisModel, signal)
+  const migrated = config.options?.reasoning === 'business-agent'
+  const reasoner = migrated ? soc.requireThreatReasoner?.() : undefined
+  if (migrated && (!reasoner || !soc.askThreatReasoner)) throw new Error('业务智能体未接入；未认领事件')
+  if (!migrated && (!soc.threatModelRoute || !soc.inferThreatFrozen)) throw new Error('历史研判模型未装载；未认领事件')
+  const route = migrated ? { provider: 'business-agent', model: 'business-agent' } : await soc.threatModelRoute(config.options?.analysisModel, signal)
   const fixed = await freezeOperations(soc, config, signal, parent)
-  return { scope: { incident_ids: ids }, route, ...fixed, cases: new Map(), admissions: new Set(),
+  return { scope: { incident_ids: ids }, route, reasoner, ...fixed, cases: new Map(), admissions: new Set(),
     threat_artifacts: parent?.shared?.threat_artifacts instanceof Map ? parent.shared.threat_artifacts : new Map() }
 }
 

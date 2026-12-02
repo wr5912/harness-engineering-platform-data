@@ -12,6 +12,7 @@ const OPENAPI_META = 'io.deepseek.dsh/openapi-response'
 
 type Obj = Record<string, any>
 type Soc = ((connection: string, operation: string, args: Obj, signal: AbortSignal, fingerprint: string) => Promise<unknown>) & {
+  requireThreatReasoner?: () => unknown
   fingerprint?: (connection: string) => string
   describe?: (connection: string, operation: string, signal: AbortSignal) => Promise<{ readonly?: boolean; fingerprint?: string }>
 }
@@ -171,6 +172,8 @@ const outputSchema = {
       required: ['incident_id', 'status'], properties: {
         incident_id: { type: 'string', pattern: INCIDENT_ID.source }, run_id: { type: 'string', pattern: RUN_ID.source }, status: text,
         reason: text, claim_status: text, error_code: errorCodeSchema, error_type: text,
+        model_provider: { ...text, maxLength: 128 }, model: { ...text, maxLength: 200 },
+        prompt_sha256: { ...text, pattern: DIGEST.source },
         validation: validationState, delivery: deliverySchema, report: reportSchema, report_status: { const: 'not_saved' },
       } } },
   },
@@ -229,6 +232,10 @@ function projectChildItem(item: Obj, incident: string): Finding {
     ? 'not_saved' : undefined
   return { incident_id: incident, run_id: item.run_id, status,
     ...(label(item.claim_status) ? { claim_status: item.claim_status } : {}),
+    ...(typeof item.model_provider === 'string' && item.model_provider.length <= 128 &&
+      typeof item.model === 'string' && item.model.length <= 200 &&
+      typeof item.prompt_sha256 === 'string' && DIGEST.test(item.prompt_sha256)
+      ? { model_provider: item.model_provider, model: item.model, prompt_sha256: item.prompt_sha256 } : {}),
     ...(errorCode === undefined ? {} : { error_code: errorCode }),
     ...(reason ? { reason } : {}),
     ...(validationState.properties.status.enum.includes(item.validation?.status) ? { validation: { status: item.validation.status } } : {}),
@@ -312,6 +319,7 @@ function requestFailure(error: any, stage: string, connection_id: string, timedO
 function prepare(soc: Soc, input: Obj, config: Obj, signal: AbortSignal): Shared {
   signal.throwIfAborted()
   validation(input)
+  if (config.options?.reasoning === 'business-agent' && !soc.requireThreatReasoner?.()) throw new Error('业务智能体未接入；未读取待研判事件')
   fixedDependency(config)
   const id = connection(config), fingerprint = soc.fingerprint?.(id)
   if (!fingerprint) throw new Error('待研判关联事件来源指纹未装载。')
@@ -385,7 +393,7 @@ async function runCandidate(input: Obj, config: Obj, context: Context) {
 
 export function create(soc: Soc) {
   return {
-    inputSchema, outputSchema, responseMode: 'complete' as const, artifacts,
+    inputSchema, outputSchema, artifacts,
     connections(config: Obj) {
       fixedDependency(config)
       return [connection(config)]

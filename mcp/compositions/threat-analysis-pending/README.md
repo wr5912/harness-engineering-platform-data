@@ -13,7 +13,7 @@
 | `connections.correlate` | 沿用 `threat-analysis-runtime` 已绑定的关联事件 OpenAPI 来源 `ai-soc-correlate`；离线夹具单独注入。 |
 | `options.fixedDependencies` | 只列一项，`compositionId: threat-analysis`；`versionId` 取 `analyze_threat_incident` 的真实已发布原生版本，不能省略、猜测或填占位。 |
 
-当前见 [编排草稿](composition.json)、[原生流程](flow.json) 和 [组件合同](src/index.ts)。没有已验收的固定研判版本前，草稿拒绝执行；没有能够验证日程身份的受信传输前，不发布为业务入口、不加入普通对话分组、不触发真实日程。父编排的连接绑定必须覆盖固定研判版本使用的全部连接。
+当前见 [发布登记](composition.json)、[原生流程](flow.json) 和 [组件合同](src/index.ts)。受信 Schedule 桥先取得 Run 受理回执，再通过签名的业务会话接收冻结证据、提交研判结果并等待终态。父编排的连接绑定必须覆盖固定研判版本使用的全部连接。
 
 ## 选择与停点
 

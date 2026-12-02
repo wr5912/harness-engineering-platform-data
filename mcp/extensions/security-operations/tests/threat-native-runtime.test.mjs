@@ -19,7 +19,7 @@ const hash = bytes => createHash('sha256').update(bytes).digest('hex')
 const terminalStates = ['completed', 'failed', 'interrupted']
 const errorText = value => value?.message ?? JSON.stringify(value)
 
-async function isolatedPlatform(t) {
+async function isolatedPlatform(t, migrated = false) {
   assert.ok(program && python, '请先加载已锁定的平台工具环境，不在测试里安装依赖')
   const requirements = await readFile(join(program, 'platform/mcp/lfx/requirements.txt'), 'utf8')
   assert.match(requirements, /^lfx==1\.13\.1$/m)
@@ -57,6 +57,7 @@ async function isolatedPlatform(t) {
     ['workflowRuns', join(sources, 'workflow-runs.ts')],
     ['readApiDescription, buildApiRequest', join(sources, 'openapi-client.ts')],
     ['createSoc', join(sources, 'soc.ts')], ['threatCompositionAdapter', adapter],
+    ['createThreatExchange', fileURLToPath(new URL('../src/threat-exchange.ts', import.meta.url))],
   ]
   const outfile = join(root, 'runtime.mjs')
   // 只编译同一平台源码入口到隔离目录；不替换调度器、LFX HTTP、Run 或业务组件。
@@ -88,7 +89,8 @@ async function isolatedPlatform(t) {
   async function definition(id) {
     const entry = JSON.parse(await readFile(join(assetRoot, 'mcp/compositions', id, 'composition.json'), 'utf8'))
     const { flowDigest: _previousFlow, implementation: _previousImplementation, publishedAt: _publishedAt, ...config } = entry.draft ?? entry.published
-    return config
+    const { reasoning: _businessAgent, fixedDependencies: _oldDependency, ...options } = config.options ?? {}
+    return { ...config, options }
   }
   async function captureEvidence() {
     // 只读本测试临时目录中本次 Python 进程生成的证据；模型夹具不依据它改写回复。
@@ -98,9 +100,9 @@ async function isolatedPlatform(t) {
     assert.equal(cases.length, 1)
     return await readFile(join(workspace, cases[0], 'fusion/five-source-output.json'), 'utf8')
   }
-  function registry(fixture, runRoot) {
+  function registry(fixture, runRoot, exchange) {
     const native = api.createSoc(fixture.dispatch, () => fixture.servers)
-    const lfxAdapter = Object.assign(native, api.threatCompositionAdapter(fixture.dispatch, native.fingerprint, fixture.llm))
+    const lfxAdapter = Object.assign(native, api.threatCompositionAdapter(fixture.dispatch, native.fingerprint, fixture.llm), exchange)
     return { ...api.createRegistry(), runRoot, extension: { id: 'isolated-inventory-fixture', lfxAdapter },
       openapi: new Map(fixture.servers.map(server => [server.id, server])) }
   }
@@ -124,10 +126,11 @@ async function isolatedPlatform(t) {
   }
   const source = await definition(main)
   assert.equal(source.workflow, main)
-  const child = await freeze(main, { ...source, options: { ...source.options, analysisModel: modelRoute } })
+  const reasoning = migrated ? { reasoning: 'business-agent' } : { analysisModel: modelRoute }
+  const child = await freeze(main, { ...source, options: reasoning })
   const parentSource = await definition(batch)
   assert.equal(parentSource.workflow, batch)
-  const parent = await freeze(batch, { ...parentSource, options: { ...parentSource.options,
+  const parent = await freeze(batch, { ...parentSource, options: { ...parentSource.options, ...(migrated ? reasoning : {}),
     fixedDependencies: [{ compositionId: main, versionId: child.publishedVersionId }],
   } })
   // 隔离快照中的草稿已不可读；运行必须用官方解析器从真正冻结的版本装载。
@@ -140,11 +143,49 @@ async function isolatedPlatform(t) {
     const fixed = frozenCatalog.compositions.find(item => item.id === entry.id)
     let boundRunId
     const input = entry === child ? { incident_id: incidentId } : { batch_size: 1 }
-    const response = await api.executeComposition(registry(fixture, runRoot), bundleRoot, fixed.published, input,
-      AbortSignal.timeout(120_000), frozenCatalog, false, { execution_id: `inventory-${randomUUID()}`, role: 'target', onRun: id => { boundRunId = id } })
+    const runs = api.workflowRuns(runRoot)
+    const exchange = api.createThreatExchange()
+    const start = (executionId = `inventory-${randomUUID()}`) => api.executeComposition(registry(fixture, runRoot, exchange),
+      bundleRoot, fixed.published, input, AbortSignal.timeout(120_000), frozenCatalog, false,
+      { execution_id: executionId, role: 'target', onRun: id => { boundRunId = id } })
+    let response
+    const reported = []
+    if (migrated) {
+      const agentId = 'security-operations-expert'
+      const owner = { scope: { agentId, instanceId: 'fixture', runtimeGeneration: 'fixture', sessionId: 'fixture-session' },
+        subject: { id: 'fixture-course' } }
+      const { runBusinessJudgement } = await import(new URL('../../../../../business-agents/agents/security-operations-expert/dsh/managed/threat-analysis/business-judgement.mjs', import.meta.url))
+      const agent = { session: { id: owner.scope.sessionId }, model: { current: () => modelRoute } }
+      const llm = { ...fixture.llm }
+      const ctx = { llm, mcpSessionManager: {
+        groupUrl: () => 'https://platform.offline.invalid',
+        groupFetch: () => async (_, init) => {
+          const { id, params } = JSON.parse(init.body)
+          const call = (payload, context = owner) => exchange.exchangeWorkflow(payload, context, init.signal, (selection, matches) => {
+            assert.equal(selection.compositionId, entry.id)
+            assert.ok(matches(fixed.published))
+            return start(selection.execution.execution_id)
+          }, runId => runs.inspect(runId, true))
+          if (params.action === 'submit') {
+            reported.push(params.output)
+            await assert.rejects(call({ ...params, input_sha256: '0'.repeat(64) }), /证据快照/)
+            await assert.rejects(call(params, { ...owner, scope: { ...owner.scope, sessionId: 'wrong-session' } }), /不属于/)
+          }
+          const value = await call(params)
+          if (params.action === 'start') {
+            response = value
+            assert.equal((await call(params)).result.run_id, value.result.run_id)
+          }
+          if (params.action === 'submit') await assert.rejects(call(params), /证据快照/)
+          return Response.json({ jsonrpc: '2.0', id, result: { ok: true, value } })
+        },
+      } }
+      const occurrence = entry === parent ? `schedule-${hash('due-fixture')}` : undefined
+      const terminal = await runBusinessJudgement(ctx, { agent, arguments: input }, occurrence, AbortSignal.timeout(120_000))
+      assert.equal(terminal.ok, true)
+    } else response = await start()
     assert.equal(response.ok, true, errorText(response.error))
     assert.equal(response.result.run_id, boundRunId)
-    const runs = api.workflowRuns(runRoot)
     let run = runs.inspect(boundRunId, true)
     const signal = AbortSignal.timeout(120_000)
     while (run && !terminalStates.includes(run.status)) { await delay(50, undefined, { signal }); run = runs.inspect(boundRunId, true) }
@@ -157,7 +198,7 @@ async function isolatedPlatform(t) {
     const files = await readdir(join(runRoot, 'mcp/.local/runs'))
     assert.deepEqual(files.filter(name => name.startsWith('run-')), [`${boundRunId}.json`])
     assert.deepEqual(fixture.unexpected, [])
-    return { fixture, runs, run }
+    return { fixture, runs, run, reported }
   }
   return { invoke, child, parent, writeRequest }
 }
@@ -294,4 +335,33 @@ test('冻结威胁研判编排：真实执行器、组件、模型桥和原 HTML
     assertCaseTerminals(run, [['finish-unclaimed', lockedId], ['finish-basic', incidentId]])
     assertReport(t, run, runs, item, terminalCalls(fixture)[0])
   })
+})
+
+
+test('迁移后的固定父子编排只通过业务模型形成结论并拒绝串案或重复结果', { timeout: 150_000 }, async t => {
+  const { invoke, parent, child } = await isolatedPlatform(t, true)
+  const { fixture, runs, run, reported } = await invoke({}, parent)
+  const item = run.result.results.at(-1)
+  assert.equal(item.status, 'completed')
+  assert.equal(item.validation.status, 'passed')
+  assert.equal(item.model_provider, modelRoute.provider)
+  assert.equal(item.model, modelRoute.model)
+  assert.equal(item.prompt_sha256, reported[0].prompt_sha256)
+  assert.equal(reported.length, 1)
+  assert.ok(Object.values(run.nodes).some(node => node.version_id === child.publishedVersionId))
+  assert.equal(fixture.calls.filter(row => row.name === pending).length, 1)
+  const writes = terminalCalls(fixture)
+  assert.deepEqual(writes.map(row => row.name), [result])
+  assertReport(t, run, runs, item, writes[0])
+})
+
+test('迁移后的模型回复不符合格式时仅写失败终态', { timeout: 150_000 }, async t => {
+  const { invoke } = await isolatedPlatform(t, true)
+  const { fixture, run, reported } = await invoke({ invalidModel: true })
+  assert.equal(reported.length, 1)
+  const [item] = run.result.results
+  assert.equal(item.status, 'contract_failed')
+  assert.equal(item.validation.status, 'failed')
+  assert.deepEqual(terminalCalls(fixture).map(row => row.name), [fail])
+  assert.deepEqual(run.artifacts, [])
 })

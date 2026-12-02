@@ -4,6 +4,7 @@ import { diagnosticProposalPrompt } from '@hep-extension/diagnostic-proposal-pro
 import { COMPOSITION_SERVICE_ID } from '@harness-platform/mcp/compositions'
 import { createThreatRuntime } from './threat/index.ts'
 import { createNativeThreatServices } from './threat-services.ts'
+import { createThreatExchange } from './threat-exchange.ts'
 import { threatCompositionAdapter } from './threat-composition-adapter.ts'
 import { createSoc } from '@harness-platform/mcp/soc'
 import { diagnosticProposalService } from '@harness-platform/mcp/diagnostic-proposal-service'
@@ -23,7 +24,8 @@ export async function apply(ctx: any) {
   const dispatch = (request: any, signal?: AbortSignal) => ctx.platformMcp.dispatch(request, signal)
   const servers = () => ctx.platformMcp.servers.get()
   const nativeSoc = createSoc(dispatch, servers)
-  const soc = Object.assign(nativeSoc, threatCompositionAdapter(dispatch, nativeSoc.fingerprint, ctx.llm), {
+  const exchange = createThreatExchange()
+  const soc = Object.assign(nativeSoc, threatCompositionAdapter(dispatch, nativeSoc.fingerprint, ctx.llm), exchange, {
     propose: diagnosticProposalService(ctx.llm,
       () => ctx.settingsController.describe().namespaces.find((item: any) => item.ns === 'agent-default-model')?.value, diagnosticProposalPrompt),
   })
@@ -33,7 +35,7 @@ export async function apply(ctx: any) {
     () => ctx.settingsController.describe().namespaces.find((item: any) => item.ns === 'agent-default-model')?.value, servers))
   ctx.effect(() => {
     if (extension.id) throw new Error('组合编排业务扩展已登记')
-    const registration = { id: name, sourceDigest: __MCP_BUILD_DIGEST__, threat, lfxAdapter: soc, workflows,
+    const registration = { id: name, exchangeWorkflow: exchange.exchangeWorkflow, sourceDigest: __MCP_BUILD_DIGEST__, threat, lfxAdapter: soc, workflows,
       flow: assetAlertsFlow, sequencePolicy: compositionSequencePolicy, stageContract: compositionStageContract,
       seed: seedThreatCompositions.bind(undefined, COMPOSITION_SERVICE_ID) }
     Object.assign(extension, registration)

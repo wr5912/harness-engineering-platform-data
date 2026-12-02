@@ -1,5 +1,26 @@
 {
   "id": "threat-analysis",
+  "draft": {
+    "toolName": "analyze_threat_incident",
+    "title": "威胁事件研判",
+    "description": "按已确认事件取证并冻结快照，由安全运营智能体研判。编排校验证据引用、生成报告并回写 SOC。受理后查询原运行。",
+    "connectionId": "platform-compositions",
+    "readonly": false,
+    "workflow": "threat-analysis",
+    "connections": {
+      "correlate": "ai-soc-correlate",
+      "detect": "ai-soc-detect",
+      "event": "ai-soc-event",
+      "master": "ai-soc-master",
+      "ingest": "ai-soc-ingest",
+      "graph": "ai-soc-graph"
+    },
+    "options": {
+      "reasoning": "business-agent"
+    },
+    "kind": "workflow",
+    "engine": "lfx"
+  },
   "versions": [
     {
       "versionId": "624889b777bf59faa117b9749c556a45127d75e93786e19cea4341308d05be56",
