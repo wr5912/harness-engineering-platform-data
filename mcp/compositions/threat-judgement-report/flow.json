@@ -1,0 +1,580 @@
+{
+  "name": "threat-judgement-report",
+  "metadata": {
+    "hep": {
+      "typescript": "src/index.ts"
+    }
+  },
+  "data": {
+    "nodes": [
+      {
+        "id": "input",
+        "position": {
+          "x": 0,
+          "y": 0
+        },
+        "data": {
+          "id": "input",
+          "type": "HepInput",
+          "node": {
+            "template": {
+              "_type": "Component",
+              "code": {
+                "type": "code",
+                "required": true,
+                "placeholder": "",
+                "list": false,
+                "show": true,
+                "multiline": true,
+                "value": "from hep_lfx import HepInput as BaseComponent\nclass HepInput(BaseComponent):\n pass\n",
+                "fileTypes": [],
+                "file_path": "",
+                "password": false,
+                "name": "code",
+                "advanced": true,
+                "api_editable": false,
+                "dynamic": true,
+                "info": "",
+                "load_from_db": false,
+                "title_case": false
+              }
+            },
+            "base_classes": [
+              "JSON"
+            ],
+            "display_name": "运行输入",
+            "documentation": "",
+            "minimized": false,
+            "custom_fields": {},
+            "output_types": [],
+            "pinned": false,
+            "conditional_paths": [],
+            "frozen": false,
+            "outputs": [
+              {
+                "types": [
+                  "JSON"
+                ],
+                "selected": "JSON",
+                "name": "result",
+                "display_name": "输入",
+                "method": "build",
+                "value": "__UNDEFINED__",
+                "cache": true,
+                "allows_loop": false,
+                "group_outputs": false,
+                "tool_mode": true
+              }
+            ],
+            "field_order": [],
+            "beta": false,
+            "legacy": false,
+            "edited": false,
+            "metadata": {
+              "kind": "input"
+            },
+            "tool_mode": false,
+            "is_output": false
+          }
+        },
+        "type": "genericNode"
+      },
+      {
+        "id": "verify",
+        "position": {
+          "x": 360,
+          "y": 0
+        },
+        "data": {
+          "id": "verify",
+          "type": "VerifyJudgement",
+          "node": {
+            "template": {
+              "_type": "Component",
+              "value": {
+                "tool_mode": false,
+                "trace_as_metadata": true,
+                "list": false,
+                "list_add_label": "Add More",
+                "trace_as_input": true,
+                "override_skip": false,
+                "required": true,
+                "placeholder": "",
+                "show": true,
+                "name": "value",
+                "value": "",
+                "display_name": "输入",
+                "advanced": false,
+                "api_editable": false,
+                "input_types": [
+                  "Data",
+                  "JSON"
+                ],
+                "dynamic": false,
+                "info": "",
+                "title_case": false,
+                "track_in_telemetry": false,
+                "type": "other",
+                "_input_type": "JSONInput"
+              },
+              "code": {
+                "type": "code",
+                "required": true,
+                "placeholder": "",
+                "list": false,
+                "show": true,
+                "multiline": true,
+                "value": "from hep_lfx import HepComponent, component, payload\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\n\nclass VerifyJudgement(HepComponent):\n    display_name = \"核对事件下的研判记录\"\n    inputs = [DataInput(name=\"value\", display_name=\"输入\", required=True)]\n    outputs = [\n        Output(name=\"matched\", display_name=\"已核对同一记录\", method=\"matched\", group_outputs=True),\n        Output(name=\"blocked\", display_name=\"未核对，不读报告\", method=\"blocked\", group_outputs=True),\n    ]\n\n    def _pre_run_setup(self):\n        self._verification = None\n\n    async def _route(self) -> Data:\n        if self._verification is None:\n            value = await component(\"verify\", payload(self.value), self._id)\n            branch = value.get(\"branch\")\n            if branch not in (\"matched\", \"blocked\"):\n                raise ValueError(\"未知的研判关联核对结果\")\n            excluded = \"blocked\" if branch == \"matched\" else \"matched\"\n            self.stop(excluded)\n            self.graph.exclude_branches_conditionally(self._id, [excluded])\n            self._verification = Data(data=value)\n        return self._verification\n\n    async def matched(self) -> Data:\n        return await self._route()\n\n    async def blocked(self) -> Data:\n        return await self._route()\n",
+                "fileTypes": [],
+                "file_path": "",
+                "password": false,
+                "name": "code",
+                "advanced": true,
+                "api_editable": false,
+                "dynamic": true,
+                "info": "",
+                "load_from_db": false,
+                "title_case": false
+              }
+            },
+            "base_classes": [
+              "JSON"
+            ],
+            "display_name": "核对事件下的研判记录",
+            "documentation": "",
+            "minimized": false,
+            "custom_fields": {},
+            "output_types": [],
+            "pinned": false,
+            "conditional_paths": [],
+            "frozen": false,
+            "outputs": [
+              {
+                "types": [
+                  "JSON"
+                ],
+                "selected": "JSON",
+                "name": "matched",
+                "display_name": "已核对同一记录",
+                "method": "matched",
+                "value": "__UNDEFINED__",
+                "cache": true,
+                "allows_loop": false,
+                "group_outputs": true,
+                "tool_mode": true
+              },
+              {
+                "types": [
+                  "JSON"
+                ],
+                "selected": "JSON",
+                "name": "blocked",
+                "display_name": "未核对，不读报告",
+                "method": "blocked",
+                "value": "__UNDEFINED__",
+                "cache": true,
+                "allows_loop": false,
+                "group_outputs": true,
+                "tool_mode": true
+              }
+            ],
+            "field_order": [],
+            "beta": false,
+            "legacy": false,
+            "edited": false,
+            "metadata": {
+              "kind": "condition"
+            },
+            "tool_mode": false,
+            "is_output": false
+          }
+        },
+        "type": "genericNode"
+      },
+      {
+        "id": "read-report",
+        "position": {
+          "x": 720,
+          "y": -180
+        },
+        "data": {
+          "id": "read-report",
+          "type": "ReadJudgementReport",
+          "node": {
+            "template": {
+              "_type": "Component",
+              "value": {
+                "tool_mode": false,
+                "trace_as_metadata": true,
+                "list": false,
+                "list_add_label": "Add More",
+                "trace_as_input": true,
+                "override_skip": false,
+                "required": true,
+                "placeholder": "",
+                "show": true,
+                "name": "value",
+                "value": "",
+                "display_name": "输入",
+                "advanced": false,
+                "api_editable": false,
+                "input_types": [
+                  "Data",
+                  "JSON"
+                ],
+                "dynamic": false,
+                "info": "",
+                "title_case": false,
+                "track_in_telemetry": false,
+                "type": "other",
+                "_input_type": "JSONInput"
+              },
+              "code": {
+                "type": "code",
+                "required": true,
+                "placeholder": "",
+                "list": false,
+                "show": true,
+                "multiline": true,
+                "value": "from hep_lfx import HepComponent, component, payload\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\n\nclass ReadJudgementReport(HepComponent):\n    display_name = \"读取同次原 HTML 并校验\"\n    inputs = [DataInput(name=\"value\", display_name=\"输入\", required=True)]\n    outputs = [Output(name=\"result\", display_name=\"报告证据\", method=\"build\")]\n\n    async def build(self) -> Data:\n        return Data(data=await component(\"readReport\", payload(self.value), self._id))\n",
+                "fileTypes": [],
+                "file_path": "",
+                "password": false,
+                "name": "code",
+                "advanced": true,
+                "api_editable": false,
+                "dynamic": true,
+                "info": "",
+                "load_from_db": false,
+                "title_case": false
+              }
+            },
+            "base_classes": [
+              "JSON"
+            ],
+            "display_name": "读取同次原 HTML 并校验",
+            "documentation": "",
+            "minimized": false,
+            "custom_fields": {},
+            "output_types": [],
+            "pinned": false,
+            "conditional_paths": [],
+            "frozen": false,
+            "outputs": [
+              {
+                "types": [
+                  "JSON"
+                ],
+                "selected": "JSON",
+                "name": "result",
+                "display_name": "报告证据",
+                "method": "build",
+                "value": "__UNDEFINED__",
+                "cache": true,
+                "allows_loop": false,
+                "group_outputs": false,
+                "tool_mode": true
+              }
+            ],
+            "field_order": [],
+            "beta": false,
+            "legacy": false,
+            "edited": false,
+            "metadata": {
+              "kind": "action"
+            },
+            "tool_mode": false,
+            "is_output": false
+          }
+        },
+        "type": "genericNode"
+      },
+      {
+        "id": "report-result",
+        "position": {
+          "x": 1080,
+          "y": -180
+        },
+        "data": {
+          "id": "report-result",
+          "type": "JudgementReportResult",
+          "node": {
+            "template": {
+              "_type": "Component",
+              "value": {
+                "tool_mode": false,
+                "trace_as_metadata": true,
+                "list": false,
+                "list_add_label": "Add More",
+                "trace_as_input": true,
+                "override_skip": false,
+                "required": true,
+                "placeholder": "",
+                "show": true,
+                "name": "value",
+                "value": "",
+                "display_name": "输入",
+                "advanced": false,
+                "api_editable": false,
+                "input_types": [
+                  "Data",
+                  "JSON"
+                ],
+                "dynamic": false,
+                "info": "",
+                "title_case": false,
+                "track_in_telemetry": false,
+                "type": "other",
+                "_input_type": "JSONInput"
+              },
+              "code": {
+                "type": "code",
+                "required": true,
+                "placeholder": "",
+                "list": false,
+                "show": true,
+                "multiline": true,
+                "value": "from hep_lfx import HepComponent, component, payload\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\n\nclass JudgementReportResult(HepComponent):\n    display_name = \"归档并返回报告校验信息\"\n    inputs = [DataInput(name=\"value\", display_name=\"输入\", required=True)]\n    outputs = [Output(name=\"result\", display_name=\"报告查询结果\", method=\"build\")]\n\n    async def build(self) -> Data:\n        return Data(data=await component(\"result\", payload(self.value), self._id))\n",
+                "fileTypes": [],
+                "file_path": "",
+                "password": false,
+                "name": "code",
+                "advanced": true,
+                "api_editable": false,
+                "dynamic": true,
+                "info": "",
+                "load_from_db": false,
+                "title_case": false
+              }
+            },
+            "base_classes": [
+              "JSON"
+            ],
+            "display_name": "归档并返回报告校验信息",
+            "documentation": "",
+            "minimized": false,
+            "custom_fields": {},
+            "output_types": [],
+            "pinned": false,
+            "conditional_paths": [],
+            "frozen": false,
+            "outputs": [
+              {
+                "types": [
+                  "JSON"
+                ],
+                "selected": "JSON",
+                "name": "result",
+                "display_name": "报告查询结果",
+                "method": "build",
+                "value": "__UNDEFINED__",
+                "cache": true,
+                "allows_loop": false,
+                "group_outputs": false,
+                "tool_mode": true
+              }
+            ],
+            "field_order": [],
+            "beta": false,
+            "legacy": false,
+            "edited": false,
+            "metadata": {
+              "kind": "output"
+            },
+            "tool_mode": false,
+            "is_output": true
+          }
+        },
+        "type": "genericNode"
+      },
+      {
+        "id": "blocked-result",
+        "position": {
+          "x": 720,
+          "y": 180
+        },
+        "data": {
+          "id": "blocked-result",
+          "type": "JudgementBlockedResult",
+          "node": {
+            "template": {
+              "_type": "Component",
+              "value": {
+                "tool_mode": false,
+                "trace_as_metadata": true,
+                "list": false,
+                "list_add_label": "Add More",
+                "trace_as_input": true,
+                "override_skip": false,
+                "required": true,
+                "placeholder": "",
+                "show": true,
+                "name": "value",
+                "value": "",
+                "display_name": "输入",
+                "advanced": false,
+                "api_editable": false,
+                "input_types": [
+                  "Data",
+                  "JSON"
+                ],
+                "dynamic": false,
+                "info": "",
+                "title_case": false,
+                "track_in_telemetry": false,
+                "type": "other",
+                "_input_type": "JSONInput"
+              },
+              "code": {
+                "type": "code",
+                "required": true,
+                "placeholder": "",
+                "list": false,
+                "show": true,
+                "multiline": true,
+                "value": "from hep_lfx import HepComponent, component, payload\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\n\nclass JudgementBlockedResult(HepComponent):\n    display_name = \"返回未取得报告的原因\"\n    inputs = [DataInput(name=\"value\", display_name=\"输入\", required=True)]\n    outputs = [Output(name=\"result\", display_name=\"未取得报告\", method=\"build\")]\n\n    async def build(self) -> Data:\n        return Data(data=await component(\"result\", payload(self.value), self._id))\n",
+                "fileTypes": [],
+                "file_path": "",
+                "password": false,
+                "name": "code",
+                "advanced": true,
+                "api_editable": false,
+                "dynamic": true,
+                "info": "",
+                "load_from_db": false,
+                "title_case": false
+              }
+            },
+            "base_classes": [
+              "JSON"
+            ],
+            "display_name": "返回未取得报告的原因",
+            "documentation": "",
+            "minimized": false,
+            "custom_fields": {},
+            "output_types": [],
+            "pinned": false,
+            "conditional_paths": [],
+            "frozen": false,
+            "outputs": [
+              {
+                "types": [
+                  "JSON"
+                ],
+                "selected": "JSON",
+                "name": "result",
+                "display_name": "未取得报告",
+                "method": "build",
+                "value": "__UNDEFINED__",
+                "cache": true,
+                "allows_loop": false,
+                "group_outputs": false,
+                "tool_mode": true
+              }
+            ],
+            "field_order": [],
+            "beta": false,
+            "legacy": false,
+            "edited": false,
+            "metadata": {
+              "kind": "output"
+            },
+            "tool_mode": false,
+            "is_output": true
+          }
+        },
+        "type": "genericNode"
+      }
+    ],
+    "edges": [
+      {
+        "source": "input",
+        "target": "verify",
+        "data": {
+          "sourceHandle": {
+            "id": "input",
+            "name": "result",
+            "dataType": "Data",
+            "output_types": [
+              "Data"
+            ]
+          },
+          "targetHandle": {
+            "id": "verify",
+            "fieldName": "value",
+            "inputTypes": [
+              "Data"
+            ],
+            "type": "DataInput"
+          }
+        }
+      },
+      {
+        "source": "verify",
+        "target": "read-report",
+        "data": {
+          "sourceHandle": {
+            "id": "verify",
+            "name": "matched",
+            "dataType": "Data",
+            "output_types": [
+              "Data"
+            ]
+          },
+          "targetHandle": {
+            "id": "read-report",
+            "fieldName": "value",
+            "inputTypes": [
+              "Data"
+            ],
+            "type": "DataInput"
+          }
+        }
+      },
+      {
+        "source": "read-report",
+        "target": "report-result",
+        "data": {
+          "sourceHandle": {
+            "id": "read-report",
+            "name": "result",
+            "dataType": "Data",
+            "output_types": [
+              "Data"
+            ]
+          },
+          "targetHandle": {
+            "id": "report-result",
+            "fieldName": "value",
+            "inputTypes": [
+              "Data"
+            ],
+            "type": "DataInput"
+          }
+        }
+      },
+      {
+        "source": "verify",
+        "target": "blocked-result",
+        "data": {
+          "sourceHandle": {
+            "id": "verify",
+            "name": "blocked",
+            "dataType": "Data",
+            "output_types": [
+              "Data"
+            ]
+          },
+          "targetHandle": {
+            "id": "blocked-result",
+            "fieldName": "value",
+            "inputTypes": [
+              "Data"
+            ],
+            "type": "DataInput"
+          }
+        }
+      }
+    ]
+  }
+}

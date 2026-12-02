@@ -1,0 +1,21 @@
+{
+  "id": "threat-analysis-pending",
+  "draft": {
+    "toolName": "analyze_pending_threat_incidents",
+    "title": "待办威胁研判",
+    "description": "仅接收已核验定时执行；读取待研判首页，只在明确拒领时继续，最多计入一次。须先绑定实际固定研判版本；未绑定前不能执行。",
+    "connectionId": "platform-compositions",
+    "readonly": false,
+    "workflow": "threat-analysis-pending",
+    "connections": {
+      "correlate": "ai-soc-correlate",
+      "detect": "ai-soc-detect",
+      "event": "ai-soc-event",
+      "master": "ai-soc-master",
+      "ingest": "ai-soc-ingest",
+      "graph": "ai-soc-graph"
+    },
+    "kind": "workflow",
+    "engine": "lfx"
+  }
+}

@@ -41,6 +41,7 @@ const extensionLeaves = [
   [ASSET_ALERTS_IMPORT, '资产告警'], [COMPOSITION_TEMPLATES_IMPORT, '编排模板'],
   [THREAT_REPLAY_IMPORT, '研判复播制品'], [THREAT_STAGE_PROGRAM_IMPORT, '研判阶段程序'],
   [THREAT_TOOL_RECEIPT_IMPORT, '研判工具回执'],
+  ['@hep-extension/threat-frozen-inference', '固定研判模型调用'],
   [DIAGNOSTIC_PROPOSAL_PROMPT_IMPORT, '诊断提议提示词'],
 ]
   .map(([specifier, label]) => ({ specifier, label, ...businessModule(assetRoot, specifier) }))

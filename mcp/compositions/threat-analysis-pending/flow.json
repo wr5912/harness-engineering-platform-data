@@ -1,0 +1,749 @@
+{
+  "name": "threat-analysis-pending",
+  "description": "待研判首页固定只读查询，候选保序，只有明确拒领才取下一条；一个非冲突回执即停。",
+  "metadata": {
+    "hep": {
+      "typescript": "src/index.ts"
+    }
+  },
+  "data": {
+    "nodes": [
+      {
+        "id": "input",
+        "type": "genericNode",
+        "position": {
+          "x": 0,
+          "y": 0
+        },
+        "data": {
+          "id": "input",
+          "type": "HepInput",
+          "node": {
+            "display_name": "原生批次入参",
+            "template": {
+              "_type": "Component",
+              "code": {
+                "type": "code",
+                "name": "code",
+                "value": "from hep_lfx import HepInput as BaseComponent\nclass HepInput(BaseComponent):\n pass\n"
+              }
+            },
+            "base_classes": [
+              "Data"
+            ],
+            "outputs": [
+              {
+                "name": "result",
+                "display_name": "输入",
+                "method": "build",
+                "types": [
+                  "Data"
+                ],
+                "selected": "Data",
+                "cache": false
+              }
+            ],
+            "is_output": false,
+            "metadata": {
+              "kind": "input"
+            }
+          }
+        }
+      },
+      {
+        "id": "list-pending",
+        "type": "genericNode",
+        "position": {
+          "x": 320,
+          "y": 0
+        },
+        "data": {
+          "id": "list-pending",
+          "type": "PendingStep",
+          "node": {
+            "display_name": "读取待研判首页",
+            "description": "仅访问已核实的待研判列表 GET，按返回顺序校验及去重。",
+            "template": {
+              "_type": "Component",
+              "value": {
+                "type": "other",
+                "show": true,
+                "name": "value",
+                "input_types": [
+                  "Data"
+                ],
+                "required": true,
+                "list": false
+              },
+              "code": {
+                "type": "code",
+                "name": "code",
+                "value": "from hep_lfx import HepComponent, component, payload\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\nclass PendingStep(HepComponent):\n inputs=[DataInput(name='value',required=True)]\n outputs=[Output(name='result',method='build',cache=False)]\n async def build(self)->Data:\n  return Data(data=await component('listPending',payload(self.value),self._id))\n"
+              }
+            },
+            "base_classes": [
+              "Data"
+            ],
+            "outputs": [
+              {
+                "name": "result",
+                "display_name": "结果",
+                "method": "build",
+                "types": [
+                  "Data"
+                ],
+                "selected": "Data",
+                "cache": false
+              }
+            ],
+            "is_output": false,
+            "metadata": {
+              "kind": "action"
+            }
+          }
+        }
+      },
+      {
+        "id": "list-gate",
+        "type": "genericNode",
+        "position": {
+          "x": 640,
+          "y": 0
+        },
+        "data": {
+          "id": "list-gate",
+          "type": "PendingGate",
+          "node": {
+            "display_name": "区分读取失败、空表与待办",
+            "template": {
+              "_type": "Component",
+              "value": {
+                "type": "other",
+                "show": true,
+                "name": "value",
+                "input_types": [
+                  "Data"
+                ],
+                "required": true,
+                "list": false
+              },
+              "code": {
+                "type": "code",
+                "name": "code",
+                "value": "from hep_lfx import HepComponent, component, payload\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\nclass PendingGate(HepComponent):\n inputs=[DataInput(name='value',required=True)]\n outputs=[Output(name='ready',method='route_ready',group_outputs=True,cache=False),Output(name='empty',method='route_empty',group_outputs=True,cache=False),Output(name='failed',method='route_failed',group_outputs=True,cache=False)]\n def choose(self):\n  selected=payload(self.value)['route']\n  choices=[\"ready\",\"empty\",\"failed\"]\n  if selected not in choices:raise ValueError('invalid pending route')\n  excluded=[name for name in choices if name!=selected]\n  for name in excluded:self.stop(name)\n  self.graph.exclude_branches_conditionally(self._id,excluded)\n  return self.value\n def route_ready(self)->Data:return self.choose()\n def route_empty(self)->Data:return self.choose()\n def route_failed(self)->Data:return self.choose()\n"
+              }
+            },
+            "base_classes": [
+              "Data"
+            ],
+            "outputs": [
+              {
+                "name": "ready",
+                "display_name": "有有效候选",
+                "method": "route_ready",
+                "types": [
+                  "Data"
+                ],
+                "selected": "Data",
+                "cache": false,
+                "group_outputs": true
+              },
+              {
+                "name": "empty",
+                "display_name": "确认空表",
+                "method": "route_empty",
+                "types": [
+                  "Data"
+                ],
+                "selected": "Data",
+                "cache": false,
+                "group_outputs": true
+              },
+              {
+                "name": "failed",
+                "display_name": "读取或格式失败",
+                "method": "route_failed",
+                "types": [
+                  "Data"
+                ],
+                "selected": "Data",
+                "cache": false,
+                "group_outputs": true
+              }
+            ],
+            "is_output": false,
+            "metadata": {
+              "kind": "condition"
+            }
+          }
+        }
+      },
+      {
+        "id": "empty",
+        "type": "genericNode",
+        "position": {
+          "x": 960,
+          "y": -240
+        },
+        "data": {
+          "id": "empty",
+          "type": "PendingStep",
+          "node": {
+            "display_name": "空表：返回空批次",
+            "template": {
+              "_type": "Component",
+              "value": {
+                "type": "other",
+                "show": true,
+                "name": "value",
+                "input_types": [
+                  "Data"
+                ],
+                "required": true,
+                "list": false
+              },
+              "code": {
+                "type": "code",
+                "name": "code",
+                "value": "from hep_lfx import HepComponent, component, payload\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\nclass PendingStep(HepComponent):\n inputs=[DataInput(name='value',required=True)]\n outputs=[Output(name='result',method='build',cache=False)]\n async def build(self)->Data:\n  return Data(data=await component('finish',payload(self.value),self._id))\n"
+              }
+            },
+            "base_classes": [
+              "Data"
+            ],
+            "outputs": [
+              {
+                "name": "result",
+                "display_name": "批次回执",
+                "method": "build",
+                "types": [
+                  "Data"
+                ],
+                "selected": "Data",
+                "cache": false
+              }
+            ],
+            "is_output": true,
+            "metadata": {
+              "kind": "output"
+            }
+          }
+        }
+      },
+      {
+        "id": "list-failed",
+        "type": "genericNode",
+        "position": {
+          "x": 960,
+          "y": 240
+        },
+        "data": {
+          "id": "list-failed",
+          "type": "PendingStep",
+          "node": {
+            "display_name": "列表失败：返回失败批次",
+            "template": {
+              "_type": "Component",
+              "value": {
+                "type": "other",
+                "show": true,
+                "name": "value",
+                "input_types": [
+                  "Data"
+                ],
+                "required": true,
+                "list": false
+              },
+              "code": {
+                "type": "code",
+                "name": "code",
+                "value": "from hep_lfx import HepComponent, component, payload\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\nclass PendingStep(HepComponent):\n inputs=[DataInput(name='value',required=True)]\n outputs=[Output(name='result',method='build',cache=False)]\n async def build(self)->Data:\n  return Data(data=await component('finish',payload(self.value),self._id))\n"
+              }
+            },
+            "base_classes": [
+              "Data"
+            ],
+            "outputs": [
+              {
+                "name": "result",
+                "display_name": "批次回执",
+                "method": "build",
+                "types": [
+                  "Data"
+                ],
+                "selected": "Data",
+                "cache": false
+              }
+            ],
+            "is_output": true,
+            "metadata": {
+              "kind": "output"
+            }
+          }
+        }
+      },
+      {
+        "id": "select",
+        "type": "genericNode",
+        "position": {
+          "x": 960,
+          "y": 0
+        },
+        "data": {
+          "id": "select",
+          "type": "PendingStep",
+          "node": {
+            "display_name": "选择下一条有效候选",
+            "template": {
+              "_type": "Component",
+              "value": {
+                "type": "other",
+                "show": true,
+                "name": "value",
+                "input_types": [
+                  "Data"
+                ],
+                "required": false,
+                "list": false
+              },
+              "code": {
+                "type": "code",
+                "name": "code",
+                "value": "from hep_lfx import HepComponent, component, payload\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\nclass PendingStep(HepComponent):\n inputs=[DataInput(name='value'),DataInput(name='retry')]\n outputs=[Output(name='result',method='build',cache=False,allows_loop=True)]\n async def build(self)->Data:\n  return Data(data=await component('selectCandidate',payload(self.retry or self.value),self._id))\n"
+              },
+              "retry": {
+                "type": "other",
+                "show": true,
+                "name": "retry",
+                "input_types": [
+                  "Data"
+                ],
+                "required": false,
+                "list": false
+              }
+            },
+            "base_classes": [
+              "Data"
+            ],
+            "outputs": [
+              {
+                "name": "result",
+                "display_name": "结果",
+                "method": "build",
+                "types": [
+                  "Data"
+                ],
+                "selected": "Data",
+                "cache": false,
+                "allows_loop": true
+              }
+            ],
+            "is_output": false,
+            "metadata": {
+              "kind": "action"
+            }
+          }
+        }
+      },
+      {
+        "id": "analyze",
+        "type": "genericNode",
+        "position": {
+          "x": 1280,
+          "y": 0
+        },
+        "data": {
+          "id": "analyze",
+          "type": "PendingStep",
+          "node": {
+            "display_name": "调用固定版主研判并核对回执",
+            "description": "固定依赖为 threat-analysis；只传本轮已核事件 ID，未知不重放。",
+            "template": {
+              "_type": "Component",
+              "value": {
+                "type": "other",
+                "show": true,
+                "name": "value",
+                "input_types": [
+                  "Data"
+                ],
+                "required": true,
+                "list": false
+              },
+              "code": {
+                "type": "code",
+                "name": "code",
+                "value": "from hep_lfx import HepComponent, component, payload\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\nclass PendingStep(HepComponent):\n inputs=[DataInput(name='value',required=True)]\n outputs=[Output(name='result',method='build',cache=False,allows_loop=True)]\n async def build(self)->Data:\n  return Data(data=await component('runCandidate',payload(self.value),self._id))\n"
+              }
+            },
+            "base_classes": [
+              "Data"
+            ],
+            "outputs": [
+              {
+                "name": "result",
+                "display_name": "结果",
+                "method": "build",
+                "types": [
+                  "Data"
+                ],
+                "selected": "Data",
+                "cache": false,
+                "allows_loop": true
+              }
+            ],
+            "is_output": false,
+            "metadata": {
+              "kind": "action"
+            }
+          }
+        }
+      },
+      {
+        "id": "result-gate",
+        "type": "genericNode",
+        "position": {
+          "x": 1600,
+          "y": 0
+        },
+        "data": {
+          "id": "result-gate",
+          "type": "PendingGate",
+          "node": {
+            "display_name": "判断是否允许前进",
+            "template": {
+              "_type": "Component",
+              "value": {
+                "type": "other",
+                "show": true,
+                "name": "value",
+                "input_types": [
+                  "Data"
+                ],
+                "required": true,
+                "list": false
+              },
+              "code": {
+                "type": "code",
+                "name": "code",
+                "value": "from hep_lfx import HepComponent, component, payload\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\nclass PendingGate(HepComponent):\n inputs=[DataInput(name='value',required=True)]\n outputs=[Output(name='next',method='route_next',group_outputs=True,cache=False,allows_loop=True),Output(name='done',method='route_done',group_outputs=True,cache=False,allows_loop=True)]\n def choose(self):\n  selected=payload(self.value)['route']\n  choices=[\"next\",\"done\"]\n  if selected not in choices:raise ValueError('invalid pending route')\n  excluded=[name for name in choices if name!=selected]\n  for name in excluded:self.stop(name)\n  self.start(selected)\n  self.graph.exclude_branches_conditionally(self._id,excluded)\n  return self.value\n def route_next(self)->Data:return self.choose()\n def route_done(self)->Data:return self.choose()\n"
+              }
+            },
+            "base_classes": [
+              "Data"
+            ],
+            "outputs": [
+              {
+                "name": "next",
+                "display_name": "明确拒领且还有候选",
+                "method": "route_next",
+                "types": [
+                  "Data"
+                ],
+                "selected": "Data",
+                "cache": false,
+                "allows_loop": true,
+                "group_outputs": true
+              },
+              {
+                "name": "done",
+                "display_name": "已计入一次或候选耗尽",
+                "method": "route_done",
+                "types": [
+                  "Data"
+                ],
+                "selected": "Data",
+                "cache": false,
+                "allows_loop": true,
+                "group_outputs": true
+              }
+            ],
+            "is_output": false,
+            "metadata": {
+              "kind": "condition"
+            }
+          }
+        }
+      },
+      {
+        "id": "finished",
+        "type": "genericNode",
+        "position": {
+          "x": 1920,
+          "y": 0
+        },
+        "data": {
+          "id": "finished",
+          "type": "PendingStep",
+          "node": {
+            "display_name": "停止并返回批次结果",
+            "template": {
+              "_type": "Component",
+              "value": {
+                "type": "other",
+                "show": true,
+                "name": "value",
+                "input_types": [
+                  "Data"
+                ],
+                "required": true,
+                "list": false
+              },
+              "code": {
+                "type": "code",
+                "name": "code",
+                "value": "from hep_lfx import HepComponent, component, payload\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\nclass PendingStep(HepComponent):\n inputs=[DataInput(name='value',required=True)]\n outputs=[Output(name='result',method='build',cache=False)]\n async def build(self)->Data:\n  return Data(data=await component('finish',payload(self.value),self._id))\n"
+              }
+            },
+            "base_classes": [
+              "Data"
+            ],
+            "outputs": [
+              {
+                "name": "result",
+                "display_name": "批次回执",
+                "method": "build",
+                "types": [
+                  "Data"
+                ],
+                "selected": "Data",
+                "cache": false
+              }
+            ],
+            "is_output": true,
+            "metadata": {
+              "kind": "output"
+            }
+          }
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "input-result-list-pending",
+        "source": "input",
+        "target": "list-pending",
+        "sourceHandle": "result",
+        "targetHandle": "value",
+        "data": {
+          "sourceHandle": {
+            "id": "input",
+            "name": "result",
+            "dataType": "Data",
+            "output_types": [
+              "Data"
+            ]
+          },
+          "targetHandle": {
+            "id": "list-pending",
+            "fieldName": "value",
+            "inputTypes": [
+              "Data"
+            ],
+            "type": "DataInput"
+          }
+        }
+      },
+      {
+        "id": "list-pending-result-list-gate",
+        "source": "list-pending",
+        "target": "list-gate",
+        "sourceHandle": "result",
+        "targetHandle": "value",
+        "data": {
+          "sourceHandle": {
+            "id": "list-pending",
+            "name": "result",
+            "dataType": "Data",
+            "output_types": [
+              "Data"
+            ]
+          },
+          "targetHandle": {
+            "id": "list-gate",
+            "fieldName": "value",
+            "inputTypes": [
+              "Data"
+            ],
+            "type": "DataInput"
+          }
+        }
+      },
+      {
+        "id": "list-gate-empty-empty",
+        "source": "list-gate",
+        "target": "empty",
+        "sourceHandle": "empty",
+        "targetHandle": "value",
+        "data": {
+          "sourceHandle": {
+            "id": "list-gate",
+            "name": "empty",
+            "dataType": "Data",
+            "output_types": [
+              "Data"
+            ]
+          },
+          "targetHandle": {
+            "id": "empty",
+            "fieldName": "value",
+            "inputTypes": [
+              "Data"
+            ],
+            "type": "DataInput"
+          }
+        }
+      },
+      {
+        "id": "list-gate-failed-list-failed",
+        "source": "list-gate",
+        "target": "list-failed",
+        "sourceHandle": "failed",
+        "targetHandle": "value",
+        "data": {
+          "sourceHandle": {
+            "id": "list-gate",
+            "name": "failed",
+            "dataType": "Data",
+            "output_types": [
+              "Data"
+            ]
+          },
+          "targetHandle": {
+            "id": "list-failed",
+            "fieldName": "value",
+            "inputTypes": [
+              "Data"
+            ],
+            "type": "DataInput"
+          }
+        }
+      },
+      {
+        "id": "list-gate-ready-select",
+        "source": "list-gate",
+        "target": "select",
+        "sourceHandle": "ready",
+        "targetHandle": "value",
+        "data": {
+          "sourceHandle": {
+            "id": "list-gate",
+            "name": "ready",
+            "dataType": "Data",
+            "output_types": [
+              "Data"
+            ]
+          },
+          "targetHandle": {
+            "id": "select",
+            "fieldName": "value",
+            "inputTypes": [
+              "Data"
+            ],
+            "type": "DataInput"
+          }
+        }
+      },
+      {
+        "id": "select-result-analyze",
+        "source": "select",
+        "target": "analyze",
+        "sourceHandle": "result",
+        "targetHandle": "value",
+        "data": {
+          "sourceHandle": {
+            "id": "select",
+            "name": "result",
+            "dataType": "Data",
+            "output_types": [
+              "Data"
+            ]
+          },
+          "targetHandle": {
+            "id": "analyze",
+            "fieldName": "value",
+            "inputTypes": [
+              "Data"
+            ],
+            "type": "DataInput"
+          }
+        }
+      },
+      {
+        "id": "analyze-result-result-gate",
+        "source": "analyze",
+        "target": "result-gate",
+        "sourceHandle": "result",
+        "targetHandle": "value",
+        "data": {
+          "sourceHandle": {
+            "id": "analyze",
+            "name": "result",
+            "dataType": "Data",
+            "output_types": [
+              "Data"
+            ]
+          },
+          "targetHandle": {
+            "id": "result-gate",
+            "fieldName": "value",
+            "inputTypes": [
+              "Data"
+            ],
+            "type": "DataInput"
+          }
+        }
+      },
+      {
+        "id": "result-gate-next-select",
+        "source": "result-gate",
+        "target": "select",
+        "sourceHandle": "next",
+        "targetHandle": "retry",
+        "data": {
+          "sourceHandle": {
+            "id": "result-gate",
+            "name": "next",
+            "dataType": "Data",
+            "output_types": [
+              "Data"
+            ]
+          },
+          "targetHandle": {
+            "id": "select",
+            "fieldName": "retry",
+            "inputTypes": [
+              "Data"
+            ],
+            "type": "DataInput"
+          }
+        }
+      },
+      {
+        "id": "result-gate-done-finished",
+        "source": "result-gate",
+        "target": "finished",
+        "sourceHandle": "done",
+        "targetHandle": "value",
+        "data": {
+          "sourceHandle": {
+            "id": "result-gate",
+            "name": "done",
+            "dataType": "Data",
+            "output_types": [
+              "Data"
+            ]
+          },
+          "targetHandle": {
+            "id": "finished",
+            "fieldName": "value",
+            "inputTypes": [
+              "Data"
+            ],
+            "type": "DataInput"
+          }
+        }
+      }
+    ]
+  }
+}

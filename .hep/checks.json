@@ -18,12 +18,15 @@
     "unit": [
       "mcp/compositions/{policy-change,troubleshooting-business-access,troubleshooting-device-offline}/tests/*.test.mjs",
       "mcp/compositions/asset-discovery/tests/discovery.test.mjs",
+      "mcp/compositions/{threat-analysis,threat-analysis-pending,threat-judgement-report}/tests/*.test.mjs",
       "mcp/extensions/security-operations/src/diagnostic-atoms.test.mjs",
       "mcp/shared/security-report-acceptance/artifacts.test.mjs"
     ],
     "python": [
       "mcp/tests/**/test_*.py",
-      "mcp/compositions/asset-discovery/tests/test_lfx.py"
+      "mcp/compositions/asset-discovery/tests/test_lfx.py",
+      "mcp/compositions/{threat-analysis,threat-judgement-report}/tests/test_lfx.py",
+      "mcp/compositions/threat-analysis-pending/tests/native_graph.py"
     ],
     "test-unit": [
       "mcp/extensions/security-operations/tests/soc-discovery-errors.test.mjs"
@@ -40,6 +43,7 @@
       "mcp/extensions/security-operations/tests/policy-response.test.mjs",
       "mcp/extensions/security-operations/tests/test.mjs",
       "mcp/extensions/security-operations/tests/threat-equivalence.test.mjs",
+      "mcp/extensions/security-operations/tests/threat-native-runtime.test.mjs",
       "mcp/extensions/security-operations/tests/threat-runtime.test.mjs"
     ],
     "test-report-browser": [

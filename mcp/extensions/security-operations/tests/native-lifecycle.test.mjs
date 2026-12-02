@@ -46,7 +46,7 @@ test('真实 Cordis 生命周期保持已发布服务身份，扩展前后原生
   })
   await writeFile(join(temporary, 'workspace.json'), JSON.stringify({ schemaVersion: 1, id: 'workspace-native-lifecycle',
     extensions: [{ id, path, imports: Object.fromEntries(
-      [ASSET_ALERTS_IMPORT, REPORT_DOCUMENT_IMPORT, COMPOSITION_TEMPLATES_IMPORT, DIAGNOSTIC_PROPOSAL_PROMPT_IMPORT, THREAT_REPLAY_IMPORT, THREAT_SOURCE_IMPORT, THREAT_STAGE_PROGRAM_IMPORT, THREAT_TOOL_RECEIPT_IMPORT].map(name => [name, imports[name]]),
+      [ASSET_ALERTS_IMPORT, REPORT_DOCUMENT_IMPORT, COMPOSITION_TEMPLATES_IMPORT, DIAGNOSTIC_PROPOSAL_PROMPT_IMPORT, THREAT_REPLAY_IMPORT, THREAT_SOURCE_IMPORT, THREAT_STAGE_PROGRAM_IMPORT, THREAT_TOOL_RECEIPT_IMPORT, '@hep-extension/threat-frozen-inference'].map(name => [name, imports[name]]),
     ) }],
   }))
   await mkdir(join(temporary, 'mcp'))

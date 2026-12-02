@@ -4,6 +4,7 @@ import { diagnosticProposalPrompt } from '@hep-extension/diagnostic-proposal-pro
 import { COMPOSITION_SERVICE_ID } from '@harness-platform/mcp/compositions'
 import { createThreatRuntime } from './threat/index.ts'
 import { createNativeThreatServices } from './threat-services.ts'
+import { threatCompositionAdapter } from './threat-composition-adapter.ts'
 import { createSoc } from '@harness-platform/mcp/soc'
 import { diagnosticProposalService } from '@harness-platform/mcp/diagnostic-proposal-service'
 import workflowFactories from '@mcp/workflows'
@@ -21,8 +22,11 @@ export async function apply(ctx: any) {
   if (extension.id) throw new Error('组合编排业务扩展已登记')
   const dispatch = (request: any, signal?: AbortSignal) => ctx.platformMcp.dispatch(request, signal)
   const servers = () => ctx.platformMcp.servers.get()
-  const soc = Object.assign(createSoc(dispatch, servers), { propose: diagnosticProposalService(ctx.llm,
-    () => ctx.settingsController.describe().namespaces.find((item: any) => item.ns === 'agent-default-model')?.value, diagnosticProposalPrompt) })
+  const nativeSoc = createSoc(dispatch, servers)
+  const soc = Object.assign(nativeSoc, threatCompositionAdapter(dispatch, nativeSoc.fingerprint, ctx.llm), {
+    propose: diagnosticProposalService(ctx.llm,
+      () => ctx.settingsController.describe().namespaces.find((item: any) => item.ns === 'agent-default-model')?.value, diagnosticProposalPrompt),
+  })
   const workflows = Object.fromEntries(Object.entries(workflowFactories)
     .map(([id, create]) => [id, { ...create(soc), sourceDigest: __WORKFLOW_DIGESTS__[id] }]))
   const threat = createThreatRuntime(root, createNativeThreatServices(root, dispatch, ctx.llm,
