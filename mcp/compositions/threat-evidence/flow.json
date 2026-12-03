@@ -400,7 +400,7 @@
                                 "type": "code",
                                 "name": "code",
                                 "show": true,
-                                "value": "from hep_lfx import HepComponent, component, payload\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\n\n\nclass ThreatStep(HepComponent):\n    display_name = '读取本案告警'\n    inputs = [DataInput(name='value', required=True)]\n    outputs = [Output(name='result', method='build', cache=False)]\n\n    async def build(self) -> Data:\n        return Data(data=await component('readAlert', payload(self.value), self._id))\n"
+                                "value": "from hep_lfx import HepComponent, component, payload\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\n\n\nclass ThreatStep(HepComponent):\n    display_name = '读取本案告警'\n    inputs = [DataInput(name='value', required=True)]\n    outputs = [Output(name='result', method='build', cache=False)]\n\n    async def build(self) -> Data:\n        return Data(data=await component('readBatch', payload(self.value), self._id))\n"
                               }
                             },
                             "base_classes": [
@@ -626,10 +626,223 @@
         }
       },
       {
-        "id": "enrich",
+        "id": "asset-batch",
         "type": "genericNode",
         "position": {
           "x": 2170,
+          "y": 0
+        },
+        "data": {
+          "id": "asset-batch",
+          "type": "HepBatch",
+          "node": {
+            "display_name": "批量读取同案资产",
+            "description": "仅完整取证时批量读取事件声明的锚点资产，同时间最多两个来源。",
+            "template": {
+              "_type": "Component",
+              "value": {
+                "type": "other",
+                "_input_type": "DataInput",
+                "show": true,
+                "name": "value",
+                "display_name": "输入",
+                "input_types": [
+                  "Data"
+                ],
+                "required": true,
+                "list": false
+              },
+              "body": {
+                "type": "NestedDict",
+                "_input_type": "NestedDictInput",
+                "name": "body",
+                "show": true,
+                "required": true,
+                "display_name": "原生流程体",
+                "value": {
+                  "data": {
+                    "nodes": [
+                      {
+                        "id": "input",
+                        "type": "genericNode",
+                        "position": {
+                          "x": 0,
+                          "y": 0
+                        },
+                        "data": {
+                          "id": "input",
+                          "type": "HepInput",
+                          "node": {
+                            "display_name": "研判输入",
+                            "description": "使用已确认的 incident_id。",
+                            "template": {
+                              "_type": "Component",
+                              "code": {
+                                "type": "code",
+                                "name": "code",
+                                "show": true,
+                                "value": "from hep_lfx import HepInput as BaseComponent\n\n\nclass HepInput(BaseComponent):\n    display_name = '研判输入'\n"
+                              }
+                            },
+                            "base_classes": [
+                              "Data"
+                            ],
+                            "outputs": [
+                              {
+                                "name": "result",
+                                "display_name": "输入",
+                                "method": "build",
+                                "types": [
+                                  "Data"
+                                ],
+                                "selected": "Data",
+                                "cache": false
+                              }
+                            ],
+                            "is_output": false,
+                            "metadata": {
+                              "kind": "input"
+                            }
+                          }
+                        }
+                      },
+                      {
+                        "id": "read-asset",
+                        "type": "genericNode",
+                        "position": {
+                          "x": 310,
+                          "y": 0
+                        },
+                        "data": {
+                          "id": "read-asset",
+                          "type": "ThreatStep",
+                          "node": {
+                            "display_name": "读取本案资产",
+                            "description": "读取当前批次的一个资产来源并保留回执。",
+                            "template": {
+                              "_type": "Component",
+                              "value": {
+                                "type": "other",
+                                "_input_type": "DataInput",
+                                "show": true,
+                                "name": "value",
+                                "display_name": "输入",
+                                "input_types": [
+                                  "Data"
+                                ],
+                                "required": true,
+                                "list": false
+                              },
+                              "code": {
+                                "type": "code",
+                                "name": "code",
+                                "show": true,
+                                "value": "from hep_lfx import HepComponent, component, payload\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\n\n\nclass ThreatStep(HepComponent):\n    display_name = '读取本案资产'\n    inputs = [DataInput(name='value', required=True)]\n    outputs = [Output(name='result', method='build', cache=False)]\n\n    async def build(self) -> Data:\n        return Data(data=await component('readBatch', payload(self.value), self._id))\n"
+                              }
+                            },
+                            "base_classes": [
+                              "Data"
+                            ],
+                            "outputs": [
+                              {
+                                "name": "result",
+                                "display_name": "阶段回执",
+                                "method": "build",
+                                "types": [
+                                  "Data"
+                                ],
+                                "selected": "Data",
+                                "cache": false
+                              }
+                            ],
+                            "is_output": true,
+                            "metadata": {
+                              "kind": "action"
+                            }
+                          }
+                        }
+                      }
+                    ],
+                    "edges": [
+                      {
+                        "id": "input-result-read-asset",
+                        "source": "input",
+                        "target": "read-asset",
+                        "sourceHandle": "result",
+                        "targetHandle": "value",
+                        "data": {
+                          "sourceHandle": {
+                            "id": "input",
+                            "name": "result",
+                            "dataType": "Data",
+                            "output_types": [
+                              "Data"
+                            ]
+                          },
+                          "targetHandle": {
+                            "id": "read-asset",
+                            "fieldName": "value",
+                            "inputTypes": [
+                              "Data"
+                            ],
+                            "type": "DataInput"
+                          }
+                        }
+                      }
+                    ]
+                  }
+                }
+              },
+              "code": {
+                "type": "code",
+                "name": "code",
+                "show": true,
+                "value": "from hep_lfx import HepBatch as BaseComponent\n\n\nclass HepBatch(BaseComponent):\n    display_name = '批量读取同案资产'\n"
+              },
+              "concurrency": {
+                "type": "int",
+                "_input_type": "IntInput",
+                "name": "concurrency",
+                "show": true,
+                "display_name": "并发数",
+                "value": 2
+              },
+              "items_key": {
+                "type": "str",
+                "_input_type": "StrInput",
+                "name": "items_key",
+                "show": true,
+                "display_name": "列表字段",
+                "value": "items"
+              }
+            },
+            "base_classes": [
+              "Data"
+            ],
+            "outputs": [
+              {
+                "name": "result",
+                "display_name": "阶段回执",
+                "method": "build",
+                "types": [
+                  "Data"
+                ],
+                "selected": "Data",
+                "cache": false
+              }
+            ],
+            "is_output": false,
+            "metadata": {
+              "kind": "batch"
+            }
+          }
+        }
+      },
+      {
+        "id": "enrich",
+        "type": "genericNode",
+        "position": {
+          "x": 2480,
           "y": 0
         },
         "data": {
@@ -741,7 +954,7 @@
         "id": "freeze-full",
         "type": "genericNode",
         "position": {
-          "x": 2480,
+          "x": 2790,
           "y": 0
         },
         "data": {
@@ -971,15 +1184,40 @@
         }
       },
       {
-        "id": "evidence-route-enrich-enrich",
+        "id": "evidence-route-enrich-asset-batch",
         "source": "evidence-route",
-        "target": "enrich",
+        "target": "asset-batch",
         "sourceHandle": "enrich",
         "targetHandle": "value",
         "data": {
           "sourceHandle": {
             "id": "evidence-route",
             "name": "enrich",
+            "dataType": "Data",
+            "output_types": [
+              "Data"
+            ]
+          },
+          "targetHandle": {
+            "id": "asset-batch",
+            "fieldName": "value",
+            "inputTypes": [
+              "Data"
+            ],
+            "type": "DataInput"
+          }
+        }
+      },
+      {
+        "id": "asset-batch-result-enrich",
+        "source": "asset-batch",
+        "target": "enrich",
+        "sourceHandle": "result",
+        "targetHandle": "value",
+        "data": {
+          "sourceHandle": {
+            "id": "asset-batch",
+            "name": "result",
             "dataType": "Data",
             "output_types": [
               "Data"

@@ -173,7 +173,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
 // mcp/shared/threat-judgement/algorithms.generated.json
-var algorithms_generated_default = { source: "business:security-operations-expert", base_commit: "6dedf3cb47e1bd5f6baefa3d7175639980104aaf", candidate: false, sha256: "080c16196801d44946380669d4ccc6ece5ea3ddee8dad55910536c5fe1973923", files: { "composition_pipeline.py": `"""\u539F\u751F\u7814\u5224\u8282\u70B9\u7684\u8FDB\u7A0B\u5185\u72B6\u6001\u3002\u53EA\u901A\u8FC7\u5BBF\u4E3B\u63D0\u4F9B\u7684 SOC \u548C\u51BB\u7ED3\u6A21\u578B\u56DE\u8C03\u901A\u4FE1\u3002"""
+var algorithms_generated_default = { source: "business:security-operations-expert", base_commit: "c9b5b0ae624083a12c27337fb503fb8d68b9a2f3", candidate: false, sha256: "d217ea4a482a331d13816b4f383bc325c6013fd44d799cd18f9c3554cd493499", files: { "composition_pipeline.py": `"""\u539F\u751F\u7814\u5224\u8282\u70B9\u7684\u8FDB\u7A0B\u5185\u72B6\u6001\u3002\u53EA\u901A\u8FC7\u5BBF\u4E3B\u63D0\u4F9B\u7684 SOC \u548C\u51BB\u7ED3\u6A21\u578B\u56DE\u8C03\u901A\u4FE1\u3002"""
 from __future__ import annotations
 
 import contextlib
@@ -188,6 +188,7 @@ from threading import BoundedSemaphore, Condition
 
 import evidence_collection as evidence
 from forced_output_contract import observed_target_references
+from incident_scope import extract_incident_entities
 from judgement_validation import normalize_and_validate
 from result_processing import _rule_gate_inputs, _rule_gate_settings, checkpoint, finish_delivery, read_json, render_completed
 from mcp_gateway import McpGateway
@@ -196,13 +197,12 @@ from rule_validation import validate_suggestions
 
 
 class IncidentStages:
-    def __init__(self, incident, run_id, root, request, read_concurrency=1):
+    def __init__(self, incident, run_id, root, request):
         self.output = Path(root) / run_id
         self.output.mkdir(mode=0o700)
         self.run = {'schema_version': '1.0', 'model': None, 'incident_id': incident,
                     'run_id': run_id, 'report_revision': 1, 'status': 'evidence_failed', 'llm_invoked': False}
         self.started = time.monotonic()
-        self.read_concurrency = read_concurrency
         self.args = evidence.EvidenceSettings(incident, self.output / 'fusion')
         self.gateway = McpGateway(raw_directory=self.output / 'fusion' / 'raw',
                                   transport=lambda payload, timeout: request('soc', payload, timeout))
@@ -231,10 +231,12 @@ class IncidentStages:
             self.phase = 'write'
         else:
             self.phase = 'enrich'
+            self.asset_candidates = extract_incident_entities(self.basic[1])
+            return {'asset_ids': [int(asset_id) for asset_id in evidence.incident_asset_ids(self.asset_candidates)]}
 
     def enrich(self):
         evidence.complete_evidence(self.args, self.basic, self.runner, started=self.started,
-                                   asset_workers=self.read_concurrency)
+                                   candidates=self.asset_candidates)
         self.basic = self.runner = None
         self.ledger()
         self.run['route'] = 'five_source'
@@ -454,8 +456,7 @@ def main():
     options = receive()
     concurrency = options['read_concurrency']
     request = HostRequests(emit, receive, concurrency)
-    stages = IncidentStages(options['incident_id'], options['run_id'], options['directory'],
-                            request, concurrency)
+    stages = IncidentStages(options['incident_id'], options['run_id'], options['directory'], request)
     while stages.phase != 'done':
         message = receive()
         try:
@@ -1401,7 +1402,6 @@ import copy
 import json
 import time
 import threading
-from concurrent.futures import ThreadPoolExecutor
 from collections import defaultdict
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
@@ -1432,7 +1432,6 @@ from incident_scope import (
     deduplicate_records,
     derive_effective_time_range,
     expand_related_entities,
-    extract_incident_entities,
     select_records,
 )
 from mcp_gateway import McpCallResult, McpGateway
@@ -1965,7 +1964,7 @@ def calculate_completeness(
     }
 
 
-def _asset_ids(candidates: Iterable[Mapping[str, Any]]) -> list[str]:
+def incident_asset_ids(candidates: Iterable[Mapping[str, Any]]) -> list[str]:
     return sorted(
         {
             str(row["value"])
@@ -1976,9 +1975,7 @@ def _asset_ids(candidates: Iterable[Mapping[str, Any]]) -> list[str]:
     )
 
 
-def _call_asset_context(
-    runner: AuditRunner, asset_id: str, pool: ThreadPoolExecutor
-) -> dict[str, McpCallResult]:
+def _call_asset_context(runner: AuditRunner, asset_id: str) -> dict[str, McpCallResult]:
     numeric_id = int(asset_id)
     sources = {"assetId": "event_snapshot.entities explicit incident asset"}
     operations = (
@@ -1989,20 +1986,18 @@ def _call_asset_context(
         ("topology", "graph", "get_graph_enrich_topology_by_asset_id", "\u8BFB\u53D6\u951A\u70B9\u8D44\u4EA7\u4E00\u8DF3\u62D3\u6251", "graph"),
         ("accounts", "graph", "get_graph_identity_asset_accounts", "\u8BFB\u53D6\u951A\u70B9\u8D44\u4EA7\u5173\u8054\u8D26\u6237", "graph"),
     )
-    futures = {}
+    replies = {}
     for name, alias, tool, purpose, domain in operations:
         resource = f"ai_soc_{alias}"
-        futures[name] = pool.submit(
-            runner.call,
+        replies[name] = runner.call(
             resource=resource,
             tool=f"{resource}__{tool}",
             purpose=purpose,
             arguments={"assetId": numeric_id},
             argument_sources=sources,
             domain=domain,
-            call_id=runner.next_call_id(),
         )
-    return {name: future.result() for name, future in futures.items()}
+    return replies
 
 
 def _account_name(row: Mapping[str, Any]) -> str | None:
@@ -2166,7 +2161,7 @@ def collect_basic(args: EvidenceSettings, runner: AuditRunner, discovery):
     return incident_result, incident, alert_ids, alert_results, normalized_alerts
 
 
-def complete_evidence(args, basic, runner: AuditRunner, *, started: float, asset_workers: int = 1) -> Path:
+def complete_evidence(args, basic, runner: AuditRunner, *, started: float, candidates) -> Path:
     """\u4ECE\u672C\u6B21\u57FA\u7840\u53D6\u8BC1\u7EE7\u7EED\u5BCC\u5316\uFF0C\u4E0D\u518D\u6B21\u8BFB\u53D6\u4E8B\u4EF6\u3001\u544A\u8B66\u6216\u540D\u5355\u3002"""
     output_dir = Path(args.output_dir).resolve()
     incident_result, incident, alert_ids, alert_results, normalized_alerts = basic
@@ -2186,9 +2181,7 @@ def complete_evidence(args, basic, runner: AuditRunner, *, started: float, asset
     )
 
     time_range = derive_effective_time_range(incident, normalized_alerts)
-    candidates = extract_incident_entities(incident)
-    with ThreadPoolExecutor(max_workers=asset_workers) as pool:
-        asset_calls_by_id = {asset_id: _call_asset_context(runner, asset_id, pool) for asset_id in _asset_ids(candidates)}
+    asset_calls_by_id = {asset_id: _call_asset_context(runner, asset_id) for asset_id in incident_asset_ids(candidates)}
     asset_records = [
         _mapping(calls["detail"].data)
         for calls in asset_calls_by_id.values()
@@ -5833,6 +5826,8 @@ function startWorker(root, identity, parent, endpoint, readConcurrency = 1) {
 // mcp/shared/threat-judgement/split.ts
 var snapshotId = "threat-evidence-snapshot";
 var alertTool = "ai_soc_detect__get_detect_alert_by_alert_id";
+var assetOperations = operations.filter((op) => op.method === "GET" && op.path?.includes("{assetId}"));
+var batchTools = /* @__PURE__ */ new Set([alertTool, ...assetOperations.map((op) => `ai_soc_${op.alias}__${op.name}`)]);
 var factSources = ["graph", "edr_detail", "asset", "threat_intel", "history"];
 var outputSchema = {
   type: "object",
@@ -5840,6 +5835,13 @@ var outputSchema = {
   properties: { run_id: runId, status: { type: "string" } },
   additionalProperties: true
 };
+function readKey(payload2) {
+  return JSON.stringify([payload2.resource, payload2.tool, payload2.args]);
+}
+function planReads(state, requests) {
+  state.batch = new Map(requests.map((payload2) => [readKey(payload2), { payload: payload2 }]));
+  return [...state.batch.keys()];
+}
 function common(soc) {
   return {
     responseMode: "complete",
@@ -5882,13 +5884,9 @@ function caseStore(soc, readConcurrency = 1) {
       try {
         state.worker = startWorker(workspace.root, incident, context.signal, async (payload2, timeout, signal) => {
           if (!["basic", "enrich"].includes(incident.phase)) throw new Error("\u4EC5\u5728\u672C\u6848\u53D6\u8BC1\u9636\u6BB5\u5141\u8BB8\u8BFB\u53D6 SOC");
-          if (payload2.tool === alertTool) {
-            const id = payload2.args?.alertId;
-            const reply = state.alerts?.get(id);
-            if (incident.phase !== "basic" || payload2.resource !== "ai_soc_detect" || !reply) {
-              throw new Error("\u672C\u6848\u544A\u8B66\u6279\u6B21\u6CA1\u6709\u53EF\u6838\u5BF9\u7684\u56DE\u6267");
-            }
-            state.alerts.delete(id);
+          if (batchTools.has(payload2.tool)) {
+            const reply = state.batch?.get(readKey(payload2))?.reply;
+            if (!reply) throw new Error("\u672C\u6848\u6279\u6B21\u6CA1\u6709\u53EF\u6838\u5BF9\u7684\u8BFB\u53D6\u56DE\u6267");
             return reply;
           }
           return dependency(soc, payload2, timeout, incident, config, state.stageContext, signal);
@@ -5933,8 +5931,18 @@ function prepareEvidence(soc, readConcurrency = 2) {
         if (step.phase !== "basic") return { ...receipt("freeze", context, incident), items: [] };
         const ids = step.alert_ids;
         if (!Array.isArray(ids) || !ids.length || ids.some((id) => typeof id !== "string" || !id) || new Set(ids).size !== ids.length) throw new Error("\u544A\u8B66\u6279\u6B21\u4E0E\u672C\u6848\u5F15\u7528\u4E0D\u7B26");
-        state.alerts = new Map(ids.map((id) => [id, void 0]));
-        return { ...receipt("basic", context, incident), items: ids };
+        const items = planReads(state, ids.map((alertId) => ({ resource: "ai_soc_detect", tool: alertTool, args: { alertId } })));
+        return { ...receipt("basic", context, incident), items };
+      }
+      if (phase === "basic" && step.phase === "enrich") {
+        const ids = step.asset_ids;
+        if (!Array.isArray(ids) || ids.some((id) => !Number.isSafeInteger(id))) throw new Error("\u8D44\u4EA7\u6279\u6B21\u4E0E\u672C\u6848\u5F15\u7528\u4E0D\u7B26");
+        const items = planReads(state, ids.flatMap((assetId) => assetOperations.map(({ alias, name }) => ({
+          resource: `ai_soc_${alias}`,
+          tool: `ai_soc_${alias}__${name}`,
+          args: { assetId }
+        }))));
+        return { ...receipt("enrich", context, incident), items };
       }
       return receipt(phase === "basic" && step.phase === "write" ? "freeze" : step.phase, context, incident);
     } catch {
@@ -5981,25 +5989,18 @@ function prepareEvidence(soc, readConcurrency = 2) {
       planAlerts(_input, config, context) {
         return collectStage(cases.get(context), "plan_alerts", config, context);
       },
-      async readAlert(input, config, context) {
-        const { incident, alerts } = cases.get(context);
-        const id = input.item;
-        if (incident.phase !== "basic" || !alerts?.has(id) || alerts.get(id) !== void 0) {
-          throw new Error("\u544A\u8B66\u8BFB\u53D6\u4E0D\u5C5E\u4E8E\u672C\u6848\u6279\u6B21");
+      async readBatch(input, config, context) {
+        const { incident, batch } = cases.get(context);
+        const read = batch?.get(input.item);
+        if (!["basic", "enrich"].includes(incident.phase) || !read || read.reply !== void 0) {
+          throw new Error("\u8BFB\u53D6\u4E0D\u5C5E\u4E8E\u672C\u6848\u6279\u6B21");
         }
-        alerts.set(id, null);
+        read.reply = null;
         const started = performance.now();
         assertAdapter(soc);
-        const reply = await dependency(
-          soc,
-          { resource: "ai_soc_detect", tool: alertTool, args: { alertId: id } },
-          120,
-          incident,
-          config,
-          context
-        );
-        alerts.set(id, { ...reply, _host_latency_ms: Math.round(performance.now() - started) });
-        return { alert_id: id };
+        const reply = await dependency(soc, read.payload, 120, incident, config, context);
+        read.reply = { ...reply, _host_latency_ms: Math.round(performance.now() - started) };
+        return { status: reply.status };
       },
       basic(_input, config, context) {
         const state = cases.get(context);

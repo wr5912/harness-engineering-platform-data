@@ -313,7 +313,7 @@ test('拆分流程冻结快判，错误引用无写入，终态只回写一次�
     const claimed = await prepare.components.claim({ incident_id: FIRST }, config, prepared)
     assert.equal(claimed.phase, 'basic')
     const planned = await prepare.components.planAlerts(claimed, config, prepared)
-    await Promise.all(planned.items.map(item => prepare.components.readAlert({ item }, config, prepared)))
+    await Promise.all(planned.items.map(item => prepare.components.readBatch({ item }, config, prepared)))
     const basic = await prepare.components.basic(planned, config, prepared)
     assert.equal(basic.phase, 'freeze')
     const evidence = await prepare.components.freeze(basic, config, prepared)
@@ -389,6 +389,37 @@ test('LFX 有界批次读取本案告警，保留乱序回执和来源失败', l
   const { run } = JSON.parse(snapshot.body)
   assert.equal(run.incident_id, FIRST)
   assert.equal(run.mcp_failures, 1)
+})
+
+test('LFX 只为完整取证批量读取同案资产，单项失败仍保留其余来源', lfxTest, async () => {
+  const { soc } = fixture()
+  const assetReads = operations.filter(op => op.path?.includes('{assetId}')).map(op => op.name)
+  const calls = [], progress = []
+  let inFlight = 0, peak = 0
+  const delayed = Object.assign(async (connection, name, args, ...rest) => {
+    if (name === 'list_detect_whitelist') return resource([])
+    if (assetReads.includes(name)) {
+      calls.push([name, args])
+      peak = Math.max(peak, ++inFlight)
+      try {
+        await new Promise(resolve => setTimeout(resolve, name === assetReads[0] ? 150 : 10))
+        if (name === 'get_soc_asset_by_asset_id') return resource({ assetId: 2, hostname: 'inventory.example.test' })
+        if (name === 'get_soc_asset_importance') return jsonTool({ code: 404 }, 404)
+        return resource([])
+      } finally { --inFlight }
+    }
+    if (name === 'search_event') return jsonTool(payload({ hits: { hits: [], total: { value: 0, relation: 'eq' } } }))
+    if (['get_correlate_intel_check', 'get_graph_flow_host_pair_ports', 'get_graph_lm_login_sequence'].includes(name)) return resource([])
+    return soc(connection, name, args, ...rest)
+  }, soc)
+  const { result, artifacts: [snapshot] } = await publishedRunner(delayed, (event, id) => progress.push({ ...event, id }))
+    ('threat-evidence', { incident_id: FIRST })
+  assert.equal(result.status, 'full')
+  assert.equal(result.evidence.unified_event_id, FIRST)
+  assert.deepEqual(calls.toSorted(([a], [b]) => a.localeCompare(b)), assetReads.toSorted().map(name => [name, { assetId: 2 }]))
+  assert.ok(progress.some(event => event.id.endsWith('/asset-batch') && event.completed === 6 && event.total === 6))
+  assert.equal(peak, 2)
+  assert.equal(JSON.parse(snapshot.body).run.mcp_failures, 1)
 })
 
 test('进程回调身份重复或帧超限时中止阶段及在途读取', async () => {
