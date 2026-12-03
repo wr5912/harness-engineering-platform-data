@@ -6,6 +6,7 @@ import { algorithmSource, openWorkspace, startWorker } from './worker.ts'
 
 const evidenceSource = 'threat-evidence'
 const snapshotId = 'threat-evidence-snapshot'
+const alertTool = 'ai_soc_detect__get_detect_alert_by_alert_id'
 // 允许先前发布的取证版本完成已认领案件。
 const previousEvidenceAlgorithms = [
   '1b84c40f966994163dceb4bf8f7939ff7f133003ca5d63204da2073681fcaa32',
@@ -13,6 +14,7 @@ const previousEvidenceAlgorithms = [
   '403c3920fb3a14e1ad8ad87cf23e1862a6e690b3af28cb409b35a24beae124a6',
   '44ed0143ab6cd2259e966426c19a1823b76efa5ff787f342b9ee49ed13a9e26e',
   'f97da874677b89de104f98e0d7a0a35a73914f13549f7a38b2fd745e3f57f629',
+  '22bcdf4acd4c5fc69f75fc39eae60e852a7adb95f4a6cb2d653bef1d1ef3e1bf',
 ]
 const factSources = ['graph', 'edr_detail', 'asset', 'threat_intel', 'history']
 const outputSchema = {
@@ -32,6 +34,7 @@ type Case = {
   outcome?: Value
   finished?: Value
   refusal?: { code: number; message?: string }
+  alerts?: Map<string, Value | null | undefined>
   worker?: ReturnType<typeof startWorker>
   close?: () => Promise<void>
   stageContext: SplitContext
@@ -72,8 +75,17 @@ function caseStore(soc: Soc, readConcurrency = 1) {
       state.close = close
       context.signal.addEventListener('abort', onAbort, { once: true })
       try {
-        state.worker = startWorker(workspace.root, incident, context.signal, (payload, timeout, signal) => {
+        state.worker = startWorker(workspace.root, incident, context.signal, async (payload, timeout, signal) => {
           if (!['basic', 'enrich'].includes(incident.phase)) throw new Error('仅在本案取证阶段允许读取 SOC')
+          if (payload.tool === alertTool) {
+            const id = payload.args?.alertId
+            const reply = state.alerts?.get(id)
+            if (incident.phase !== 'basic' || payload.resource !== 'ai_soc_detect' || !reply) {
+              throw new Error('本案告警批次没有可核对的回执')
+            }
+            state.alerts!.delete(id)
+            return reply
+          }
           return dependency(soc, payload, timeout, incident, config, state.stageContext, signal)
         }, readConcurrency)
       } catch (error) {
@@ -104,10 +116,10 @@ export function prepareEvidence(soc: Soc, readConcurrency = 2) {
   async function collectStage(state: Case, phase: string, config: Value, context: SplitContext) {
     const { incident } = state
     try {
-      if (phase === 'basic') {
+      if (phase === 'plan_alerts') {
         await cases.start(state, config)
         const bound = await state.worker!.step('bind', { judgement_id: incident.judgement_id })
-        if (bound.phase !== 'basic' || bound.identity?.judgement_id !== incident.judgement_id) throw new Error('案内认领身份不符')
+        if (bound.phase !== 'plan_alerts' || bound.identity?.judgement_id !== incident.judgement_id) throw new Error('案内认领身份不符')
         incident.phase = 'basic'
       }
       const step = await state.worker!.step(phase)
@@ -116,11 +128,20 @@ export function prepareEvidence(soc: Soc, readConcurrency = 2) {
         throw new Error('案内回执身份不符')
       }
       incident.phase = step.phase
+      if (phase === 'plan_alerts') {
+        if (step.phase !== 'basic') return { ...receipt('freeze', context, incident), items: [] }
+        const ids: unknown = step.alert_ids
+        if (!Array.isArray(ids) || !ids.length || ids.some(id => typeof id !== 'string' || !id) ||
+            new Set(ids).size !== ids.length) throw new Error('告警批次与本案引用不符')
+        state.alerts = new Map(ids.map(id => [id, undefined]))
+        return { ...receipt('basic', context, incident), items: ids }
+      }
       return receipt(phase === 'basic' && step.phase === 'write' ? 'freeze' : step.phase, context, incident)
     } catch {
       context.signal.throwIfAborted()
       incident.phase = incident.judgement_id ? 'evidence_failed' : 'claim_unknown'
-      return receipt(incident.judgement_id ? 'freeze' : 'finish', context, incident)
+      return { ...receipt(incident.judgement_id ? 'freeze' : 'finish', context, incident),
+        ...(phase === 'plan_alerts' ? { items: [] } : {}) }
     }
   }
 
@@ -153,8 +174,27 @@ export function prepareEvidence(soc: Soc, readConcurrency = 2) {
         incident.phase = 'finish'
         return receipt('finish', context, incident)
       },
+      planAlerts(_input: Value, config: Value, context: SplitContext) {
+        return collectStage(cases.get(context), 'plan_alerts', config, context)
+      },
+      async readAlert(input: Value, config: Value, context: SplitContext) {
+        const { incident, alerts } = cases.get(context)
+        const id = input.item
+        if (incident.phase !== 'basic' || !alerts?.has(id) || alerts.get(id) !== undefined) {
+          throw new Error('告警读取不属于本案批次')
+        }
+        alerts.set(id, null)
+        const started = performance.now()
+        assertAdapter(soc)
+        const reply = await dependency(soc, { resource: 'ai_soc_detect', tool: alertTool, args: { alertId: id } },
+          120, incident, config, context)
+        alerts.set(id, { ...reply, _host_latency_ms: Math.round(performance.now() - started) })
+        return { alert_id: id }
+      },
       basic(_input: Value, config: Value, context: SplitContext) {
-        return collectStage(cases.get(context), 'basic', config, context)
+        const state = cases.get(context)
+        if (state.incident.phase !== 'basic') return receipt('freeze', context, state.incident)
+        return collectStage(state, 'basic', config, context)
       },
       enrich(_input: Value, config: Value, context: SplitContext) {
         return collectStage(cases.get(context), 'enrich', config, context)

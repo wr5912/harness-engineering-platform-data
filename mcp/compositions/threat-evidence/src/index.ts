@@ -173,7 +173,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
 // mcp/shared/threat-judgement/algorithms.generated.json
-var algorithms_generated_default = { source: "business:security-operations-expert", base_commit: "8bd20f8eb3ce119d84f8fc3f85b4d518130f09eb", candidate: false, sha256: "22bcdf4acd4c5fc69f75fc39eae60e852a7adb95f4a6cb2d653bef1d1ef3e1bf", files: { "composition_pipeline.py": `"""\u539F\u751F\u7814\u5224\u8282\u70B9\u7684\u8FDB\u7A0B\u5185\u72B6\u6001\u3002\u53EA\u901A\u8FC7\u5BBF\u4E3B\u63D0\u4F9B\u7684 SOC \u548C\u51BB\u7ED3\u6A21\u578B\u56DE\u8C03\u901A\u4FE1\u3002"""
+var algorithms_generated_default = { source: "business:security-operations-expert", base_commit: "6dedf3cb47e1bd5f6baefa3d7175639980104aaf", candidate: false, sha256: "080c16196801d44946380669d4ccc6ece5ea3ddee8dad55910536c5fe1973923", files: { "composition_pipeline.py": `"""\u539F\u751F\u7814\u5224\u8282\u70B9\u7684\u8FDB\u7A0B\u5185\u72B6\u6001\u3002\u53EA\u901A\u8FC7\u5BBF\u4E3B\u63D0\u4F9B\u7684 SOC \u548C\u51BB\u7ED3\u6A21\u578B\u56DE\u8C03\u901A\u4FE1\u3002"""
 from __future__ import annotations
 
 import contextlib
@@ -203,11 +203,9 @@ class IncidentStages:
                     'run_id': run_id, 'report_revision': 1, 'status': 'evidence_failed', 'llm_invoked': False}
         self.started = time.monotonic()
         self.read_concurrency = read_concurrency
-        self.args = evidence.parse_args(['--incident-id', incident, '--output-dir', str(self.output / 'fusion'),
-                                         '--list-timezone', 'Asia/Shanghai'], require_bridge=False)
-        self.gateway = McpGateway(bridge_url='native-soc', bridge_key='in-process-only',
-                                  raw_directory=self.output / 'fusion' / 'raw',
-                                  transport=lambda _url, payload, timeout: request('soc', payload, timeout))
+        self.args = evidence.EvidenceSettings(incident, self.output / 'fusion')
+        self.gateway = McpGateway(raw_directory=self.output / 'fusion' / 'raw',
+                                  transport=lambda payload, timeout: request('soc', payload, timeout))
         self.phase = 'bind'
         self.basic = None
         self.rendered = None
@@ -216,8 +214,15 @@ class IncidentStages:
         rows = read_json(self.output / 'fusion' / 'call-ledger.audit.json')
         self.run.update(mcp_calls=len(rows), mcp_failures=sum(row['status'] == 'failed' for row in rows))
 
+    def plan_alerts(self):
+        self.runner = evidence.AuditRunner(self.gateway)
+        self.discovery = evidence.plan_alerts(self.args, self.runner)
+        self.phase = 'basic'
+        return {'alert_ids': self.discovery[2]}
+
     def collect_basic(self):
-        self.basic, self.runner = evidence.collect_basic(self.args, gateway=self.gateway)
+        self.basic = evidence.collect_basic(self.args, self.runner, self.discovery)
+        self.discovery = None
         if self.basic is None:
             self.ledger()
             self.run.update(route='fast_classification', status='completed',
@@ -339,7 +344,7 @@ class IncidentStages:
         rendered = None
         if phase == 'bind':
             self.run['judgement_id'] = value['judgement_id']
-            self.phase = 'basic'
+            self.phase = 'plan_alerts'
         elif phase == 'finish':
             return self.finish(value or {})
         else:
@@ -349,17 +354,17 @@ class IncidentStages:
                 **(rendered or {})}
 
     def process(self, phase):
-        handler = {'basic': self.collect_basic, 'enrich': self.enrich, 'write': self.write}[phase]
+        handler = {'plan_alerts': self.plan_alerts, 'basic': self.collect_basic, 'enrich': self.enrich, 'write': self.write}[phase]
         try:
             with contextlib.redirect_stdout(sys.stderr):
-                if phase in ('basic', 'enrich'):
+                if phase in ('plan_alerts', 'basic', 'enrich'):
                     remaining = int(1800 - (time.monotonic() - self.started))
                     if remaining <= 0:
                         raise TimeoutError('analysis deadline exceeded')
                     signal.alarm(remaining)
                 return handler()
         except Exception as error:
-            if phase not in ('basic', 'enrich'):
+            if phase not in ('plan_alerts', 'basic', 'enrich'):
                 raise
             self.run['error_type'] = type(error).__name__
             self.phase = 'write'
@@ -1392,14 +1397,13 @@ does not call an LLM. Complete, one-sided list matches produce a fast verdict.
 
 from __future__ import annotations
 
-import argparse
 import copy
 import json
-import os
 import time
 import threading
-from concurrent.futures import ThreadPoolExecutor, as_completed
+from concurrent.futures import ThreadPoolExecutor
 from collections import defaultdict
+from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal, ROUND_HALF_UP
 from pathlib import Path
@@ -1623,11 +1627,9 @@ class AuditRunner:
             self.domain_calls[domain].append(result)
         return result
 
-    def fetch_alerts(self, alert_ids: list[str], workers: int) -> list[McpCallResult]:
-        results: list[McpCallResult | None] = [None] * len(alert_ids)
-
-        def fetch(index: int, alert_id: str) -> tuple[int, McpCallResult]:
-            result = self.call(
+    def collect_alert_replies(self, alert_ids: list[str]) -> list[McpCallResult]:
+        return [
+            self.call(
                 resource="ai_soc_detect",
                 tool="ai_soc_detect__get_detect_alert_by_alert_id",
                 purpose="\u56DE\u67E5\u4E8B\u4EF6\u5173\u8054\u544A\u8B66\u53CA\u5176\u539F\u59CB\u8BB0\u5F55",
@@ -1636,18 +1638,8 @@ class AuditRunner:
                 domain="edr_detail",
                 call_id=f"A{index + 1:06d}",
             )
-            return index, result
-
-        with ThreadPoolExecutor(max_workers=workers) as pool:
-            futures = [pool.submit(fetch, index, alert_id) for index, alert_id in enumerate(alert_ids)]
-            completed = 0
-            for future in as_completed(futures):
-                index, result = future.result()
-                results[index] = result
-                completed += 1
-                if completed % 250 == 0 or completed == len(alert_ids):
-                    print(f"resolved alerts: {completed}/{len(alert_ids)}", flush=True)
-        return [result for result in results if result is not None]
+            for index, alert_id in enumerate(alert_ids)
+        ]
 
 
 def fetch_bounded_event_hits(
@@ -2085,28 +2077,34 @@ def _group_ledger(ledger: Iterable[Mapping[str, Any]]) -> list[dict[str, Any]]:
     return sorted(groups.values(), key=lambda row: (row["domain"], row["tool"], row["purpose"]))
 
 
-def collect_basic(args: argparse.Namespace, *, gateway: McpGateway | None = None):
-    """\u8BFB\u53D6\u4E8B\u4EF6\u3001\u544A\u8B66\u548C\u540D\u5355\uFF1B\u5FEB\u5224\u53EF\u7ED3\u675F\uFF0C\u5B8C\u6574\u53D6\u8BC1\u590D\u7528\u8BE5\u9636\u6BB5\u7684\u540C\u4E00\u6279\u4E8B\u5B9E\u3002"""
+@dataclass(frozen=True)
+class EvidenceSettings:
+    incident_id: str
+    output_dir: Path
+    list_timezone: str = "Asia/Shanghai"
+    max_slices: int = 12
+    per_anchor_slice_events: int = 20
+    max_fetched_events: int = 1200
+    max_model_records: int = 120
+    pid_reuse_guard_minutes: int = 30
+    max_pairs: int = 20
+    max_intel_indicators: int = 20
+    max_accounts_per_asset: int = 5
+    max_login_rows: int = 100
+
+
+def plan_alerts(args: EvidenceSettings, runner: AuditRunner):
     output_dir = Path(args.output_dir).resolve()
     if output_dir.exists() and any(output_dir.iterdir()):
         raise FileExistsError(f"refusing to overwrite non-empty output directory: {output_dir}")
     output_dir.mkdir(parents=True, exist_ok=True)
-
-    if gateway is None:
-        gateway = McpGateway(
-            bridge_url=args.bridge_url,
-            bridge_key=args.bridge_key,
-            raw_directory=output_dir / "raw",
-            timeout=args.timeout,
-        )
-    runner = AuditRunner(gateway)
 
     incident_result = runner.call(
         resource="ai_soc_correlate",
         tool="ai_soc_correlate__get_correlate_incident_by_incident_id",
         purpose="\u8BFB\u53D6\u5B89\u5168\u4E8B\u4EF6\u58F0\u660E\u3001\u5B9E\u4F53\u548C\u5173\u8054\u544A\u8B66\u5F15\u7528",
         arguments={"incidentId": args.incident_id},
-        argument_sources={"incidentId": "CLI"},
+        argument_sources={"incidentId": "\u672C\u6848\u8BA4\u9886\u4E8B\u4EF6"},
         domain="graph",
     )
     incident = _mapping(incident_result.data)
@@ -2116,7 +2114,14 @@ def collect_basic(args: argparse.Namespace, *, gateway: McpGateway | None = None
     alert_ids = extract_alert_ids(incident)
     if not alert_ids:
         raise RuntimeError("incident contains no contributing alert references")
-    alert_results = runner.fetch_alerts(alert_ids, args.workers)
+    return incident_result, incident, alert_ids
+
+
+def collect_basic(args: EvidenceSettings, runner: AuditRunner, discovery):
+    """\u4F7F\u7528\u5DF2\u8BFB\u53D6\u7684\u672C\u6848\u544A\u8B66\u548C\u540D\u5355\uFF1B\u5B8C\u6574\u53D6\u8BC1\u590D\u7528\u8FD9\u6279\u8BC1\u636E\u3002"""
+    output_dir = args.output_dir.resolve()
+    incident_result, incident, alert_ids = discovery
+    alert_results = runner.collect_alert_replies(alert_ids)
     normalized_alerts: list[dict[str, Any]] = []
     for result in alert_results:
         if result.outcome != CallOutcome.SUCCESS_WITH_DATA or not isinstance(result.data, Mapping):
@@ -2135,7 +2140,7 @@ def collect_basic(args: argparse.Namespace, *, gateway: McpGateway | None = None
         incident, direct_alerts, whitelist, intel_list,
         complete=fast_audit["complete"],
         queried_at=fast_audit["queried_at"],
-        list_timezone=getattr(args, "list_timezone", None),
+        list_timezone=args.list_timezone,
         audit=fast_audit,
     )
     fast_audit["route"] = "fast_classification" if fast_result else "five_source"
@@ -2154,11 +2159,11 @@ def collect_basic(args: argparse.Namespace, *, gateway: McpGateway | None = None
             "llm_invoked": False, "soc_ui_used_as_evidence": False, "penetration_prior_used": False,
         })
         print(str(output_dir), flush=True)
-        return None, runner
+        return None
 
     if not normalized_alerts:
         raise RuntimeError("no contributing alert could be resolved for five-source enrichment")
-    return (incident_result, incident, alert_ids, alert_results, normalized_alerts), runner
+    return incident_result, incident, alert_ids, alert_results, normalized_alerts
 
 
 def complete_evidence(args, basic, runner: AuditRunner, *, started: float, asset_workers: int = 1) -> Path:
@@ -2546,65 +2551,6 @@ def complete_evidence(args, basic, runner: AuditRunner, *, started: float, asset
     )
     print(str(output_dir), flush=True)
     return output_dir
-
-
-def run(args: argparse.Namespace, *, gateway: McpGateway | None = None) -> Path:
-    started = time.monotonic()
-    basic, runner = collect_basic(args, gateway=gateway)
-    if basic is None:
-        return Path(args.output_dir).resolve()
-    return complete_evidence(args, basic, runner, started=started)
-
-
-def parse_args(argv=None, *, require_bridge: bool = True) -> argparse.Namespace:
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--incident-id", required=True)
-    parser.add_argument("--bridge-url", default=os.environ.get("THREAT_ANALYSIS_BRIDGE_URL"))
-    parser.add_argument("--output-dir", required=True)
-    parser.add_argument("--list-timezone", default=os.environ.get("SOC_LIST_TIMEZONE"),
-                        help="IANA timezone for list expiry timestamps without an offset")
-    parser.add_argument("--timeout", type=int, default=120)
-    parser.add_argument("--workers", type=int, default=12)
-    parser.add_argument("--max-slices", type=int, default=12)
-    parser.add_argument("--per-anchor-slice-events", type=int, default=20)
-    parser.add_argument("--max-fetched-events", type=int, default=1200)
-    parser.add_argument("--max-model-records", type=int, default=120)
-    parser.add_argument("--pid-reuse-guard-minutes", type=int, default=30)
-    parser.add_argument("--max-pairs", type=int, default=20)
-    parser.add_argument("--max-intel-indicators", type=int, default=20)
-    parser.add_argument("--max-accounts-per-asset", type=int, default=5)
-    parser.add_argument("--max-login-rows", type=int, default=100)
-    args = parser.parse_args(argv)
-    args.bridge_key = os.environ.get("THREAT_ANALYSIS_BRIDGE_KEY")
-    if args.list_timezone:
-        from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
-        try:
-            ZoneInfo(args.list_timezone)
-        except (ZoneInfoNotFoundError, ValueError):
-            parser.error("--list-timezone must be a valid IANA timezone")
-    if require_bridge and not args.bridge_url:
-        parser.error("--bridge-url or THREAT_ANALYSIS_BRIDGE_URL is required")
-    if require_bridge and not args.bridge_key:
-        parser.error("THREAT_ANALYSIS_BRIDGE_KEY is required")
-    if not 1 <= args.workers <= 32:
-        parser.error("--workers must be between 1 and 32")
-    for field in (
-        "max_slices",
-        "per_anchor_slice_events",
-        "max_fetched_events",
-        "max_model_records",
-        "max_pairs",
-        "max_intel_indicators",
-        "max_accounts_per_asset",
-        "max_login_rows",
-    ):
-        if getattr(args, field) < 1:
-            parser.error(f"--{field.replace('_', '-')} must be positive")
-    return args
-
-
-if __name__ == "__main__":
-    run(parse_args())
 `, "fact_attributes.py": `"""\u4EC5\u5206\u79BB\u5DF2\u77E5\u8BA4\u8BC1\u4E8B\u5B9E\u53E5\u578B\u4E2D\u7684\u5206\u7C7B\u8BF4\u660E\uFF1B\u4E0D\u6539\u8BC1\u636E\u6216\u653E\u5BBD\u6B63\u5F0F\u6821\u9A8C\u3002"""
 from __future__ import annotations
 
@@ -4237,7 +4183,7 @@ def build_forward_slices(
         result.append((_iso(cursor), _iso(slice_end)))
         cursor = slice_end
     return result
-`, "judgement_validation.py": 'from entity_references import normalize_entity_references\nfrom fact_attributes import normalize_fact_attributes\nfrom forced_output_contract import validate_forced_output\n\n\ndef normalize_and_validate(output, five_source, *, strict_evidence, audit):\n    output, normalization = normalize_entity_references(output, five_source)\n    audit("entity-reference-normalization.json", normalization)\n    output, fact_normalization = normalize_fact_attributes(output, five_source)\n    audit("fact-attribute-normalization.json", fact_normalization)\n    warnings = validate_normalized(output, five_source, strict_evidence=strict_evidence)\n    return output, warnings, normalization, fact_normalization\n\ndef validate_normalized(output, five_source, *, strict_evidence):\n    warnings = validate_forced_output(output, five_source)\n    if strict_evidence:\n        mismatch = next((warning for warning in warnings if " value does not match input: " in warning), None)\n        if mismatch:\n            raise ValueError(mismatch)\n    return warnings\n', "mcp_gateway.py": '"""\u56FA\u5B9A\u7814\u5224\u6D41\u7A0B\u5230\u672C\u8F6E\u672C\u673A MCP bridge \u7684\u6700\u5C0F\u5BA2\u6237\u7AEF\u3002"""\n\nfrom __future__ import annotations\n\nimport json\nimport time\nimport urllib.error\nimport urllib.request\nfrom dataclasses import dataclass\nfrom pathlib import Path\nfrom typing import Any, Callable, Mapping\n\nfrom fusion_contract import CallOutcome\n\n\nSTATE_TOOLS = frozenset({\n    "ai_soc_correlate__create_incident_judgement_claim",\n    "ai_soc_correlate__update_incident_judgement_result",\n    "ai_soc_correlate__create_correlate_incident_judgement_fail",\n})\n\n\n@dataclass(frozen=True)\nclass McpCallResult:\n    outcome: CallOutcome\n    data: Any\n    result_count: int | None\n    latency_ms: int\n    raw_response_file: str\n    response: Mapping[str, Any]\n\n\ndef extract_result_data(response: Mapping[str, Any]) -> Any:\n    result = response.get("result")\n    if isinstance(result, Mapping) and "data" in result:\n        return result.get("data")\n    return result\n\n\ndef _is_empty_data(data: Any) -> bool:\n    if data is None or data == [] or data == {} or data == "":\n        return True\n    if isinstance(data, Mapping) and isinstance(data.get("items"), list):\n        if data["items"]:\n            return False\n        total = data.get("total")\n        return total in (None, 0, "0")\n    if isinstance(data, Mapping) and "total" in data:\n        total = data.get("total")\n        if total in (0, "0"):\n            hits = data.get("hits")\n            return hits in (None, [])\n    return False\n\n\ndef classify_response(response: Mapping[str, Any]) -> CallOutcome:\n    status = str(response.get("status", "")).lower()\n    status_code = response.get("status_code")\n    result = response.get("result")\n    inner_code = result.get("code") if isinstance(result, Mapping) else None\n    if status not in {"success", "ok"}:\n        return CallOutcome.FAILED\n    if status_code not in (None, 200, "200") or inner_code not in (None, 200, "200"):\n        return CallOutcome.FAILED\n    if isinstance(result, Mapping) and result.get("_truncated") is True:\n        return CallOutcome.TRUNCATED\n    return (\n        CallOutcome.SUCCESS_EMPTY\n        if _is_empty_data(extract_result_data(response))\n        else CallOutcome.SUCCESS_WITH_DATA\n    )\n\n\ndef result_count(data: Any) -> int | None:\n    if data is None:\n        return 0\n    if isinstance(data, list):\n        return len(data)\n    if isinstance(data, Mapping):\n        total = data.get("total")\n        if isinstance(total, int):\n            return total\n        if isinstance(total, str) and total.isdigit():\n            return int(total)\n        items = data.get("items")\n        if isinstance(items, list):\n            return len(items)\n        return 0 if not data else 1\n    return 1\n\n\ndef _default_transport(\n    endpoint: str,\n    payload: Mapping[str, Any],\n    timeout: int,\n    *,\n    bearer_token: str | None = None,\n) -> Any:\n    body = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode(\n        "utf-8"\n    )\n    headers = {"Content-Type": "application/json", "Accept": "application/json"}\n    if bearer_token:\n        headers["Authorization"] = f"Bearer {bearer_token}"\n    request = urllib.request.Request(\n        endpoint,\n        data=body,\n        headers=headers,\n        method="POST",\n    )\n    try:\n        with urllib.request.urlopen(request, timeout=timeout) as response:\n            raw = response.read()\n    except urllib.error.HTTPError as error:\n        raw = error.read()\n        try:\n            parsed = json.loads(raw.decode("utf-8"))\n        except (UnicodeDecodeError, json.JSONDecodeError):\n            parsed = {}\n        if not isinstance(parsed, dict):\n            parsed = {}\n        parsed.setdefault("status", "error")\n        parsed.setdefault("status_code", error.code)\n        return parsed\n    except urllib.error.URLError as error:\n        return {\n            "status": "error",\n            "status_code": None,\n            "error_type": type(error.reason).__name__,\n        }\n    try:\n        return json.loads(raw.decode("utf-8"))\n    except (UnicodeDecodeError, json.JSONDecodeError):\n        return {\n            "status": "error",\n            "status_code": None,\n            "error_type": "UNPARSEABLE_RESPONSE",\n        }\n\n\nclass McpGateway:\n    def __init__(\n        self,\n        *,\n        bridge_url: str,\n        bridge_key: str,\n        raw_directory: Path,\n        transport: Callable[[str, Mapping[str, Any], int], Any] | None = None,\n        timeout: int = 120,\n    ) -> None:\n        if not isinstance(bridge_url, str) or not bridge_url.strip():\n            raise ValueError("missing threat-analysis bridge URL")\n        if not isinstance(bridge_key, str) or not bridge_key:\n            raise ValueError("missing threat-analysis bridge key")\n        self.bridge_url = bridge_url.rstrip("/")\n        self.bridge_key = bridge_key\n        self.raw_directory = raw_directory\n        self.transport = transport or (\n            lambda endpoint, payload, request_timeout: _default_transport(\n                endpoint,\n                payload,\n                request_timeout,\n                bearer_token=self.bridge_key,\n            )\n        )\n        self.timeout = timeout\n\n    def _invoke_bridge(\n        self,\n        resource: str,\n        tool_name: str,\n        arguments: Mapping[str, Any],\n        timeout: int | None = None,\n    ) -> Mapping[str, Any]:\n        response = self.transport(\n            f"{self.bridge_url}/invoke",\n            {\n                "resource": resource,\n                "tool": tool_name,\n                "args": dict(arguments),\n            },\n            self.timeout if timeout is None else timeout,\n        )\n        if isinstance(response, Mapping):\n            return response\n        return {\n            "status": "error",\n            "status_code": None,\n            "error_type": "NON_OBJECT_RESPONSE",\n        }\n\n    def invoke(\n        self,\n        *,\n        call_id: str,\n        resource: str,\n        tool_name: str,\n        arguments: Mapping[str, Any],\n    ) -> McpCallResult:\n        if tool_name in STATE_TOOLS:\n            raise PermissionError(f"SOC state is owned by the composition: {tool_name}")\n        started = time.monotonic()\n        response = self._invoke_bridge(resource, tool_name, arguments)\n        latency_ms = round((time.monotonic() - started) * 1000)\n        self.raw_directory.mkdir(parents=True, exist_ok=True)\n        raw_path = self.raw_directory / f"{call_id}.json"\n        raw_path.write_text(\n            json.dumps(response, ensure_ascii=False, indent=2) + "\\n",\n            encoding="utf-8",\n        )\n        outcome = classify_response(response)\n        data = extract_result_data(response)\n        return McpCallResult(\n            outcome=outcome,\n            data=data,\n            result_count=(\n                result_count(data)\n                if outcome not in (CallOutcome.FAILED, CallOutcome.TRUNCATED)\n                else None\n            ),\n            latency_ms=latency_ms,\n            raw_response_file=str(raw_path),\n            response=response,\n        )\n', "model_input_compaction.py": `#!/usr/bin/env python3
+`, "judgement_validation.py": 'from entity_references import normalize_entity_references\nfrom fact_attributes import normalize_fact_attributes\nfrom forced_output_contract import validate_forced_output\n\n\ndef normalize_and_validate(output, five_source, *, strict_evidence, audit):\n    output, normalization = normalize_entity_references(output, five_source)\n    audit("entity-reference-normalization.json", normalization)\n    output, fact_normalization = normalize_fact_attributes(output, five_source)\n    audit("fact-attribute-normalization.json", fact_normalization)\n    warnings = validate_normalized(output, five_source, strict_evidence=strict_evidence)\n    return output, warnings, normalization, fact_normalization\n\ndef validate_normalized(output, five_source, *, strict_evidence):\n    warnings = validate_forced_output(output, five_source)\n    if strict_evidence:\n        mismatch = next((warning for warning in warnings if " value does not match input: " in warning), None)\n        if mismatch:\n            raise ValueError(mismatch)\n    return warnings\n', "mcp_gateway.py": '"""\u5F52\u6863\u7F16\u6392\u5BBF\u4E3B\u8FD4\u56DE\u7684\u672C\u6848 SOC \u56DE\u6267\u3002"""\n\nfrom __future__ import annotations\n\nimport json\nimport time\nfrom dataclasses import dataclass\nfrom pathlib import Path\nfrom typing import Any, Callable, Mapping\n\nfrom fusion_contract import CallOutcome\n\n\nSTATE_TOOLS = frozenset({\n    "ai_soc_correlate__create_incident_judgement_claim",\n    "ai_soc_correlate__update_incident_judgement_result",\n    "ai_soc_correlate__create_correlate_incident_judgement_fail",\n})\n\n\n@dataclass(frozen=True)\nclass McpCallResult:\n    outcome: CallOutcome\n    data: Any\n    result_count: int | None\n    latency_ms: int\n    raw_response_file: str\n    response: Mapping[str, Any]\n\n\ndef extract_result_data(response: Mapping[str, Any]) -> Any:\n    result = response.get("result")\n    if isinstance(result, Mapping) and "data" in result:\n        return result.get("data")\n    return result\n\n\ndef _is_empty_data(data: Any) -> bool:\n    if data is None or data == [] or data == {} or data == "":\n        return True\n    if isinstance(data, Mapping) and isinstance(data.get("items"), list):\n        if data["items"]:\n            return False\n        total = data.get("total")\n        return total in (None, 0, "0")\n    if isinstance(data, Mapping) and "total" in data:\n        total = data.get("total")\n        if total in (0, "0"):\n            hits = data.get("hits")\n            return hits in (None, [])\n    return False\n\n\ndef classify_response(response: Mapping[str, Any]) -> CallOutcome:\n    status = str(response.get("status", "")).lower()\n    status_code = response.get("status_code")\n    result = response.get("result")\n    inner_code = result.get("code") if isinstance(result, Mapping) else None\n    if status not in {"success", "ok"}:\n        return CallOutcome.FAILED\n    if status_code not in (None, 200, "200") or inner_code not in (None, 200, "200"):\n        return CallOutcome.FAILED\n    if isinstance(result, Mapping) and result.get("_truncated") is True:\n        return CallOutcome.TRUNCATED\n    return (\n        CallOutcome.SUCCESS_EMPTY\n        if _is_empty_data(extract_result_data(response))\n        else CallOutcome.SUCCESS_WITH_DATA\n    )\n\n\ndef result_count(data: Any) -> int | None:\n    if data is None:\n        return 0\n    if isinstance(data, list):\n        return len(data)\n    if isinstance(data, Mapping):\n        total = data.get("total")\n        if isinstance(total, int):\n            return total\n        if isinstance(total, str) and total.isdigit():\n            return int(total)\n        items = data.get("items")\n        if isinstance(items, list):\n            return len(items)\n        return 0 if not data else 1\n    return 1\n\n\nclass McpGateway:\n    def __init__(\n        self,\n        *,\n        raw_directory: Path,\n        transport: Callable[[Mapping[str, Any], int], Any],\n        timeout: int = 120,\n    ) -> None:\n        self.raw_directory = raw_directory\n        self.transport = transport\n        self.timeout = timeout\n\n    def _invoke_host(\n        self,\n        resource: str,\n        tool_name: str,\n        arguments: Mapping[str, Any],\n    ) -> Mapping[str, Any]:\n        response = self.transport(\n            {"resource": resource, "tool": tool_name, "args": dict(arguments)},\n            self.timeout,\n        )\n        if isinstance(response, Mapping):\n            return response\n        return {\n            "status": "error",\n            "status_code": None,\n            "error_type": "NON_OBJECT_RESPONSE",\n        }\n\n    def invoke(\n        self,\n        *,\n        call_id: str,\n        resource: str,\n        tool_name: str,\n        arguments: Mapping[str, Any],\n    ) -> McpCallResult:\n        if tool_name in STATE_TOOLS:\n            raise PermissionError(f"SOC state is owned by the composition: {tool_name}")\n        started = time.monotonic()\n        response = dict(self._invoke_host(resource, tool_name, arguments))\n        host_latency = response.pop("_host_latency_ms", None)\n        latency_ms = host_latency if type(host_latency) is int and host_latency >= 0 else round(\n            (time.monotonic() - started) * 1000\n        )\n        self.raw_directory.mkdir(parents=True, exist_ok=True)\n        raw_path = self.raw_directory / f"{call_id}.json"\n        raw_path.write_text(\n            json.dumps(response, ensure_ascii=False, indent=2) + "\\n",\n            encoding="utf-8",\n        )\n        outcome = classify_response(response)\n        data = extract_result_data(response)\n        return McpCallResult(\n            outcome=outcome,\n            data=data,\n            result_count=(\n                result_count(data)\n                if outcome not in (CallOutcome.FAILED, CallOutcome.TRUNCATED)\n                else None\n            ),\n            latency_ms=latency_ms,\n            raw_response_file=str(raw_path),\n            response=response,\n        )\n', "model_input_compaction.py": `#!/usr/bin/env python3
 """Deterministically compact five-source evidence for the judgement model.
 
 The audit artefacts remain unchanged.  This projection only removes repeated
@@ -5886,6 +5832,7 @@ function startWorker(root, identity, parent, endpoint, readConcurrency = 1) {
 
 // mcp/shared/threat-judgement/split.ts
 var snapshotId = "threat-evidence-snapshot";
+var alertTool = "ai_soc_detect__get_detect_alert_by_alert_id";
 var factSources = ["graph", "edr_detail", "asset", "threat_intel", "history"];
 var outputSchema = {
   type: "object",
@@ -5933,8 +5880,17 @@ function caseStore(soc, readConcurrency = 1) {
       state.close = close;
       context.signal.addEventListener("abort", onAbort, { once: true });
       try {
-        state.worker = startWorker(workspace.root, incident, context.signal, (payload2, timeout, signal) => {
+        state.worker = startWorker(workspace.root, incident, context.signal, async (payload2, timeout, signal) => {
           if (!["basic", "enrich"].includes(incident.phase)) throw new Error("\u4EC5\u5728\u672C\u6848\u53D6\u8BC1\u9636\u6BB5\u5141\u8BB8\u8BFB\u53D6 SOC");
+          if (payload2.tool === alertTool) {
+            const id = payload2.args?.alertId;
+            const reply = state.alerts?.get(id);
+            if (incident.phase !== "basic" || payload2.resource !== "ai_soc_detect" || !reply) {
+              throw new Error("\u672C\u6848\u544A\u8B66\u6279\u6B21\u6CA1\u6709\u53EF\u6838\u5BF9\u7684\u56DE\u6267");
+            }
+            state.alerts.delete(id);
+            return reply;
+          }
           return dependency(soc, payload2, timeout, incident, config, state.stageContext, signal);
         }, readConcurrency);
       } catch (error) {
@@ -5962,10 +5918,10 @@ function prepareEvidence(soc, readConcurrency = 2) {
   async function collectStage(state, phase, config, context) {
     const { incident } = state;
     try {
-      if (phase === "basic") {
+      if (phase === "plan_alerts") {
         await cases.start(state, config);
         const bound = await state.worker.step("bind", { judgement_id: incident.judgement_id });
-        if (bound.phase !== "basic" || bound.identity?.judgement_id !== incident.judgement_id) throw new Error("\u6848\u5185\u8BA4\u9886\u8EAB\u4EFD\u4E0D\u7B26");
+        if (bound.phase !== "plan_alerts" || bound.identity?.judgement_id !== incident.judgement_id) throw new Error("\u6848\u5185\u8BA4\u9886\u8EAB\u4EFD\u4E0D\u7B26");
         incident.phase = "basic";
       }
       const step = await state.worker.step(phase);
@@ -5973,11 +5929,21 @@ function prepareEvidence(soc, readConcurrency = 2) {
         throw new Error("\u6848\u5185\u56DE\u6267\u8EAB\u4EFD\u4E0D\u7B26");
       }
       incident.phase = step.phase;
+      if (phase === "plan_alerts") {
+        if (step.phase !== "basic") return { ...receipt("freeze", context, incident), items: [] };
+        const ids = step.alert_ids;
+        if (!Array.isArray(ids) || !ids.length || ids.some((id) => typeof id !== "string" || !id) || new Set(ids).size !== ids.length) throw new Error("\u544A\u8B66\u6279\u6B21\u4E0E\u672C\u6848\u5F15\u7528\u4E0D\u7B26");
+        state.alerts = new Map(ids.map((id) => [id, void 0]));
+        return { ...receipt("basic", context, incident), items: ids };
+      }
       return receipt(phase === "basic" && step.phase === "write" ? "freeze" : step.phase, context, incident);
     } catch {
       context.signal.throwIfAborted();
       incident.phase = incident.judgement_id ? "evidence_failed" : "claim_unknown";
-      return receipt(incident.judgement_id ? "freeze" : "finish", context, incident);
+      return {
+        ...receipt(incident.judgement_id ? "freeze" : "finish", context, incident),
+        ...phase === "plan_alerts" ? { items: [] } : {}
+      };
     }
   }
   return {
@@ -6012,8 +5978,33 @@ function prepareEvidence(soc, readConcurrency = 2) {
         incident.phase = "finish";
         return receipt("finish", context, incident);
       },
+      planAlerts(_input, config, context) {
+        return collectStage(cases.get(context), "plan_alerts", config, context);
+      },
+      async readAlert(input, config, context) {
+        const { incident, alerts } = cases.get(context);
+        const id = input.item;
+        if (incident.phase !== "basic" || !alerts?.has(id) || alerts.get(id) !== void 0) {
+          throw new Error("\u544A\u8B66\u8BFB\u53D6\u4E0D\u5C5E\u4E8E\u672C\u6848\u6279\u6B21");
+        }
+        alerts.set(id, null);
+        const started = performance.now();
+        assertAdapter(soc);
+        const reply = await dependency(
+          soc,
+          { resource: "ai_soc_detect", tool: alertTool, args: { alertId: id } },
+          120,
+          incident,
+          config,
+          context
+        );
+        alerts.set(id, { ...reply, _host_latency_ms: Math.round(performance.now() - started) });
+        return { alert_id: id };
+      },
       basic(_input, config, context) {
-        return collectStage(cases.get(context), "basic", config, context);
+        const state = cases.get(context);
+        if (state.incident.phase !== "basic") return receipt("freeze", context, state.incident);
+        return collectStage(state, "basic", config, context);
       },
       enrich(_input, config, context) {
         return collectStage(cases.get(context), "enrich", config, context);

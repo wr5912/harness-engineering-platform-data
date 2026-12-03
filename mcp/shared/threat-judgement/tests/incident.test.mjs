@@ -60,7 +60,7 @@ function fixture(options = {}) {
 
 const lfxTest = { skip: !process.env.HEP_LFX_PYTHON, timeout: 90_000 }
 
-function publishedRunner(soc) {
+function publishedRunner(soc, progress = () => {}) {
   const root = fileURLToPath(new URL('../../../..', import.meta.url))
   const { catalog } = readCompositions(join(root, 'mcp/compositions.json'))
   const terminal = new Map()
@@ -70,7 +70,8 @@ function publishedRunner(soc) {
     const { config, workflow } = await resolveComposition(root, published, catalog, { lfxAdapter: soc }, { published: true })
     const runId = 'run-' + randomUUID()
     const context = {
-      runId, signal, sessionScoped: true, nodeId: 'root', call: fn => fn(), progress() {}, inputArtifact,
+      runId, signal, sessionScoped: true, nodeId: 'root', call: fn => fn(), inputArtifact,
+      progress(event) { progress(event, this.nodeId) },
       shared: await workflow.prepare(input, config, signal),
       async once(key, call) {
         if (!terminal.has(key)) terminal.set(key, { state: 'responded', runId, result: await call() })
@@ -311,7 +312,9 @@ test('拆分流程冻结快判，错误引用无写入，终态只回写一次�
     const prepared = await context(prepare)
     const claimed = await prepare.components.claim({ incident_id: FIRST }, config, prepared)
     assert.equal(claimed.phase, 'basic')
-    const basic = await prepare.components.basic(claimed, config, prepared)
+    const planned = await prepare.components.planAlerts(claimed, config, prepared)
+    await Promise.all(planned.items.map(item => prepare.components.readAlert({ item }, config, prepared)))
+    const basic = await prepare.components.basic(planned, config, prepared)
     assert.equal(basic.phase, 'freeze')
     const evidence = await prepare.components.freeze(basic, config, prepared)
     assert.equal(evidence.status, 'fast')
@@ -353,7 +356,7 @@ test('拆分流程冻结快判，错误引用无写入，终态只回写一次�
   }
 })
 
-test('只读取证共享两路并发，乱序告警回执仍按原案证据归档', async () => {
+test('LFX 有界批次读取本案告警，保留乱序回执和来源失败', lfxTest, async () => {
   const { soc } = fixture()
   const calls = [], replies = []
   let inFlight = 0, peak = 0
@@ -367,25 +370,25 @@ test('只读取证共享两路并发，乱序告警回执仍按原案证据归�
     calls.push(id)
     peak = Math.max(peak, ++inFlight)
     try {
-      await new Promise(resolve => setTimeout(resolve, id === 'one' ? 80 : 8))
+      await new Promise(resolve => setTimeout(resolve, id === 'one' ? 200 : 8))
       replies.push(id)
+      if (id === 'two') return jsonTool({ code: 404 }, 404)
       return resource({ alert_id: id, source: 'EDR', affected_asset_id: 2,
         created_at: '2026-10-10T03:00:00Z', alert_type: '例行资产盘点记录',
         ocsf: { device: { hostname: 'inventory.example.test', asset: { uid: '2' } } } })
     } finally { --inFlight }
   }, soc)
-  const prepare = prepareEvidence(delayed), signal = AbortSignal.timeout(3_000)
-  const context = { shared: await prepare.prepare({}, config, signal), signal, sessionScoped: true,
-    runId: 'run-' + randomUUID(), nodeId: 'basic', call: fn => fn(), progress() {} }
-  const claimed = await prepare.components.claim({ incident_id: FIRST }, config, context)
-  const basic = await prepare.components.basic(claimed, config, context)
-  const result = await prepare.components.freeze(basic, config, context)
+  const progress = []
+  const { result, artifacts: [snapshot] } = await publishedRunner(delayed, (event, id) => progress.push({ ...event, id }))
+    ('threat-evidence', { incident_id: FIRST })
   assert.equal(result.status, 'fast')
+  assert.ok(progress.some(event => event.id.endsWith('/alert-batch') && event.completed === 3 && event.total === 3))
   assert.deepEqual([...calls].sort(), ['one', 'three', 'two'])
   assert.equal(peak, 2)
   assert.ok(replies.indexOf('two') < replies.indexOf('one'))
-  const [snapshot] = prepare.artifacts(result, context)
-  assert.equal(JSON.parse(snapshot.body).run.incident_id, FIRST)
+  const { run } = JSON.parse(snapshot.body)
+  assert.equal(run.incident_id, FIRST)
+  assert.equal(run.mcp_failures, 1)
 })
 
 test('进程回调身份重复或帧超限时中止阶段及在途读取', async () => {

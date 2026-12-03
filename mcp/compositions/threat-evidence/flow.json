@@ -233,10 +233,279 @@
         }
       },
       {
-        "id": "basic",
+        "id": "plan-alerts",
         "type": "genericNode",
         "position": {
           "x": 930,
+          "y": 0
+        },
+        "data": {
+          "id": "plan-alerts",
+          "type": "ThreatStep",
+          "node": {
+            "display_name": "读取事件与关联告警编号",
+            "description": "读取已认领事件，只提取本案关联告警编号。",
+            "template": {
+              "_type": "Component",
+              "value": {
+                "type": "other",
+                "_input_type": "DataInput",
+                "show": true,
+                "name": "value",
+                "display_name": "输入",
+                "input_types": [
+                  "Data"
+                ],
+                "required": true,
+                "list": false
+              },
+              "code": {
+                "type": "code",
+                "name": "code",
+                "show": true,
+                "value": "from hep_lfx import HepComponent, component, payload\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\n\n\nclass ThreatStep(HepComponent):\n    display_name = '读取事件与关联告警编号'\n    inputs = [DataInput(name='value', required=True)]\n    outputs = [Output(name='result', method='build', cache=False)]\n\n    async def build(self) -> Data:\n        return Data(data=await component('planAlerts', payload(self.value), self._id))\n"
+              }
+            },
+            "base_classes": [
+              "Data"
+            ],
+            "outputs": [
+              {
+                "name": "result",
+                "display_name": "阶段回执",
+                "method": "build",
+                "types": [
+                  "Data"
+                ],
+                "selected": "Data",
+                "cache": false
+              }
+            ],
+            "is_output": false,
+            "metadata": {
+              "kind": "action"
+            }
+          }
+        }
+      },
+      {
+        "id": "alert-batch",
+        "type": "genericNode",
+        "position": {
+          "x": 1240,
+          "y": 0
+        },
+        "data": {
+          "id": "alert-batch",
+          "type": "HepBatch",
+          "node": {
+            "display_name": "批量读取关联告警",
+            "description": "最多同时读取两条关联告警，按事件引用顺序交接回执。",
+            "template": {
+              "_type": "Component",
+              "value": {
+                "type": "other",
+                "_input_type": "DataInput",
+                "show": true,
+                "name": "value",
+                "display_name": "输入",
+                "input_types": [
+                  "Data"
+                ],
+                "required": true,
+                "list": false
+              },
+              "body": {
+                "type": "NestedDict",
+                "_input_type": "NestedDictInput",
+                "name": "body",
+                "show": true,
+                "required": true,
+                "display_name": "原生流程体",
+                "value": {
+                  "data": {
+                    "nodes": [
+                      {
+                        "id": "input",
+                        "type": "genericNode",
+                        "position": {
+                          "x": 0,
+                          "y": 0
+                        },
+                        "data": {
+                          "id": "input",
+                          "type": "HepInput",
+                          "node": {
+                            "display_name": "研判输入",
+                            "description": "使用已确认的 incident_id。",
+                            "template": {
+                              "_type": "Component",
+                              "code": {
+                                "type": "code",
+                                "name": "code",
+                                "show": true,
+                                "value": "from hep_lfx import HepInput as BaseComponent\n\n\nclass HepInput(BaseComponent):\n    display_name = '研判输入'\n"
+                              }
+                            },
+                            "base_classes": [
+                              "Data"
+                            ],
+                            "outputs": [
+                              {
+                                "name": "result",
+                                "display_name": "输入",
+                                "method": "build",
+                                "types": [
+                                  "Data"
+                                ],
+                                "selected": "Data",
+                                "cache": false
+                              }
+                            ],
+                            "is_output": false,
+                            "metadata": {
+                              "kind": "input"
+                            }
+                          }
+                        }
+                      },
+                      {
+                        "id": "read-alert",
+                        "type": "genericNode",
+                        "position": {
+                          "x": 310,
+                          "y": 0
+                        },
+                        "data": {
+                          "id": "read-alert",
+                          "type": "ThreatStep",
+                          "node": {
+                            "display_name": "读取本案告警",
+                            "description": "读取当前批次的一个告警并保留来源回执。",
+                            "template": {
+                              "_type": "Component",
+                              "value": {
+                                "type": "other",
+                                "_input_type": "DataInput",
+                                "show": true,
+                                "name": "value",
+                                "display_name": "输入",
+                                "input_types": [
+                                  "Data"
+                                ],
+                                "required": true,
+                                "list": false
+                              },
+                              "code": {
+                                "type": "code",
+                                "name": "code",
+                                "show": true,
+                                "value": "from hep_lfx import HepComponent, component, payload\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\n\n\nclass ThreatStep(HepComponent):\n    display_name = '读取本案告警'\n    inputs = [DataInput(name='value', required=True)]\n    outputs = [Output(name='result', method='build', cache=False)]\n\n    async def build(self) -> Data:\n        return Data(data=await component('readAlert', payload(self.value), self._id))\n"
+                              }
+                            },
+                            "base_classes": [
+                              "Data"
+                            ],
+                            "outputs": [
+                              {
+                                "name": "result",
+                                "display_name": "阶段回执",
+                                "method": "build",
+                                "types": [
+                                  "Data"
+                                ],
+                                "selected": "Data",
+                                "cache": false
+                              }
+                            ],
+                            "is_output": true,
+                            "metadata": {
+                              "kind": "action"
+                            }
+                          }
+                        }
+                      }
+                    ],
+                    "edges": [
+                      {
+                        "id": "input-result-read-alert",
+                        "source": "input",
+                        "target": "read-alert",
+                        "sourceHandle": "result",
+                        "targetHandle": "value",
+                        "data": {
+                          "sourceHandle": {
+                            "id": "input",
+                            "name": "result",
+                            "dataType": "Data",
+                            "output_types": [
+                              "Data"
+                            ]
+                          },
+                          "targetHandle": {
+                            "id": "read-alert",
+                            "fieldName": "value",
+                            "inputTypes": [
+                              "Data"
+                            ],
+                            "type": "DataInput"
+                          }
+                        }
+                      }
+                    ]
+                  }
+                }
+              },
+              "code": {
+                "type": "code",
+                "name": "code",
+                "show": true,
+                "value": "from hep_lfx import HepBatch as BaseComponent\n\n\nclass HepBatch(BaseComponent):\n    display_name = '批量读取关联告警'\n"
+              },
+              "concurrency": {
+                "type": "int",
+                "_input_type": "IntInput",
+                "name": "concurrency",
+                "show": true,
+                "display_name": "并发数",
+                "value": 2
+              },
+              "items_key": {
+                "type": "str",
+                "_input_type": "StrInput",
+                "name": "items_key",
+                "show": true,
+                "display_name": "列表字段",
+                "value": "items"
+              }
+            },
+            "base_classes": [
+              "Data"
+            ],
+            "outputs": [
+              {
+                "name": "result",
+                "display_name": "阶段回执",
+                "method": "build",
+                "types": [
+                  "Data"
+                ],
+                "selected": "Data",
+                "cache": false
+              }
+            ],
+            "is_output": false,
+            "metadata": {
+              "kind": "batch"
+            }
+          }
+        }
+      },
+      {
+        "id": "basic",
+        "type": "genericNode",
+        "position": {
+          "x": 1550,
           "y": 0
         },
         "data": {
@@ -244,7 +513,7 @@
           "type": "ThreatStep",
           "node": {
             "display_name": "取基础证据与匹配名单",
-            "description": "读取事件和基础证据，确定直判或补充五源证据。",
+            "description": "使用本案告警回执与名单，确定快判或补充五源证据。",
             "template": {
               "_type": "Component",
               "value": {
@@ -292,7 +561,7 @@
         "id": "evidence-route",
         "type": "genericNode",
         "position": {
-          "x": 1240,
+          "x": 1860,
           "y": 0
         },
         "data": {
@@ -360,7 +629,7 @@
         "id": "enrich",
         "type": "genericNode",
         "position": {
-          "x": 1550,
+          "x": 2170,
           "y": 0
         },
         "data": {
@@ -416,7 +685,7 @@
         "id": "freeze-basic",
         "type": "genericNode",
         "position": {
-          "x": 1550,
+          "x": 2170,
           "y": 270
         },
         "data": {
@@ -472,7 +741,7 @@
         "id": "freeze-full",
         "type": "genericNode",
         "position": {
-          "x": 1860,
+          "x": 2480,
           "y": 0
         },
         "data": {
@@ -602,15 +871,65 @@
         }
       },
       {
-        "id": "claim-route-basic-basic",
+        "id": "claim-route-basic-plan-alerts",
         "source": "claim-route",
-        "target": "basic",
+        "target": "plan-alerts",
         "sourceHandle": "basic",
         "targetHandle": "value",
         "data": {
           "sourceHandle": {
             "id": "claim-route",
             "name": "basic",
+            "dataType": "Data",
+            "output_types": [
+              "Data"
+            ]
+          },
+          "targetHandle": {
+            "id": "plan-alerts",
+            "fieldName": "value",
+            "inputTypes": [
+              "Data"
+            ],
+            "type": "DataInput"
+          }
+        }
+      },
+      {
+        "id": "plan-alerts-result-alert-batch",
+        "source": "plan-alerts",
+        "target": "alert-batch",
+        "sourceHandle": "result",
+        "targetHandle": "value",
+        "data": {
+          "sourceHandle": {
+            "id": "plan-alerts",
+            "name": "result",
+            "dataType": "Data",
+            "output_types": [
+              "Data"
+            ]
+          },
+          "targetHandle": {
+            "id": "alert-batch",
+            "fieldName": "value",
+            "inputTypes": [
+              "Data"
+            ],
+            "type": "DataInput"
+          }
+        }
+      },
+      {
+        "id": "alert-batch-result-basic",
+        "source": "alert-batch",
+        "target": "basic",
+        "sourceHandle": "result",
+        "targetHandle": "value",
+        "data": {
+          "sourceHandle": {
+            "id": "alert-batch",
+            "name": "result",
             "dataType": "Data",
             "output_types": [
               "Data"
