@@ -138,6 +138,35 @@ test('LFX 按同案快照提交失败状态，业务 Worker 不可用时仍只�
   }
 })
 
+test('LFX 直接处理认领拒绝和不明确回执，无需启动业务 Worker', lfxTest, async t => {
+  const worker = process.env.HEP_PYTHON
+  t.after(() => {
+    if (worker === undefined) delete process.env.HEP_PYTHON
+    else process.env.HEP_PYTHON = worker
+  })
+  process.env.HEP_PYTHON = '/nonexistent/threat-worker'
+  for (const options of [
+    { conflict: FIRST },
+    { claimReply: jsonTool({}, 409) },
+    { claimReply: jsonTool(payload({ judgementId: 'wrong-case', incidentId: SECOND })) },
+    { lostClaim: true },
+  ]) {
+    const { calls, soc } = fixture(options)
+    const { result, artifacts } = await publishedRunner(soc)('threat-evidence', { incident_id: FIRST })
+    assert.equal(result.status, options.conflict ? 'rejected' : 'unknown')
+    assert.equal(result.skip_pending_candidate, options.conflict ? true : undefined)
+    assert.deepEqual(calls, [[CLAIM, { incidentId: FIRST }]])
+    assert.deepEqual(artifacts, [])
+  }
+  const { calls, soc } = fixture()
+  const accepted = await publishedRunner(soc)('threat-evidence', { incident_id: FIRST })
+  assert.equal(accepted.result.status, 'failure')
+  assert.equal(accepted.result.claim_status, 'claimed')
+  assert.deepEqual(calls, [[CLAIM, { incidentId: FIRST }]])
+  const [{ body }] = accepted.artifacts
+  assert.equal(JSON.parse(body).run.judgement_id, `judgement-${FIRST}`)
+})
+
 test('报告 Worker 只渲染同案制品，由编排回填 SOC 回执', lfxTest, async t => {
   const { soc } = fixture()
   const prepared = await publishedRunner(soc)('threat-evidence', { incident_id: FIRST })

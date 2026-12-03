@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { admitReport, assertAdapter, connection, dependency, freezeOperations, incidentId, projectResult, runId } from './operations.ts'
 import type { Context, Incident, Soc } from './operations.ts'
-import { aliases } from './soc.ts'
+import { aliases, claimOperation } from './soc.ts'
 import { algorithmSource, openWorkspace, startWorker } from './worker.ts'
 
 const evidenceSource = 'threat-evidence'
@@ -12,6 +12,7 @@ const previousEvidenceAlgorithms = [
   '63d0ef8adfa2911ea7dad98bbfdd650b458653f325ed075e191d2a5f3015fd38',
   '403c3920fb3a14e1ad8ad87cf23e1862a6e690b3af28cb409b35a24beae124a6',
   '44ed0143ab6cd2259e966426c19a1823b76efa5ff787f342b9ee49ed13a9e26e',
+  'f97da874677b89de104f98e0d7a0a35a73914f13549f7a38b2fd745e3f57f629',
 ]
 const factSources = ['graph', 'edr_detail', 'asset', 'threat_intel', 'history']
 const outputSchema = {
@@ -30,6 +31,7 @@ type Case = {
   snapshot?: Value
   outcome?: Value
   finished?: Value
+  refusal?: { code: number; message?: string }
   worker?: ReturnType<typeof startWorker>
   close?: () => Promise<void>
   stageContext: SplitContext
@@ -50,12 +52,15 @@ function common(soc: Soc) {
 function caseStore(soc: Soc, readConcurrency = 1) {
   const cases = new WeakMap<SplitState, Case>()
   return {
-    async open(incident: Incident, config: Value, context: SplitContext, details: Pick<Case, 'snapshot' | 'outcome'> = {}) {
+    open(incident: Incident, context: SplitContext, details: Pick<Case, 'snapshot' | 'outcome'> = {}) {
       if (cases.has(context.shared)) throw new Error('本次运行已装载案内状态')
-      assertAdapter(soc)
       const state: Case = { ...details, incident, stageContext: context }
       cases.set(context.shared, state)
-      if (state.outcome?.kind === 'failure') return state
+      return state
+    },
+    async start(state: Case, config: Value) {
+      const { incident, stageContext: context } = state
+      assertAdapter(soc)
       const workspace = await openWorkspace()
       let closing: Promise<void> | undefined
       const onAbort = () => { void close().catch(() => undefined) }
@@ -68,14 +73,13 @@ function caseStore(soc: Soc, readConcurrency = 1) {
       context.signal.addEventListener('abort', onAbort, { once: true })
       try {
         state.worker = startWorker(workspace.root, incident, context.signal, (payload, timeout, signal) => {
-          if (state.outcome) throw new Error('提交 Worker 只处理同案校验和报告')
+          if (!['basic', 'enrich'].includes(incident.phase)) throw new Error('仅在本案取证阶段允许读取 SOC')
           return dependency(soc, payload, timeout, incident, config, state.stageContext, signal)
         }, readConcurrency)
       } catch (error) {
         await close()
         throw error
       }
-      return state
     },
     get(context: SplitContext) {
       const state = cases.get(context.shared)
@@ -97,17 +101,21 @@ export function prepareEvidence(soc: Soc, readConcurrency = 2) {
     return { run_id: incident.run_id, incident_id: incident.incident_id, claim_status: incident.claim_status ?? 'unknown' }
   }
 
-  async function collectStage(state: Case, phase: string, context: SplitContext) {
+  async function collectStage(state: Case, phase: string, config: Value, context: SplitContext) {
     const { incident } = state
     try {
+      if (phase === 'basic') {
+        await cases.start(state, config)
+        const bound = await state.worker!.step('bind', { judgement_id: incident.judgement_id })
+        if (bound.phase !== 'basic' || bound.identity?.judgement_id !== incident.judgement_id) throw new Error('案内认领身份不符')
+        incident.phase = 'basic'
+      }
       const step = await state.worker!.step(phase)
       if (step.identity?.incident_id !== incident.incident_id || step.identity?.run_id !== incident.run_id
           || (incident.judgement_id && step.identity.judgement_id !== incident.judgement_id)) {
         throw new Error('案内回执身份不符')
       }
       incident.phase = step.phase
-      incident.claim_status = step.claim_status
-      incident.judgement_id = step.identity.judgement_id
       return receipt(phase === 'basic' && step.phase === 'write' ? 'freeze' : step.phase, context, incident)
     } catch {
       context.signal.throwIfAborted()
@@ -123,22 +131,49 @@ export function prepareEvidence(soc: Soc, readConcurrency = 2) {
       async claim(input: Value, config: Value, context: SplitContext) {
         if (!context.sessionScoped) throw new Error('准备研判证据需要实例原生会话')
         const incident: Incident = { incident_id: input.incident_id, run_id: context.runId, phase: 'claim', writes: new Set() }
-        return collectStage(await cases.open(incident, config, context), 'claim', context)
-      },
-      basic(_input: Value, _config: Value, context: SplitContext) {
-        return collectStage(cases.get(context), 'basic', context)
-      },
-      enrich(_input: Value, _config: Value, context: SplitContext) {
-        return collectStage(cases.get(context), 'enrich', context)
-      },
-      async finishUnclaimed(_input: Value, _config: Value, context: SplitContext) {
-        const state = cases.get(context), { incident } = state
+        const state = cases.open(incident, context)
+        assertAdapter(soc)
         try {
-          const result = incident.phase === 'finish' ? (await state.worker!.step('finish')).result : {}
-          const status = incident.claim_status === 'rejected' ? 'rejected' : 'unknown'
-          receipt(status, context, incident)
-          return { ...result, ...info(incident), status }
-        } finally { await state.close?.() }
+          const reply = await dependency(soc, { resource: 'ai_soc_correlate', tool: `ai_soc_correlate__${claimOperation}`,
+            args: { incidentId: incident.incident_id } }, 30, incident, config, context)
+          const body = reply.status === 'success' ? reply.result?.data : undefined
+          const judgement = body?.judgementId
+          if (typeof judgement === 'string' && judgement.trim() && [...judgement].length <= 160
+            && ![...judgement].some(char => char.charCodeAt(0) < 32 || char === '/' || char === '\\')
+            && (!Object.hasOwn(body, 'incidentId') || body.incidentId === incident.incident_id)) {
+            incident.judgement_id = judgement
+            incident.claim_status = 'claimed'
+            return receipt('basic', context, incident)
+          }
+          if (reply.status === 'error' && reply.result?.code) {
+            state.refusal = { code: reply.result.code, message: reply.result.msg }
+            incident.claim_status = 'rejected'
+          }
+        } catch { context.signal.throwIfAborted() }
+        incident.phase = 'finish'
+        return receipt('finish', context, incident)
+      },
+      basic(_input: Value, config: Value, context: SplitContext) {
+        return collectStage(cases.get(context), 'basic', config, context)
+      },
+      enrich(_input: Value, config: Value, context: SplitContext) {
+        return collectStage(cases.get(context), 'enrich', config, context)
+      },
+      finishUnclaimed(_input: Value, _config: Value, context: SplitContext) {
+        const { incident, refusal } = cases.get(context)
+        const status = refusal ? 'rejected' : 'unknown'
+        receipt(status, context, incident)
+        let markdown = '认领结果未知，未继续取证或回写。请按本次运行核验，不重新认领。\n'
+        if (refusal) {
+          const reason = refusal.message?.includes('不可领取')
+            ? '该威胁事件的已有研判仍在锁定期，请查看历史研判。' + refusal.message.replace('不可领取', '').replace('T', ' ')
+            : [401, 403].includes(refusal.code)
+              ? '当前没有该事件的研判权限，请联系管理员核对 SOC 账号。'
+              : `该威胁事件无法领取，SOC 错误码 ${refusal.code}。本次未开始取证。`
+          markdown = `### 研判未完成\n\n${reason}\n\n运行 ID：${incident.run_id.replaceAll('-', '\\-')}\n`
+        }
+        return { ...info(incident), status, ...(refusal ? { error_code: refusal.code, skip_pending_candidate: refusal.code === 409 } : {}),
+          delivery: { status: 'not_generated', markdown } }
       },
       async freeze(_input: Value, _config: Value, context: SplitContext) {
         const state = cases.get(context), { incident } = state
@@ -408,7 +443,8 @@ export function submitJudgement(soc: Soc) {
         }
         if (outcome.suggestions) outcome.suggestions.incident_id = snapshot.run.incident_id
         const incident: Incident = { ...snapshot.run, phase: 'write', claim_status: 'claimed', writes: new Set() }
-        await cases.open(incident, config, context, { snapshot, outcome })
+        const state = cases.open(incident, context, { snapshot, outcome })
+        if (outcome.kind !== 'failure') await cases.start(state, config)
         return receipt('snapshot_loaded', context, incident)
       },
       async validate(_input: Value, _config: Value, context: SplitContext) {
