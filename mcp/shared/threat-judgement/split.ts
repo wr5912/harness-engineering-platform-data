@@ -1,13 +1,16 @@
 import { createHash } from 'node:crypto'
-import { admitReport, assertAdapter, connection, dependency, freezeOperations, incidentId, projectResult, runId } from './index.ts'
-import type { Context, Incident, Soc } from './index.ts'
+import { admitReport, assertAdapter, connection, dependency, freezeOperations, incidentId, projectResult, runId } from './operations.ts'
+import type { Context, Incident, Soc } from './operations.ts'
 import { aliases } from './soc.ts'
 import { algorithmSource, openWorkspace, startWorker } from './worker.ts'
 
 const evidenceSource = 'threat-evidence'
 const snapshotId = 'threat-evidence-snapshot'
 // 允许先前发布的取证版本完成已认领案件。
-const previousEvidenceAlgorithm = '1b84c40f966994163dceb4bf8f7939ff7f133003ca5d63204da2073681fcaa32'
+const previousEvidenceAlgorithms = [
+  '1b84c40f966994163dceb4bf8f7939ff7f133003ca5d63204da2073681fcaa32',
+  '63d0ef8adfa2911ea7dad98bbfdd650b458653f325ed075e191d2a5f3015fd38',
+]
 const factSources = ['graph', 'edr_detail', 'asset', 'threat_intel', 'history']
 const json = { type: 'object', additionalProperties: true }
 const outputSchema = {
@@ -62,10 +65,8 @@ function caseStore(soc: Soc, readConcurrency = 1) {
       state.close = close
       context.signal.addEventListener('abort', onAbort, { once: true })
       try {
-        state.worker = startWorker(workspace.root, incident, '', context.signal, (kind, payload, timeout, signal) => {
-          if (kind !== 'soc') throw new Error('模型只能由安全运营智能体调用')
-          return dependency(soc, kind, payload, timeout, incident, config, state.stageContext, signal)
-        }, readConcurrency)
+        state.worker = startWorker(workspace.root, incident, context.signal, (payload, timeout, signal) =>
+          dependency(soc, payload, timeout, incident, config, state.stageContext, signal), readConcurrency)
       } catch (error) {
         await close()
         throw error
@@ -269,7 +270,7 @@ export function submitJudgement(soc: Soc) {
       async loadSnapshot(input: Value, config: Value, context: SplitContext) {
         if (!context.inputArtifact || !context.once) throw new Error('提交研判需要原取证会话权限')
         const snapshot = JSON.parse(context.inputArtifact(evidenceSource, snapshotId).body)
-        if (snapshot.contract !== 1 || ![algorithmSource.sha256, previousEvidenceAlgorithm].includes(snapshot.algorithm) ||
+        if (snapshot.contract !== 1 || ![algorithmSource.sha256, ...previousEvidenceAlgorithms].includes(snapshot.algorithm) ||
           snapshot.run?.run_id !== input.run_id ||
           !snapshot.run.judgement_id || aliases.some(alias => {
             const id = connection(config, alias)

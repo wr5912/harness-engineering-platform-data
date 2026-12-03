@@ -31,26 +31,18 @@ if (process.argv.includes('--path')) {
   process.exit(0)
 }
 const data = join(assetRoot, 'mcp')
-const { ASSET_ALERTS_IMPORT, COMPOSITION_TEMPLATES_IMPORT, DIAGNOSTIC_PROPOSAL_PROMPT_IMPORT, REPORT_DOCUMENT_IMPORT, THREAT_REPLAY_IMPORT, THREAT_SOURCE_IMPORT, THREAT_STAGE_PROGRAM_IMPORT, THREAT_TOOL_RECEIPT_IMPORT, assertReportModuleImports,
+const { ASSET_ALERTS_IMPORT, DIAGNOSTIC_PROPOSAL_PROMPT_IMPORT, REPORT_DOCUMENT_IMPORT, assertReportModuleImports,
   businessModule, reportModuleBindings } = await import(join(programRoot, 'platform/extensions/business-module.mts'))
-const { copyFixedSource, readBusinessFixedSource } = await import(join(programRoot, 'platform/extensions/fixed-source.mts'))
 const workflowImportsFile = join(programRoot, 'platform/plugin/src/mcp/workflow-imports.ts')
 const { workflowImports, workflowSourceDirectory } = await import(workflowImportsFile)
 const { modules, unresolved, aliases: reportAliases } = reportModuleBindings(assetRoot)
 const extensionLeaves = [
-  [ASSET_ALERTS_IMPORT, '资产告警'], [COMPOSITION_TEMPLATES_IMPORT, '编排模板'],
-  [THREAT_REPLAY_IMPORT, '研判复播制品'], [THREAT_STAGE_PROGRAM_IMPORT, '研判阶段程序'],
-  [THREAT_TOOL_RECEIPT_IMPORT, '研判工具回执'],
-  ['@hep-extension/threat-frozen-inference', '固定研判模型调用'],
+  [ASSET_ALERTS_IMPORT, '资产告警'],
   [DIAGNOSTIC_PROPOSAL_PROMPT_IMPORT, '诊断提议提示词'],
 ]
   .map(([specifier, label]) => ({ specifier, label, ...businessModule(assetRoot, specifier) }))
 if (unresolved.has(REPORT_DOCUMENT_IMPORT)) throw unresolved.get(REPORT_DOCUMENT_IMPORT)
-const threatSource = readBusinessFixedSource(assetRoot, THREAT_SOURCE_IMPORT)
-const { threatSourceEntrypoints } = await import('./src/threat/source.ts')
-threatSourceEntrypoints(threatSource)
 const fixedSources = new Map([...modules.values(), ...extensionLeaves].map(entry => [entry.file, 'business/' + entry.path]))
-fixedSources.set(threatSource.file, 'business/' + threatSource.path)
 const fixedRoots = Object.fromEntries([...fixedSources].map(([file, name]) => [name, file]))
 const imports = workflowImports(programRoot)
 const aliases = { ...imports.aliases, ...reportAliases,
@@ -109,9 +101,7 @@ const pluginFile = join(output, 'plugin.js')
 const compiled = await build({ absWorkingDir: programRoot, entryPoints: [join(directory, 'src/index.ts')], outfile: pluginFile,
   bundle: true, write: false, metafile: true, platform: 'node', target: 'node24', format: 'esm', packages: 'external', logLevel: 'silent',
   alias: { ...aliases, ...Object.fromEntries(extensionLeaves.map(({ specifier, file }) => [specifier, file])) },
-  define: { __MCP_BUILD_DIGEST__: JSON.stringify(sourceDigest), __WORKFLOW_DIGESTS__: JSON.stringify(workflowDigests),
-    __THREAT_SOURCE_MANIFEST_SHA256__: JSON.stringify(threatSource.lock.sha256),
-    __THREAT_SOURCE_MANIFEST_BYTES__: JSON.stringify(threatSource.lock.bytes) },
+  define: { __MCP_BUILD_DIGEST__: JSON.stringify(sourceDigest), __WORKFLOW_DIGESTS__: JSON.stringify(workflowDigests) },
   plugins: [{ name: 'mcp-contract', setup(builder) {
     builder.onResolve({ filter: /^@mcp\/workflows$/ }, () => ({ path: 'workflows', namespace: 'registered-workflows' }))
     builder.onLoad({ filter: /.*/, namespace: 'registered-workflows' }, () => ({ contents:
@@ -137,7 +127,6 @@ for (const { file, label } of extensionLeaves) {
   }
 }
 await mkdir(output, { recursive: true })
-await copyFixedSource(join(output, 'fixed-source'), threatSource)
 await writeFile(pluginFile, compiled.outputFiles[0].contents)
 const { name, version } = JSON.parse(await readFile(join(directory, 'package.json'), 'utf8'))
 await writeFile(join(output, 'package.json'), JSON.stringify({ type: 'module', name, version }))

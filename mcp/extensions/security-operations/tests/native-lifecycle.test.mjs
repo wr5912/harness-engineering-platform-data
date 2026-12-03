@@ -9,10 +9,11 @@ import test from 'node:test'
 import { Context } from '@deepseek-ai/cordis'
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client'
 import { build } from 'esbuild'
-import { ASSET_ALERTS_IMPORT, COMPOSITION_TEMPLATES_IMPORT, DIAGNOSTIC_PROPOSAL_PROMPT_IMPORT, REPORT_DOCUMENT_IMPORT, THREAT_REPLAY_IMPORT, THREAT_SOURCE_IMPORT, THREAT_STAGE_PROGRAM_IMPORT, THREAT_TOOL_RECEIPT_IMPORT, businessModule } from '../../../extensions/business-module.mts'
-import { useFileMcpRegistries, writeMcpFixture } from '../../../testkit/mcp.mts'
-import { publishCompositionVersion, readCompositions, writeCompositions } from '../../../plugin/src/mcp/compositions.ts'
-import { lfxDigest } from '../../../plugin/src/mcp/lfx-assets.ts'
+const fromPlatform = path => import(pathToFileURL(join(process.env.HARNESS_PROGRAM_ROOT, 'platform', path)).href)
+const { ASSET_ALERTS_IMPORT, DIAGNOSTIC_PROPOSAL_PROMPT_IMPORT, REPORT_DOCUMENT_IMPORT, businessModule } = await fromPlatform('extensions/business-module.mts')
+const { useFileMcpRegistries, writeMcpFixture } = await fromPlatform('testkit/mcp.mts')
+const { publishCompositionVersion, readCompositions, writeCompositions } = await fromPlatform('plugin/src/mcp/compositions.ts')
+const { lfxDigest } = await fromPlatform('plugin/src/mcp/lfx-assets.ts')
 
 async function installFrozenFixture(root) {
   const id = 'asset-sample', entry = { id }
@@ -46,7 +47,7 @@ test('真实 Cordis 生命周期保持已发布服务身份，扩展前后原生
   })
   await writeFile(join(temporary, 'workspace.json'), JSON.stringify({ schemaVersion: 1, id: 'workspace-native-lifecycle',
     extensions: [{ id, path, imports: Object.fromEntries(
-      [ASSET_ALERTS_IMPORT, REPORT_DOCUMENT_IMPORT, COMPOSITION_TEMPLATES_IMPORT, DIAGNOSTIC_PROPOSAL_PROMPT_IMPORT, THREAT_REPLAY_IMPORT, THREAT_SOURCE_IMPORT, THREAT_STAGE_PROGRAM_IMPORT, THREAT_TOOL_RECEIPT_IMPORT, '@hep-extension/threat-frozen-inference'].map(name => [name, imports[name]]),
+      [ASSET_ALERTS_IMPORT, REPORT_DOCUMENT_IMPORT, DIAGNOSTIC_PROPOSAL_PROMPT_IMPORT].map(name => [name, imports[name]]),
     ) }],
   }))
   await mkdir(join(temporary, 'mcp'))

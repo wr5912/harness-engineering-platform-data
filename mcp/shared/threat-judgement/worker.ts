@@ -6,7 +6,7 @@ import { dirname, join } from 'node:path'
 import algorithm from './algorithms.generated.json' with { type: 'json' }
 
 type Value = Record<string, any>
-type Callback = (kind: 'soc' | 'model', value: Value, timeout: number, signal: AbortSignal) => Promise<unknown>
+type Callback = (value: Value, timeout: number, signal: AbortSignal) => Promise<unknown>
 const MAX_FRAME = 16 * 1024 * 1024
 export const algorithmSource = { source: algorithm.source, base_commit: algorithm.base_commit, candidate: algorithm.candidate, sha256: algorithm.sha256 }
 
@@ -31,7 +31,7 @@ export async function openWorkspace() {
   }
 }
 
-export function startWorker(root: string, identity: { incident_id: string; run_id: string }, model: string, parent: AbortSignal, endpoint: Callback, readConcurrency = 1) {
+export function startWorker(root: string, identity: { incident_id: string; run_id: string }, parent: AbortSignal, endpoint: Callback, readConcurrency = 1) {
   const stop = new AbortController()
   const signal = AbortSignal.any([parent, stop.signal])
   signal.throwIfAborted()
@@ -88,23 +88,23 @@ export function startWorker(root: string, identity: { incident_id: string; run_i
       return
     }
     const { id, payload, timeout } = frame.value ?? {}
-    if (!['soc', 'model'].includes(frame.kind) || !Number.isInteger(timeout) || timeout < 1 || timeout > 300
+    if (frame.kind !== 'soc' || !Number.isInteger(timeout) || timeout < 1 || timeout > 300
       || !Number.isSafeInteger(id) || id !== lastId + 1) throw new Error('非法研判回调')
     const parallelRead = frame.kind === 'soc' && ['basic', 'enrich'].includes(pending.phase)
     if (inFlight >= (parallelRead ? readConcurrency : 1)) throw new Error('超出案内回调并发上限')
     lastId = id
     inFlight++
-    void replyToCallback(frame.kind, id, payload, timeout).catch(fail)
+    void replyToCallback(id, payload, timeout).catch(fail)
   }
-  async function replyToCallback(kind: 'soc' | 'model', id: number, payload: Value, timeout: number) {
+  async function replyToCallback(id: number, payload: Value, timeout: number) {
     let reply
-    try { reply = { response: await endpoint(kind, payload, timeout, signal) } }
+    try { reply = { response: await endpoint(payload, timeout, signal) } }
     catch { reply = { error: 'DEPENDENCY_FAILED' } }
     finally { inFlight-- }
     signal.throwIfAborted()
     send({ id, ...reply })
   }
-  try { send({ incident_id: identity.incident_id, run_id: identity.run_id, directory: root, model, read_concurrency: readConcurrency }) }
+  try { send({ incident_id: identity.incident_id, run_id: identity.run_id, directory: root, read_concurrency: readConcurrency }) }
   catch (error) { fail(); throw error }
   return {
     step(phase: string, value?: Value) {

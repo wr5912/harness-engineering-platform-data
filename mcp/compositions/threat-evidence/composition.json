@@ -100,6 +100,31 @@
         "flowDigest": "1b85820ea08d8fd443d4f8349b3917b3bb5ff260cb17076388269eedf8469eae"
       },
       "implementationDigest": "364fa313ba8d5eea5f1e8db73fc44c67633cfe11429ba24b532191506e7beaf0"
+    },
+    {
+      "versionId": "d442c12d3a73033933e91cbbab890e99ff1dd663b828489ede9e1533ea4b8760",
+      "publishedAt": "2026-12-03T01:38:26.807Z",
+      "config": {
+        "toolName": "prepare_threat_evidence",
+        "title": "准备威胁研判证据",
+        "description": "认领单个已确认事件，按名单和五源证据选择研判路径，冻结同案证据并返回运行标识。",
+        "connectionId": "platform-compositions",
+        "readonly": false,
+        "implementation": "01e825e02fad40cbfb1259df006c182323a19a239f1b304de8852b886e8d0af9",
+        "workflow": "threat-evidence",
+        "connections": {
+          "correlate": "ai-soc-correlate",
+          "detect": "ai-soc-detect",
+          "event": "ai-soc-event",
+          "master": "ai-soc-master",
+          "ingest": "ai-soc-ingest",
+          "graph": "ai-soc-graph"
+        },
+        "kind": "workflow",
+        "engine": "lfx",
+        "flowDigest": "b258cfd20c06bf5a3432b42d92c97879b71449143d8e743c3299832e0044cc12"
+      },
+      "implementationDigest": "01e825e02fad40cbfb1259df006c182323a19a239f1b304de8852b886e8d0af9"
     }
   ],
   "published": {
@@ -108,7 +133,7 @@
     "description": "认领单个已确认事件，按名单和五源证据选择研判路径，冻结同案证据并返回运行标识。",
     "connectionId": "platform-compositions",
     "readonly": false,
-    "implementation": "364fa313ba8d5eea5f1e8db73fc44c67633cfe11429ba24b532191506e7beaf0",
+    "implementation": "01e825e02fad40cbfb1259df006c182323a19a239f1b304de8852b886e8d0af9",
     "workflow": "threat-evidence",
     "connections": {
       "correlate": "ai-soc-correlate",
@@ -120,8 +145,8 @@
     },
     "kind": "workflow",
     "engine": "lfx",
-    "flowDigest": "1b85820ea08d8fd443d4f8349b3917b3bb5ff260cb17076388269eedf8469eae",
-    "publishedAt": "2026-12-03T01:11:27.596Z"
+    "flowDigest": "b258cfd20c06bf5a3432b42d92c97879b71449143d8e743c3299832e0044cc12",
+    "publishedAt": "2026-12-03T01:38:26.807Z"
   },
-  "publishedVersionId": "fea2d035aeb8434219017f77a507c74117497022f6453a83c78cda2f113cb635"
+  "publishedVersionId": "d442c12d3a73033933e91cbbab890e99ff1dd663b828489ede9e1533ea4b8760"
 }
