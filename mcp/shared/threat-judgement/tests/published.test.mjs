@@ -23,6 +23,9 @@ test('现行发布的取证和提交包共同支持精简研判及单字段修�
   const validate = outcome => validateCompositionValue(submit.contract, 'input', { run_id, outcome })
   assert.doesNotThrow(() => validate({ kind: 'result_v2', decision }))
   assert.doesNotThrow(() => validate({ kind: 'repair_v2', failed_run_id: run_id, patch: { actions: [] } }))
+  assert.doesNotThrow(() => validate({ kind: 'repair_v2', failed_run_id: run_id, patch: {
+    next_steps: [{ technique: 'T1078', technique_name: '有效账户', description: '核查受影响账号是否被继续使用' }],
+  } }))
   assert.throws(() => validate(JSON.stringify({ kind: 'result_v2', decision })))
   assert.throws(() => validate({ kind: 'result', judgement: decision }))
   assert.throws(() => validate({ kind: 'repair_v2', failed_run_id: run_id, patch: { actions: [], facts: [] } }))

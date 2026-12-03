@@ -21,6 +21,7 @@ const previousEvidenceAlgorithms = [
   '22bcdf4acd4c5fc69f75fc39eae60e852a7adb95f4a6cb2d653bef1d1ef3e1bf',
   '080c16196801d44946380669d4ccc6ece5ea3ddee8dad55910536c5fe1973923',
   'd217ea4a482a331d13816b4f383bc325c6013fd44d799cd18f9c3554cd493499',
+  '4a441f1d790397f17d503414d271086c5aa5ac4be1e88c15acce2a030d433fcc',
 ]
 const factSources = ['graph', 'edr_detail', 'asset', 'threat_intel', 'history']
 const outputSchema = {
@@ -315,7 +316,8 @@ const outcomes = [
   choice('result_v2', ['decision'], { decision: decisionSchema, suggestions }),
   choice('repair_v2', ['failed_run_id', 'patch'], {
     failed_run_id: runId, patch: { ...shape({
-      facts: detail.facts, claims: detail.claims, counter: detail.counter, path: detail.path, actions: detail.actions,
+      facts: detail.facts, claims: detail.claims, counter: detail.counter, path: detail.path,
+      actions: detail.actions, next_steps: detail.next_steps,
     }, []), minProperties: 1, maxProperties: 1 },
   }),
   choice('failure', ['reason'], { reason: failureReason }),
@@ -605,4 +607,5 @@ function repairField(error: string) {
   if (/^已观察路径|^observed_path|^attack chain contains/u.test(error)) return 'path'
   if (/^key_claims|^claim evidence/u.test(error)) return 'claims'
   if (/^counter_evidence/u.test(error)) return 'counter'
+  if (/^(?:real alert requires 1 to 3 )?possible_next_steps/u.test(error)) return 'next_steps'
 }
