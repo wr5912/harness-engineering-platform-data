@@ -206,7 +206,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
 // mcp/shared/threat-judgement/algorithms.generated.json
-var algorithms_generated_default = { source: "business:security-operations-expert", base_commit: "69af24112cef810ece6536ab7d1a0f4e4b0ca717", candidate: false, sha256: "44ed0143ab6cd2259e966426c19a1823b76efa5ff787f342b9ee49ed13a9e26e", files: { "composition_pipeline.py": `"""\u539F\u751F\u7814\u5224\u8282\u70B9\u7684\u8FDB\u7A0B\u5185\u72B6\u6001\u3002\u53EA\u901A\u8FC7\u5BBF\u4E3B\u63D0\u4F9B\u7684 SOC \u548C\u51BB\u7ED3\u6A21\u578B\u56DE\u8C03\u901A\u4FE1\u3002"""
+var algorithms_generated_default = { source: "business:security-operations-expert", base_commit: "97b313b1bf825bd793a2a5e565eada010e341f63", candidate: false, sha256: "f97da874677b89de104f98e0d7a0a35a73914f13549f7a38b2fd745e3f57f629", files: { "composition_pipeline.py": `"""\u539F\u751F\u7814\u5224\u8282\u70B9\u7684\u8FDB\u7A0B\u5185\u72B6\u6001\u3002\u53EA\u901A\u8FC7\u5BBF\u4E3B\u63D0\u4F9B\u7684 SOC \u548C\u51BB\u7ED3\u6A21\u578B\u56DE\u8C03\u901A\u4FE1\u3002"""
 from __future__ import annotations
 
 import contextlib
@@ -222,10 +222,10 @@ from threading import BoundedSemaphore, Condition
 import evidence_collection as evidence
 from forced_output_contract import observed_target_references
 from judgement_validation import normalize_and_validate
-from result_processing import _finish_completed, _rule_gate_inputs, _rule_gate_settings, checkpoint, read_json
+from result_processing import _rule_gate_inputs, _rule_gate_settings, checkpoint, finish_delivery, read_json, render_completed
 from mcp_gateway import McpGateway
 from result_delivery import failure_markdown
-from result_storage import (SocJudgementClient, SocWriteError, build_failure_writeback)
+from result_storage import SocJudgementClient, SocWriteError
 from rule_response import RuleError
 from rule_validation import validate_suggestions
 
@@ -235,29 +235,6 @@ def judgement_code(error):
         return None
     code = str(error.code)
     return int(code) if code in ('400', '401', '403', '404', '409', '422') else None
-
-
-class CompositionJudgementClient(SocJudgementClient):
-    """\u7EC8\u6001\u8BF7\u6C42\u53EA\u53D1\u4E00\u6B21\uFF1B\u4F20\u8F93\u5F02\u5E38\u4E0D\u80FD\u8F6C\u6210\u4E1A\u52A1\u62D2\u7EDD\u6216\u518D\u6B21\u5199\u5165\u3002"""
-
-    def invoke(self, operation, arguments):
-        if operation != 'claim':
-            for terminal in ('result', 'fail'):
-                if (self.output / f'soc-{terminal}-request.json').exists():
-                    raise SocWriteError(error_type='TerminalRequestAlreadyStarted')
-        return super().invoke(operation, arguments)
-
-    def write(self, operation, judgement_id, body):
-        try:
-            data = self.invoke(operation, {'judgementId': judgement_id, 'body': body})
-            return {'status': 'saved', 'judgement_id': judgement_id, 'attempts': 1,
-                    'replayed': isinstance(data, dict) and data.get('replayed') is True}
-        except Exception as error:
-            code = error.code if isinstance(error, SocWriteError) else None
-            return {'status': 'failed' if code in (400, 401, 403, 404, 409, 422) else 'unknown',
-                    'error_type': error.error_type or 'SocWriteError' if isinstance(error, SocWriteError) else type(error).__name__,
-                    'judgement_id': judgement_id, 'attempts': 1,
-                    **({'code': code} if isinstance(code, int) else {})}
 
 
 class IncidentStages:
@@ -274,9 +251,10 @@ class IncidentStages:
         self.gateway = McpGateway(bridge_url='native-soc', bridge_key='in-process-only',
                                   raw_directory=self.output / 'fusion' / 'raw',
                                   transport=lambda _url, payload, timeout: request('soc', payload, timeout))
-        self.client = CompositionJudgementClient(self.gateway, self.output)
+        self.client = SocJudgementClient(self.gateway, self.output)
         self.phase = 'claim'
         self.basic = None
+        self.rendered = None
 
     def claim(self):
         self.disposition['claim_status'] = 'unknown'
@@ -323,15 +301,11 @@ class IncidentStages:
         self.phase = 'full'
 
     def write(self):
-        if self.run['status'] == 'completed':
-            _finish_completed(self.run, self.output, self.client, self.gateway)
-        else:
-            delivery = {'status': 'not_generated', 'markdown': failure_markdown(self.run)}
-            state = self.client.write('fail', self.run['judgement_id'], build_failure_writeback(self.run))
-            message = {'saved': '\u5DF2\u4FDD\u5B58', 'failed': '\u4FDD\u5B58\u5931\u8D25', 'unknown': '\u7ED3\u679C\u672A\u77E5\uFF0C\u5F85\u6838\u9A8C'}[state['status']]
-            delivery.update(storage={'summary': state}, markdown=delivery['markdown'] + '\\nSOC \u5931\u8D25\u72B6\u6001\u56DE\u5199\uFF1A' + message + '\\n')
-            self.run['delivery'] = delivery
+        if self.run['status'] != 'completed':
+            raise ValueError('incomplete judgement requires composition failure path')
+        self.rendered = render_completed(self.run, self.output, self.gateway)
         self.phase = 'finish'
+        return {'writeback': self.rendered.get('writeback')}
 
     def report(self):
         descriptor = self.run.get('delivery', {}).get('storage', {}).get('report', {})
@@ -342,7 +316,9 @@ class IncidentStages:
             raise ValueError('report changed after save')
         return raw.decode('utf-8', errors='strict')
 
-    def finish(self):
+    def finish(self, value):
+        if self.rendered:
+            finish_delivery(self.run, self.output, self.rendered, value.get('summary'))
         if self.disposition['claim_status'] != 'claimed':
             markdown = failure_markdown({**self.run, **self.disposition}) if self.disposition['claim_status'] == 'rejected' else (
                 '\u8BA4\u9886\u7ED3\u679C\u672A\u77E5\uFF0C\u672A\u7EE7\u7EED\u53D6\u8BC1\u6216\u56DE\u5199\u3002\u8BF7\u6309\u672C\u6B21\u8FD0\u884C\u6838\u9A8C\uFF0C\u4E0D\u91CD\u65B0\u8BA4\u9886\u3002\\n')
@@ -383,11 +359,6 @@ class IncidentStages:
         if kind == 'fast':
             if snapshot['route'] != 'fast':
                 raise ValueError('snapshot has no deterministic verdict')
-        elif kind == 'failure':
-            if snapshot['route'] not in ('failure', 'full'):
-                raise ValueError('snapshot already has a deterministic verdict')
-            self.run.update(status='model_failed' if snapshot['route'] == 'full' else 'evidence_failed',
-                            error_type=decision['reason'])
         elif kind in ('result', 'result_v2', 'repair_v2') and snapshot['route'] == 'full':
             fusion = self.output / 'fusion'
             fusion.mkdir()
@@ -435,15 +406,16 @@ class IncidentStages:
             return self.restore(value)
         if phase != self.phase or phase == 'done':
             raise ValueError('stage does not follow the bound incident state')
+        rendered = None
         if phase == 'claim':
             self.claim()
         elif phase == 'finish':
-            return self.finish()
+            return self.finish(value or {})
         else:
-            self.process(phase)
+            rendered = self.process(phase)
         checkpoint(self.output, self.run)
         return {'phase': self.phase, 'identity': {k: self.run[k] for k in ('incident_id', 'run_id', 'judgement_id') if k in self.run},
-                'claim_status': self.disposition['claim_status']}
+                'claim_status': self.disposition['claim_status'], **(rendered or {})}
 
     def process(self, phase):
         handler = {'basic': self.collect_basic, 'enrich': self.enrich, 'write': self.write}[phase]
@@ -454,7 +426,7 @@ class IncidentStages:
                     if remaining <= 0:
                         raise TimeoutError('analysis deadline exceeded')
                     signal.alarm(remaining)
-                handler()
+                return handler()
         except Exception as error:
             if phase not in ('basic', 'enrich'):
                 raise
@@ -4334,7 +4306,7 @@ def build_forward_slices(
         result.append((_iso(cursor), _iso(slice_end)))
         cursor = slice_end
     return result
-`, "judgement_validation.py": 'from entity_references import normalize_entity_references\nfrom fact_attributes import normalize_fact_attributes\nfrom forced_output_contract import validate_forced_output\n\n\ndef normalize_and_validate(output, five_source, *, strict_evidence, audit):\n    output, normalization = normalize_entity_references(output, five_source)\n    audit("entity-reference-normalization.json", normalization)\n    output, fact_normalization = normalize_fact_attributes(output, five_source)\n    audit("fact-attribute-normalization.json", fact_normalization)\n    warnings = validate_normalized(output, five_source, strict_evidence=strict_evidence)\n    return output, warnings, normalization, fact_normalization\n\ndef validate_normalized(output, five_source, *, strict_evidence):\n    warnings = validate_forced_output(output, five_source)\n    if strict_evidence:\n        mismatch = next((warning for warning in warnings if " value does not match input: " in warning), None)\n        if mismatch:\n            raise ValueError(mismatch)\n    return warnings\n', "mcp_gateway.py": '"""\u56FA\u5B9A\u7814\u5224\u6D41\u7A0B\u5230\u672C\u8F6E\u672C\u673A MCP bridge \u7684\u6700\u5C0F\u5BA2\u6237\u7AEF\u3002"""\n\nfrom __future__ import annotations\n\nimport json\nimport time\nimport urllib.error\nimport urllib.request\nfrom dataclasses import dataclass\nfrom pathlib import Path\nfrom typing import Any, Callable, Mapping\n\nfrom fusion_contract import CallOutcome\n\n\n# \u72B6\u6001\u5165\u53E3\u4FDD\u7559\u56FA\u5B9A allowlist\uFF1B\u53D6\u8BC1\u8DEF\u7531\u7531 Node bridge \u52A8\u6001\u6620\u5C04\u5E76\u9884\u68C0\u3002\nFIXED_RUNTIME_TOOLS = frozenset(\n    {\n        ("ai_soc_correlate", "ai_soc_correlate__get_correlate_incident_judge_pending"),\n        ("ai_soc_correlate", "ai_soc_correlate__create_incident_judgement_claim"),\n        ("ai_soc_correlate", "ai_soc_correlate__update_incident_judgement_result"),\n        ("ai_soc_correlate", "ai_soc_correlate__create_correlate_incident_judgement_fail"),\n    }\n)\n\n\n@dataclass(frozen=True)\nclass McpCallResult:\n    outcome: CallOutcome\n    data: Any\n    result_count: int | None\n    latency_ms: int\n    raw_response_file: str\n    response: Mapping[str, Any]\n\n\ndef extract_result_data(response: Mapping[str, Any]) -> Any:\n    result = response.get("result")\n    if isinstance(result, Mapping) and "data" in result:\n        return result.get("data")\n    return result\n\n\ndef _is_empty_data(data: Any) -> bool:\n    if data is None or data == [] or data == {} or data == "":\n        return True\n    if isinstance(data, Mapping) and isinstance(data.get("items"), list):\n        if data["items"]:\n            return False\n        total = data.get("total")\n        return total in (None, 0, "0")\n    if isinstance(data, Mapping) and "total" in data:\n        total = data.get("total")\n        if total in (0, "0"):\n            hits = data.get("hits")\n            return hits in (None, [])\n    return False\n\n\ndef classify_response(response: Mapping[str, Any]) -> CallOutcome:\n    status = str(response.get("status", "")).lower()\n    status_code = response.get("status_code")\n    result = response.get("result")\n    inner_code = result.get("code") if isinstance(result, Mapping) else None\n    if status not in {"success", "ok"}:\n        return CallOutcome.FAILED\n    if status_code not in (None, 200, "200") or inner_code not in (None, 200, "200"):\n        return CallOutcome.FAILED\n    if isinstance(result, Mapping) and result.get("_truncated") is True:\n        return CallOutcome.TRUNCATED\n    return (\n        CallOutcome.SUCCESS_EMPTY\n        if _is_empty_data(extract_result_data(response))\n        else CallOutcome.SUCCESS_WITH_DATA\n    )\n\n\ndef result_count(data: Any) -> int | None:\n    if data is None:\n        return 0\n    if isinstance(data, list):\n        return len(data)\n    if isinstance(data, Mapping):\n        total = data.get("total")\n        if isinstance(total, int):\n            return total\n        if isinstance(total, str) and total.isdigit():\n            return int(total)\n        items = data.get("items")\n        if isinstance(items, list):\n            return len(items)\n        return 0 if not data else 1\n    return 1\n\n\ndef _default_transport(\n    endpoint: str,\n    payload: Mapping[str, Any],\n    timeout: int,\n    *,\n    bearer_token: str | None = None,\n) -> Any:\n    body = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode(\n        "utf-8"\n    )\n    headers = {"Content-Type": "application/json", "Accept": "application/json"}\n    if bearer_token:\n        headers["Authorization"] = f"Bearer {bearer_token}"\n    request = urllib.request.Request(\n        endpoint,\n        data=body,\n        headers=headers,\n        method="POST",\n    )\n    try:\n        with urllib.request.urlopen(request, timeout=timeout) as response:\n            raw = response.read()\n    except urllib.error.HTTPError as error:\n        raw = error.read()\n        try:\n            parsed = json.loads(raw.decode("utf-8"))\n        except (UnicodeDecodeError, json.JSONDecodeError):\n            parsed = {}\n        if not isinstance(parsed, dict):\n            parsed = {}\n        parsed.setdefault("status", "error")\n        parsed.setdefault("status_code", error.code)\n        return parsed\n    except urllib.error.URLError as error:\n        return {\n            "status": "error",\n            "status_code": None,\n            "error_type": type(error.reason).__name__,\n        }\n    try:\n        return json.loads(raw.decode("utf-8"))\n    except (UnicodeDecodeError, json.JSONDecodeError):\n        return {\n            "status": "error",\n            "status_code": None,\n            "error_type": "UNPARSEABLE_RESPONSE",\n        }\n\n\nclass McpGateway:\n    def __init__(\n        self,\n        *,\n        bridge_url: str,\n        bridge_key: str,\n        raw_directory: Path,\n        transport: Callable[[str, Mapping[str, Any], int], Any] | None = None,\n        timeout: int = 120,\n    ) -> None:\n        if not isinstance(bridge_url, str) or not bridge_url.strip():\n            raise ValueError("missing threat-analysis bridge URL")\n        if not isinstance(bridge_key, str) or not bridge_key:\n            raise ValueError("missing threat-analysis bridge key")\n        self.bridge_url = bridge_url.rstrip("/")\n        self.bridge_key = bridge_key\n        self.raw_directory = raw_directory\n        self.transport = transport or (\n            lambda endpoint, payload, request_timeout: _default_transport(\n                endpoint,\n                payload,\n                request_timeout,\n                bearer_token=self.bridge_key,\n            )\n        )\n        self.timeout = timeout\n\n    def _invoke_bridge(\n        self,\n        resource: str,\n        tool_name: str,\n        arguments: Mapping[str, Any],\n        timeout: int | None = None,\n    ) -> Mapping[str, Any]:\n        response = self.transport(\n            f"{self.bridge_url}/invoke",\n            {\n                "resource": resource,\n                "tool": tool_name,\n                "args": dict(arguments),\n            },\n            self.timeout if timeout is None else timeout,\n        )\n        if isinstance(response, Mapping):\n            return response\n        return {\n            "status": "error",\n            "status_code": None,\n            "error_type": "NON_OBJECT_RESPONSE",\n        }\n\n    def invoke_trusted(\n        self,\n        *,\n        resource: str,\n        tool_name: str,\n        arguments: Mapping[str, Any],\n        timeout: int = 30,\n    ) -> Mapping[str, Any]:\n        """\u8C03\u7528\u56FA\u5B9A\u6D41\u7A0B\u663E\u5F0F\u5141\u8BB8\u7684\u72B6\u6001\u5DE5\u5177\uFF0C\u4E0D\u6269\u5927\u53EA\u8BFB\u53D6\u8BC1\u5165\u53E3\u3002"""\n\n        if (resource, tool_name) not in FIXED_RUNTIME_TOOLS:\n            raise PermissionError(f"tool did not pass fixed runtime gate: {tool_name}")\n        return self._invoke_bridge(resource, tool_name, arguments, timeout)\n\n    def invoke(\n        self,\n        *,\n        call_id: str,\n        resource: str,\n        tool_name: str,\n        arguments: Mapping[str, Any],\n    ) -> McpCallResult:\n        if (resource, tool_name) in FIXED_RUNTIME_TOOLS:\n            raise PermissionError(f"fixed runtime tool requires trusted entry: {tool_name}")\n        started = time.monotonic()\n        response = self._invoke_bridge(resource, tool_name, arguments)\n        latency_ms = round((time.monotonic() - started) * 1000)\n        self.raw_directory.mkdir(parents=True, exist_ok=True)\n        raw_path = self.raw_directory / f"{call_id}.json"\n        raw_path.write_text(\n            json.dumps(response, ensure_ascii=False, indent=2) + "\\n",\n            encoding="utf-8",\n        )\n        outcome = classify_response(response)\n        data = extract_result_data(response)\n        return McpCallResult(\n            outcome=outcome,\n            data=data,\n            result_count=(\n                result_count(data)\n                if outcome not in (CallOutcome.FAILED, CallOutcome.TRUNCATED)\n                else None\n            ),\n            latency_ms=latency_ms,\n            raw_response_file=str(raw_path),\n            response=response,\n        )\n', "model_input_compaction.py": `#!/usr/bin/env python3
+`, "judgement_validation.py": 'from entity_references import normalize_entity_references\nfrom fact_attributes import normalize_fact_attributes\nfrom forced_output_contract import validate_forced_output\n\n\ndef normalize_and_validate(output, five_source, *, strict_evidence, audit):\n    output, normalization = normalize_entity_references(output, five_source)\n    audit("entity-reference-normalization.json", normalization)\n    output, fact_normalization = normalize_fact_attributes(output, five_source)\n    audit("fact-attribute-normalization.json", fact_normalization)\n    warnings = validate_normalized(output, five_source, strict_evidence=strict_evidence)\n    return output, warnings, normalization, fact_normalization\n\ndef validate_normalized(output, five_source, *, strict_evidence):\n    warnings = validate_forced_output(output, five_source)\n    if strict_evidence:\n        mismatch = next((warning for warning in warnings if " value does not match input: " in warning), None)\n        if mismatch:\n            raise ValueError(mismatch)\n    return warnings\n', "mcp_gateway.py": '"""\u56FA\u5B9A\u7814\u5224\u6D41\u7A0B\u5230\u672C\u8F6E\u672C\u673A MCP bridge \u7684\u6700\u5C0F\u5BA2\u6237\u7AEF\u3002"""\n\nfrom __future__ import annotations\n\nimport json\nimport time\nimport urllib.error\nimport urllib.request\nfrom dataclasses import dataclass\nfrom pathlib import Path\nfrom typing import Any, Callable, Mapping\n\nfrom fusion_contract import CallOutcome\n\n\n# \u72B6\u6001\u5165\u53E3\u4FDD\u7559\u56FA\u5B9A allowlist\uFF1B\u53D6\u8BC1\u8DEF\u7531\u7531 Node bridge \u52A8\u6001\u6620\u5C04\u5E76\u9884\u68C0\u3002\nFIXED_RUNTIME_TOOLS = frozenset(\n    {\n        ("ai_soc_correlate", "ai_soc_correlate__create_incident_judgement_claim"),\n    }\n)\n\n\n@dataclass(frozen=True)\nclass McpCallResult:\n    outcome: CallOutcome\n    data: Any\n    result_count: int | None\n    latency_ms: int\n    raw_response_file: str\n    response: Mapping[str, Any]\n\n\ndef extract_result_data(response: Mapping[str, Any]) -> Any:\n    result = response.get("result")\n    if isinstance(result, Mapping) and "data" in result:\n        return result.get("data")\n    return result\n\n\ndef _is_empty_data(data: Any) -> bool:\n    if data is None or data == [] or data == {} or data == "":\n        return True\n    if isinstance(data, Mapping) and isinstance(data.get("items"), list):\n        if data["items"]:\n            return False\n        total = data.get("total")\n        return total in (None, 0, "0")\n    if isinstance(data, Mapping) and "total" in data:\n        total = data.get("total")\n        if total in (0, "0"):\n            hits = data.get("hits")\n            return hits in (None, [])\n    return False\n\n\ndef classify_response(response: Mapping[str, Any]) -> CallOutcome:\n    status = str(response.get("status", "")).lower()\n    status_code = response.get("status_code")\n    result = response.get("result")\n    inner_code = result.get("code") if isinstance(result, Mapping) else None\n    if status not in {"success", "ok"}:\n        return CallOutcome.FAILED\n    if status_code not in (None, 200, "200") or inner_code not in (None, 200, "200"):\n        return CallOutcome.FAILED\n    if isinstance(result, Mapping) and result.get("_truncated") is True:\n        return CallOutcome.TRUNCATED\n    return (\n        CallOutcome.SUCCESS_EMPTY\n        if _is_empty_data(extract_result_data(response))\n        else CallOutcome.SUCCESS_WITH_DATA\n    )\n\n\ndef result_count(data: Any) -> int | None:\n    if data is None:\n        return 0\n    if isinstance(data, list):\n        return len(data)\n    if isinstance(data, Mapping):\n        total = data.get("total")\n        if isinstance(total, int):\n            return total\n        if isinstance(total, str) and total.isdigit():\n            return int(total)\n        items = data.get("items")\n        if isinstance(items, list):\n            return len(items)\n        return 0 if not data else 1\n    return 1\n\n\ndef _default_transport(\n    endpoint: str,\n    payload: Mapping[str, Any],\n    timeout: int,\n    *,\n    bearer_token: str | None = None,\n) -> Any:\n    body = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode(\n        "utf-8"\n    )\n    headers = {"Content-Type": "application/json", "Accept": "application/json"}\n    if bearer_token:\n        headers["Authorization"] = f"Bearer {bearer_token}"\n    request = urllib.request.Request(\n        endpoint,\n        data=body,\n        headers=headers,\n        method="POST",\n    )\n    try:\n        with urllib.request.urlopen(request, timeout=timeout) as response:\n            raw = response.read()\n    except urllib.error.HTTPError as error:\n        raw = error.read()\n        try:\n            parsed = json.loads(raw.decode("utf-8"))\n        except (UnicodeDecodeError, json.JSONDecodeError):\n            parsed = {}\n        if not isinstance(parsed, dict):\n            parsed = {}\n        parsed.setdefault("status", "error")\n        parsed.setdefault("status_code", error.code)\n        return parsed\n    except urllib.error.URLError as error:\n        return {\n            "status": "error",\n            "status_code": None,\n            "error_type": type(error.reason).__name__,\n        }\n    try:\n        return json.loads(raw.decode("utf-8"))\n    except (UnicodeDecodeError, json.JSONDecodeError):\n        return {\n            "status": "error",\n            "status_code": None,\n            "error_type": "UNPARSEABLE_RESPONSE",\n        }\n\n\nclass McpGateway:\n    def __init__(\n        self,\n        *,\n        bridge_url: str,\n        bridge_key: str,\n        raw_directory: Path,\n        transport: Callable[[str, Mapping[str, Any], int], Any] | None = None,\n        timeout: int = 120,\n    ) -> None:\n        if not isinstance(bridge_url, str) or not bridge_url.strip():\n            raise ValueError("missing threat-analysis bridge URL")\n        if not isinstance(bridge_key, str) or not bridge_key:\n            raise ValueError("missing threat-analysis bridge key")\n        self.bridge_url = bridge_url.rstrip("/")\n        self.bridge_key = bridge_key\n        self.raw_directory = raw_directory\n        self.transport = transport or (\n            lambda endpoint, payload, request_timeout: _default_transport(\n                endpoint,\n                payload,\n                request_timeout,\n                bearer_token=self.bridge_key,\n            )\n        )\n        self.timeout = timeout\n\n    def _invoke_bridge(\n        self,\n        resource: str,\n        tool_name: str,\n        arguments: Mapping[str, Any],\n        timeout: int | None = None,\n    ) -> Mapping[str, Any]:\n        response = self.transport(\n            f"{self.bridge_url}/invoke",\n            {\n                "resource": resource,\n                "tool": tool_name,\n                "args": dict(arguments),\n            },\n            self.timeout if timeout is None else timeout,\n        )\n        if isinstance(response, Mapping):\n            return response\n        return {\n            "status": "error",\n            "status_code": None,\n            "error_type": "NON_OBJECT_RESPONSE",\n        }\n\n    def invoke_trusted(\n        self,\n        *,\n        resource: str,\n        tool_name: str,\n        arguments: Mapping[str, Any],\n        timeout: int = 30,\n    ) -> Mapping[str, Any]:\n        """\u8C03\u7528\u56FA\u5B9A\u6D41\u7A0B\u663E\u5F0F\u5141\u8BB8\u7684\u72B6\u6001\u5DE5\u5177\uFF0C\u4E0D\u6269\u5927\u53EA\u8BFB\u53D6\u8BC1\u5165\u53E3\u3002"""\n\n        if (resource, tool_name) not in FIXED_RUNTIME_TOOLS:\n            raise PermissionError(f"tool did not pass fixed runtime gate: {tool_name}")\n        return self._invoke_bridge(resource, tool_name, arguments, timeout)\n\n    def invoke(\n        self,\n        *,\n        call_id: str,\n        resource: str,\n        tool_name: str,\n        arguments: Mapping[str, Any],\n    ) -> McpCallResult:\n        if (resource, tool_name) in FIXED_RUNTIME_TOOLS:\n            raise PermissionError(f"fixed runtime tool requires trusted entry: {tool_name}")\n        started = time.monotonic()\n        response = self._invoke_bridge(resource, tool_name, arguments)\n        latency_ms = round((time.monotonic() - started) * 1000)\n        self.raw_directory.mkdir(parents=True, exist_ok=True)\n        raw_path = self.raw_directory / f"{call_id}.json"\n        raw_path.write_text(\n            json.dumps(response, ensure_ascii=False, indent=2) + "\\n",\n            encoding="utf-8",\n        )\n        outcome = classify_response(response)\n        data = extract_result_data(response)\n        return McpCallResult(\n            outcome=outcome,\n            data=data,\n            result_count=(\n                result_count(data)\n                if outcome not in (CallOutcome.FAILED, CallOutcome.TRUNCATED)\n                else None\n            ),\n            latency_ms=latency_ms,\n            raw_response_file=str(raw_path),\n            response=response,\n        )\n', "model_input_compaction.py": `#!/usr/bin/env python3
 """Deterministically compact five-source evidence for the judgement model.
 
 The audit artefacts remain unchanged.  This projection only removes repeated
@@ -5428,143 +5400,7 @@ def failure_markdown(run):
     status = {'evidence_failed': '\u53D6\u8BC1\u5931\u8D25', 'model_failed': '\u6A21\u578B\u8C03\u7528\u5931\u8D25',
               'contract_failed': '\u6A21\u578B\u8F93\u51FA\u683C\u5F0F\u6216\u8BC1\u636E\u5F15\u7528\u6821\u9A8C\u672A\u901A\u8FC7\uFF0C\u8BF7\u67E5\u770B\u672C\u8F6E\u6821\u9A8C\u8BB0\u5F55'}.get(run['status'], '\u7814\u5224\u672A\u5B8C\u6210')
     return f'### \u7814\u5224\u672A\u5B8C\u6210\\n\\n{status}\u3002\u5F53\u524D\u6CA1\u6709\u53EF\u53D1\u5E03\u7684\u6B63\u5F0F\u7ED3\u8BBA\uFF0C\u672A\u751F\u6210\u6B63\u5F0F\u6458\u8981\u4E0E\u62A5\u544A\u3002\\n\\n\u8FD0\u884C ID\uFF1A{md(run["run_id"])}\\n'
-`, "result_processing.py": `import contextlib
-import json
-from datetime import datetime, timezone
-from pathlib import Path
-
-from result_delivery import build_delivery
-from result_storage import SocWriteError, build_writeback, persist
-
-ROOT = Path(__file__).resolve().parent
-
-
-def read_json(path):
-    return json.loads(path.read_text(encoding='utf-8'))
-
-def checkpoint(output, result):
-    temporary = output / 'result.json.tmp'
-    temporary.write_text(json.dumps(result, ensure_ascii=False, indent=2) + '\\n', encoding='utf-8')
-    temporary.replace(output / 'result.json')
-
-def _rule_gate_settings():
-    import math
-    try:
-        policy = read_json(ROOT / 'rule-review-policy.json')
-        if not isinstance(policy, dict) or set(policy) != {'low_confidence_threshold'}:
-            raise ValueError('invalid rule review policy')
-        threshold = policy['low_confidence_threshold']
-        if type(threshold) not in (int, float) or not 0 <= threshold <= 1 or not math.isfinite(threshold):
-            raise ValueError('invalid finite rule review threshold')
-        return {'route': 'five_source', 'low_confidence_threshold': threshold}
-    except (OSError, ValueError, TypeError):
-        return {'route': 'five_source', 'low_confidence_threshold': None,
-                'policy_error': '\u89C4\u5219\u95E8\u69DBpolicy\u4E0D\u53EF\u8BFB\u6216\u7ED3\u6784\u9519\u8BEF\uFF1B\u672A\u4F7F\u7528\u66FF\u4EE3\u9608\u503C\u3002'}
-
-def _rule_gate_inputs(result, output):
-    from rule_gate import evaluate_gate
-    settings = _rule_gate_settings()
-    settings['route'] = result.get('route')
-    source, confirmed = {'status': 'not_applicable'}, False
-    if settings['route'] == 'five_source':
-        try:
-            from frozen_evidence import load_frozen_five_source
-            _frozen, source = load_frozen_five_source(
-                result['incident_id'], output / 'fusion', result.get('input_sha256'))
-            confirmed = True
-        except Exception as error:
-            from rule_response import RuleError
-            source = {'status': 'unconfirmed', 'reason': str(error) if isinstance(error, RuleError)
-                      else '\u51BB\u7ED3\u4E94\u6E90\u6765\u6E90\u6838\u9A8C\u5931\u8D25\uFF08' + type(error).__name__ + '\uFF09\u3002'}
-    gate = evaluate_gate(result.get('result'), route=settings['route'],
-                         threshold=settings['low_confidence_threshold'],
-                         incident_id=result['incident_id'], source_confirmed=confirmed,
-                         source_gap=source.get('reason'))
-    return settings, source, gate
-
-@contextlib.contextmanager
-def _terminal_guard(output):
-    """Linux\u4E1A\u52A1\u5B9E\u4F8B\u5185\u5171\u4EAB\u9501\uFF1B\u8FDB\u7A0B\u7ED3\u675F\u81EA\u52A8\u91CA\u653E\uFF0C\u4E0D\u7528\u9057\u7559\u9501\u76EE\u5F55\u731C\u6D4B\u5B58\u6D3B\u3002"""
-    import fcntl
-    with (output / '.terminal-delivery.lock').open('a', encoding='utf-8') as handle:
-        fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
-        try:
-            yield
-        finally:
-            fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
-
-def _terminal_started(output):
-    return any((output / f'soc-{operation}-request.json').exists() for operation in ('result', 'fail'))
-
-def _reuse_terminal_result(result, output):
-    """\u53EA\u8BFB\u5DF2\u6709\u7EC8\u6001\u5236\u54C1\uFF0C\u4E0D\u91CD\u53D1\u3001\u4E0D\u8FC1\u79FB\u6216\u6E05\u6D17\u5386\u53F2Run\u3002"""
-    try:
-        saved = read_json(output / 'result.json')
-        if (saved.get('run_id') == result['run_id']
-                and saved.get('judgement_id') == result['judgement_id']):
-            result.clear()
-            result.update(saved)
-    except (OSError, ValueError, AttributeError):
-        pass
-    result.setdefault('delivery', {'status': 'unknown',
-                      'markdown': '\u7814\u5224\u5DF2\u4E2D\u6B62\uFF1BSOC\u7EC8\u6001\u8BF7\u6C42\u5DF2\u53D1\u51FA\uFF0C\u8BF7\u6309\u539F\u8FD0\u884C\u6838\u9A8C\u7ED3\u679C\u3002\\n\\n\u8FD0\u884C ID\uFF1A' + result['run_id']})
-
-def _write_summary(client, result, body):
-    if result.get('route') != 'five_source':
-        return client.write('result', result['judgement_id'], body)
-    if _terminal_started(client.output):
-        return {'status': 'unknown', 'judgement_id': result['judgement_id'], 'attempts': 1,
-                'error_type': 'TerminalRequestAlreadyStarted'}
-    try:
-        data = client.invoke('result', {'judgementId': result['judgement_id'], 'body': body})
-        return {'status': 'saved', 'judgement_id': result['judgement_id'], 'attempts': 1,
-                'replayed': isinstance(data, dict) and data.get('replayed') is True}
-    except Exception as error:
-        code = error.code if isinstance(error, SocWriteError) else None
-        state = {'status': 'failed' if code in (400, 401, 403, 404, 409, 422) else 'unknown',
-                 'error_type': type(error).__name__, 'attempts': 1, 'judgement_id': result['judgement_id']}
-        if code is not None:
-            state['code'] = code
-        return state
-
-def _finish_completed(result, output, client, gateway, *, _terminal_locked=False):
-    if result.get('route') == 'five_source' and not _terminal_locked:
-        try:
-            with _terminal_guard(output):
-                if _terminal_started(output):
-                    _reuse_terminal_result(result, output)
-                    return
-                _finish_completed(result, output, client, gateway, _terminal_locked=True)
-                checkpoint(output, result)
-        except Exception as error:
-            result['delivery'] = {'status': 'failed', 'error_type': type(error).__name__,
-                                  'markdown': '\u7814\u5224\u5DF2\u5B8C\u6210\uFF0C\u4F46\u4EA4\u4ED8\u5185\u5BB9\u672A\u5B8C\u6210\u3002\\n\\n\u8FD0\u884C ID\uFF1A' + result['run_id']}
-        return
-    analyzed_at = datetime.now(timezone.utc).isoformat(timespec='seconds')
-    try:
-        delivery = build_delivery(result, analyzed_at=analyzed_at)
-        (output / 'report.html').write_text(delivery['report_html'], encoding='utf-8')
-        storage = {}
-        try:
-            writeback = build_writeback(result, delivery['report_html'])
-            (output / 'writeback.json').write_text(json.dumps(writeback, ensure_ascii=False, indent=2) + '\\n', encoding='utf-8')
-            storage['summary'] = _write_summary(client, result, writeback)
-        except Exception as error:
-            state = {'status': 'failed', 'error_type': type(error).__name__}
-            if isinstance(error, ValueError):
-                state['error'] = str(error)
-            (output / 'writeback-error.json').write_text(json.dumps(state, ensure_ascii=False), encoding='utf-8')
-            storage['summary'] = state
-        storage['report'] = persist(result, delivery['report_html'], gateway)['report']
-        delivery = build_delivery(result, storage=storage, analyzed_at=analyzed_at)
-        (output / 'summary.json').write_text(json.dumps(delivery['summary'], ensure_ascii=False, indent=2) + '\\n', encoding='utf-8')
-        (output / 'summary.md').write_text(delivery['markdown'], encoding='utf-8')
-        (output / 'report.html').write_text(delivery.pop('report_html'), encoding='utf-8')
-        result['delivery'] = delivery
-    except Exception as error:
-        result['delivery'] = {'status': 'failed', 'error_type': type(error).__name__,
-                              'markdown': '\u7814\u5224\u5DF2\u5B8C\u6210\uFF0C\u4F46\u9605\u8BFB\u5185\u5BB9\u751F\u6210\u5931\u8D25\u3002\\n\\n\u8FD0\u884C ID\uFF1A' + result['run_id']}
-`, "result_storage.py": `"""\u7ECF\u672C\u8F6E MCP bridge \u5B8C\u6210 SOC \u72B6\u6001\u5199\u56DE\uFF0C\u62A5\u544A\u5236\u54C1\u4FDD\u7559\u5728\u672C\u5730\u8FD0\u884C\u76EE\u5F55\u3002"""
+`, "result_processing.py": "import json\nfrom datetime import datetime, timezone\nfrom pathlib import Path\n\nfrom result_delivery import build_delivery\nfrom result_storage import build_writeback, persist\n\nROOT = Path(__file__).resolve().parent\n\n\ndef read_json(path):\n    return json.loads(path.read_text(encoding='utf-8'))\n\ndef checkpoint(output, result):\n    temporary = output / 'result.json.tmp'\n    temporary.write_text(json.dumps(result, ensure_ascii=False, indent=2) + '\\n', encoding='utf-8')\n    temporary.replace(output / 'result.json')\n\ndef _rule_gate_settings():\n    import math\n    try:\n        policy = read_json(ROOT / 'rule-review-policy.json')\n        if not isinstance(policy, dict) or set(policy) != {'low_confidence_threshold'}:\n            raise ValueError('invalid rule review policy')\n        threshold = policy['low_confidence_threshold']\n        if type(threshold) not in (int, float) or not 0 <= threshold <= 1 or not math.isfinite(threshold):\n            raise ValueError('invalid finite rule review threshold')\n        return {'route': 'five_source', 'low_confidence_threshold': threshold}\n    except (OSError, ValueError, TypeError):\n        return {'route': 'five_source', 'low_confidence_threshold': None,\n                'policy_error': '\u89C4\u5219\u95E8\u69DBpolicy\u4E0D\u53EF\u8BFB\u6216\u7ED3\u6784\u9519\u8BEF\uFF1B\u672A\u4F7F\u7528\u66FF\u4EE3\u9608\u503C\u3002'}\n\ndef _rule_gate_inputs(result, output):\n    from rule_gate import evaluate_gate\n    settings = _rule_gate_settings()\n    settings['route'] = result.get('route')\n    source, confirmed = {'status': 'not_applicable'}, False\n    if settings['route'] == 'five_source':\n        try:\n            from frozen_evidence import load_frozen_five_source\n            _frozen, source = load_frozen_five_source(\n                result['incident_id'], output / 'fusion', result.get('input_sha256'))\n            confirmed = True\n        except Exception as error:\n            from rule_response import RuleError\n            source = {'status': 'unconfirmed', 'reason': str(error) if isinstance(error, RuleError)\n                      else '\u51BB\u7ED3\u4E94\u6E90\u6765\u6E90\u6838\u9A8C\u5931\u8D25\uFF08' + type(error).__name__ + '\uFF09\u3002'}\n    gate = evaluate_gate(result.get('result'), route=settings['route'],\n                         threshold=settings['low_confidence_threshold'],\n                         incident_id=result['incident_id'], source_confirmed=confirmed,\n                         source_gap=source.get('reason'))\n    return settings, source, gate\n\ndef render_completed(result, output, gateway):\n    analyzed_at = datetime.now(timezone.utc).isoformat(timespec='seconds')\n    try:\n        html = build_delivery(result, analyzed_at=analyzed_at)['report_html']\n        (output / 'report.html').write_text(html, encoding='utf-8')\n        rendered = {'analyzed_at': analyzed_at, 'storage': {'report': persist(result, html, gateway)['report']}}\n        try:\n            writeback = build_writeback(result, html)\n            (output / 'writeback.json').write_text(json.dumps(writeback, ensure_ascii=False, indent=2) + '\\n', encoding='utf-8')\n            rendered['writeback'] = writeback\n        except Exception as error:\n            state = {'status': 'failed', 'error_type': type(error).__name__}\n            if isinstance(error, ValueError):\n                state['error'] = str(error)\n            (output / 'writeback-error.json').write_text(json.dumps(state, ensure_ascii=False), encoding='utf-8')\n            rendered['storage']['summary'] = state\n        return rendered\n    except Exception as error:\n        result['delivery'] = {'status': 'failed', 'error_type': type(error).__name__,\n                              'markdown': '\u7814\u5224\u5DF2\u5B8C\u6210\uFF0C\u4F46\u9605\u8BFB\u5185\u5BB9\u751F\u6210\u5931\u8D25\u3002\\n\\n\u8FD0\u884C ID\uFF1A' + result['run_id']}\n        return {}\n\n\ndef finish_delivery(result, output, rendered, summary):\n    storage = rendered['storage']\n    if summary is not None:\n        storage['summary'] = summary\n    try:\n        delivery = build_delivery(result, storage=storage, analyzed_at=rendered['analyzed_at'])\n        (output / 'summary.json').write_text(json.dumps(delivery['summary'], ensure_ascii=False, indent=2) + '\\n', encoding='utf-8')\n        (output / 'summary.md').write_text(delivery['markdown'], encoding='utf-8')\n        delivery.pop('report_html')\n        result['delivery'] = delivery\n    except Exception as error:\n        result['delivery'] = {'status': 'failed', 'error_type': type(error).__name__,\n                              'storage': storage,\n                              'markdown': '\u7814\u5224\u5DF2\u5B8C\u6210\uFF0C\u4F46\u9605\u8BFB\u5185\u5BB9\u751F\u6210\u5931\u8D25\u3002\\n\\n\u8FD0\u884C ID\uFF1A' + result['run_id']}\n", "result_storage.py": `"""\u8BA4\u9886\u672C\u6B21 SOC \u7814\u5224\uFF0C\u751F\u6210\u63D0\u4EA4\u6B63\u6587\u5E76\u6838\u9A8C\u672C\u5730\u62A5\u544A\u3002"""
 from __future__ import annotations
 
 import copy
@@ -5633,27 +5469,18 @@ class SocWriteError(RuntimeError):
 
 
 class SocJudgementClient:
-    # \u4E0E\u53EA\u8BFB\u53D6\u8BC1\u5165\u53E3\u5206\u5F00\uFF0C\u53EA\u80FD\u8BFB\u53D6\u5F85\u7814\u5224\u5217\u8868\u5E76\u6267\u884C\u4E09\u4E2A\u5DF2\u786E\u8BA4\u7684\u5199\u5165\u5DE5\u5177\u3002
-    TOOLS = {
-        'pending': 'ai_soc_correlate__get_correlate_incident_judge_pending',
-        'claim': 'ai_soc_correlate__create_incident_judgement_claim',
-        'result': 'ai_soc_correlate__update_incident_judgement_result',
-        'fail': 'ai_soc_correlate__create_correlate_incident_judgement_fail',
-    }
-
     def __init__(self, gateway, output):
         self.gateway = gateway
         self.output = Path(output)
 
-    def invoke(self, operation, arguments):
-        name = self.TOOLS[operation]
-        # \u8BF7\u6C42\u5728\u7F51\u7EDC\u8C03\u7528\u524D\u4FDD\u5B58\uFF1B\u540C\u4E00 judgementId/runId \u53EF\u7528\u539F\u8BF7\u6C42\u91CD\u8BD5\uFF0C\u4E0D\u91CD\u8DD1\u7814\u5224\u3002
-        self.output.mkdir(parents=True, exist_ok=True)
-        (self.output / f'soc-{operation}-request.json').write_text(
+    def claim(self, incident_id):
+        arguments = {'incidentId': incident_id}
+        (self.output / 'soc-claim-request.json').write_text(
             json.dumps(arguments, ensure_ascii=False, indent=2) + '\\n', encoding='utf-8')
         response = self.gateway.invoke_trusted(
-            resource='ai_soc_correlate', tool_name=name, arguments=arguments)
-        (self.output / f'soc-{operation}-response.json').write_text(
+            resource='ai_soc_correlate',
+            tool_name='ai_soc_correlate__create_incident_judgement_claim', arguments=arguments)
+        (self.output / 'soc-claim-response.json').write_text(
             json.dumps(response, ensure_ascii=False, indent=2) + '\\n', encoding='utf-8')
         if not isinstance(response, dict):
             raise SocWriteError()
@@ -5662,45 +5489,10 @@ class SocJudgementClient:
             code = inner.get('code', response.get('status_code')) if isinstance(inner, dict) else response.get('status_code')
             message = inner.get('msg') or inner.get('message') if isinstance(inner, dict) else None
             raise SocWriteError(code, response.get('error_type'), message if isinstance(message, str) else None)
-        return extract_result_data(response)
-
-    def claim(self, incident_id):
-        data = self.invoke('claim', {'incidentId': incident_id})
+        data = extract_result_data(response)
         if not isinstance(data, dict) or not isinstance(data.get('judgementId'), str) or not data['judgementId']:
             raise ValueError('SOC claim missing judgementId')
         return data
-
-    def pending(self, page_size=10):
-        if isinstance(page_size, bool) or not isinstance(page_size, int) or not 1 <= page_size <= 100:
-            raise ValueError('pending page size must be between 1 and 100')
-        return self.invoke('pending', {'pageNum': 1, 'pageSize': page_size,
-                                       'previewPriority': False})
-
-    def write(self, operation, judgement_id, body):
-        error = None
-        for attempt in range(1, 3):
-            try:
-                data = self.invoke(operation, {'judgementId': judgement_id, 'body': body})
-                # judgementId/runId \u4FDD\u6301\u4E0D\u53D8\uFF0C\u54CD\u5E94\u4E22\u5931\u65F6\u53EF\u7531 SOC \u5E42\u7B49\u91CD\u653E\u3002
-                return {'status': 'saved', 'judgement_id': judgement_id, 'attempts': attempt,
-                        'replayed': isinstance(data, dict) and data.get('replayed') is True}
-            except Exception as caught:
-                error = caught
-        state = {'status': 'failed', 'error_type': type(error).__name__, 'attempts': 2}
-        if isinstance(error, SocWriteError):
-            state['code'] = error.code
-        return state
-
-
-def build_failure_writeback(run):
-    # \u53EA\u4F20\u9636\u6BB5\u4E0E\u9519\u8BEF\u7C7B\u522B\uFF0C\u907F\u514D\u5F02\u5E38\u6587\u672C\u5E26\u51FA\u8FDE\u63A5\u51ED\u636E\uFF1B\u8BE6\u7EC6\u8BC1\u636E\u7559\u5728\u672C\u5730\u8FD0\u884C\u76EE\u5F55\u3002
-    body = {'runId': run['run_id'], 'errorType': run.get('error_type', run['status']),
-            'error': f"{run['status']}: {run.get('error_type', 'no deliverable result')}",
-            'resultJson': copy.deepcopy({k: v for k, v in run.items() if k != 'delivery'}),
-            'agentName': 'threat-analysis'}
-    if run.get('model'):
-        body['model'] = run['model']
-    return body
 
 
 def persist(run, report_html, gateway):
@@ -6243,7 +6035,8 @@ var snapshotId = "threat-evidence-snapshot";
 var previousEvidenceAlgorithms = [
   "1b84c40f966994163dceb4bf8f7939ff7f133003ca5d63204da2073681fcaa32",
   "63d0ef8adfa2911ea7dad98bbfdd650b458653f325ed075e191d2a5f3015fd38",
-  "403c3920fb3a14e1ad8ad87cf23e1862a6e690b3af28cb409b35a24beae124a6"
+  "403c3920fb3a14e1ad8ad87cf23e1862a6e690b3af28cb409b35a24beae124a6",
+  "44ed0143ab6cd2259e966426c19a1823b76efa5ff787f342b9ee49ed13a9e26e"
 ];
 var factSources = ["graph", "edr_detail", "asset", "threat_intel", "history"];
 var outputSchema = {
@@ -6271,6 +6064,7 @@ function caseStore(soc, readConcurrency = 1) {
       assertAdapter(soc);
       const state = { ...details, incident, stageContext: context };
       cases.set(context.shared, state);
+      if (state.outcome?.kind === "failure") return state;
       const workspace = await openWorkspace();
       let closing;
       const onAbort = () => {
@@ -6288,7 +6082,10 @@ function caseStore(soc, readConcurrency = 1) {
       state.close = close;
       context.signal.addEventListener("abort", onAbort, { once: true });
       try {
-        state.worker = startWorker(workspace.root, incident, context.signal, (payload2, timeout, signal) => dependency(soc, payload2, timeout, incident, config, state.stageContext, signal), readConcurrency);
+        state.worker = startWorker(workspace.root, incident, context.signal, (payload2, timeout, signal) => {
+          if (state.outcome) throw new Error("\u63D0\u4EA4 Worker \u53EA\u5904\u7406\u540C\u6848\u6821\u9A8C\u548C\u62A5\u544A");
+          return dependency(soc, payload2, timeout, incident, config, state.stageContext, signal);
+        }, readConcurrency);
       } catch (error) {
         await close();
         throw error;
@@ -6477,6 +6274,46 @@ function submitJudgement(soc) {
   function info(context, state) {
     return { run_id: context.runId, incident_id: state.incident.incident_id, prepare_run_id: state.incident.run_id };
   }
+  async function storeTerminal(incident, config, context, tool, body) {
+    assertAdapter(soc);
+    const judgementId = incident.judgement_id;
+    const response = await dependency(soc, {
+      resource: "ai_soc_correlate",
+      tool,
+      args: { judgementId, body }
+    }, 30, incident, config, context).catch(() => {
+      context.signal.throwIfAborted();
+      return { status: "error", status_code: null, error_type: "RuntimeError" };
+    });
+    const status = response.status === "success" ? "saved" : response.status_code ? "failed" : "unknown";
+    return { judgement_id: judgementId, attempts: 1, status, ...status === "saved" ? { replayed: (response.result?.data ?? response.result)?.replayed === true } : { error_type: response.error_type ?? "SocWriteError", ...response.status_code ? { code: response.status_code } : {} } };
+  }
+  async function finishFailure(state, config, context) {
+    const { incident, snapshot, outcome } = state;
+    const status = snapshot.route === "full" ? "model_failed" : "evidence_failed";
+    const reason = outcome.reason;
+    const run = { ...snapshot.run, status, error_type: reason };
+    const summary = await storeTerminal(incident, config, context, "ai_soc_correlate__create_correlate_incident_judgement_fail", {
+      runId: incident.run_id,
+      errorType: reason,
+      error: `${status}: ${reason}`,
+      resultJson: run,
+      agentName: "threat-analysis",
+      ...run.model ? { model: run.model } : {}
+    });
+    const message = { saved: "\u5DF2\u4FDD\u5B58", failed: "\u4FDD\u5B58\u5931\u8D25", unknown: "\u7ED3\u679C\u672A\u77E5\uFF0C\u5F85\u6838\u9A8C" }[summary.status];
+    const label = status === "model_failed" ? "\u6A21\u578B\u8C03\u7528\u5931\u8D25" : "\u53D6\u8BC1\u5931\u8D25";
+    const markdown = `### \u7814\u5224\u672A\u5B8C\u6210
+
+${label}\u3002\u5F53\u524D\u6CA1\u6709\u53EF\u53D1\u5E03\u7684\u6B63\u5F0F\u7ED3\u8BBA\uFF0C\u672A\u751F\u6210\u6B63\u5F0F\u6458\u8981\u4E0E\u62A5\u544A\u3002
+
+\u8FD0\u884C ID\uFF1A${incident.run_id.replaceAll("-", "\\-")}
+
+SOC \u5931\u8D25\u72B6\u6001\u56DE\u5199\uFF1A${message}
+`;
+    state.finished = { result: { ...run, claim_status: "claimed", delivery: { status: "not_generated", markdown, storage: { summary } } } };
+    return summary.status;
+  }
   return {
     ...common(soc),
     inputSchema: { type: "object", additionalProperties: false, required: ["run_id", "outcome"], properties: {
@@ -6518,6 +6355,10 @@ function submitJudgement(soc) {
       },
       async validate(_input, _config, context) {
         const state = cases.get(context), { incident, snapshot, outcome } = state;
+        if (outcome?.kind === "failure") {
+          if (snapshot?.route === "full" || snapshot?.route === "failure") return receipt("write", context, incident);
+          return { ...receipt("invalid", context, incident), error: "snapshot already has a deterministic verdict" };
+        }
         try {
           restoreEvidenceValues(snapshot, outcome);
         } catch (error) {
@@ -6558,9 +6399,16 @@ function submitJudgement(soc) {
         const state = cases.get(context), { incident, snapshot } = state;
         const key = createHash3("sha256").update(JSON.stringify([snapshot.fingerprints[connection(config, "correlate")], incident.judgement_id])).digest("hex");
         const once = await context.once(key, async () => {
+          if (state.outcome?.kind === "failure") return finishFailure(state, config, context);
           const wrote = await state.worker.step("write");
           if (wrote.phase !== "finish" || wrote.identity?.judgement_id !== incident.judgement_id) throw new Error("\u7EC8\u6001\u56DE\u6267\u8EAB\u4EFD\u4E0D\u7B26");
-          const done = await state.worker.step("finish");
+          const body = wrote.writeback;
+          const result = body?.resultJson;
+          if (body && (body.runId !== incident.run_id || result?.incident_id !== incident.incident_id || result.run_id !== incident.run_id || result.judgement_id !== incident.judgement_id || result.status !== "completed" || typeof body.reportHtml !== "string" || !body.reportHtml || Buffer.byteLength(body.reportHtml) > 1024 * 1024)) {
+            throw new Error("\u56DE\u5199\u6B63\u6587\u4E0E\u672C\u6848\u51BB\u7ED3\u8EAB\u4EFD\u6216\u62A5\u544A\u5408\u540C\u4E0D\u7B26");
+          }
+          const summary = body && await storeTerminal(incident, config, context, "ai_soc_correlate__update_incident_judgement_result", body);
+          const done = await state.worker.step("finish", { summary });
           if (done.phase !== "done" || done.result?.run_id !== incident.run_id || done.result?.incident_id !== incident.incident_id) {
             throw new Error("\u4EA4\u4ED8\u56DE\u6267\u8EAB\u4EFD\u4E0D\u7B26");
           }

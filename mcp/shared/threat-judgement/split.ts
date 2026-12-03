@@ -11,6 +11,7 @@ const previousEvidenceAlgorithms = [
   '1b84c40f966994163dceb4bf8f7939ff7f133003ca5d63204da2073681fcaa32',
   '63d0ef8adfa2911ea7dad98bbfdd650b458653f325ed075e191d2a5f3015fd38',
   '403c3920fb3a14e1ad8ad87cf23e1862a6e690b3af28cb409b35a24beae124a6',
+  '44ed0143ab6cd2259e966426c19a1823b76efa5ff787f342b9ee49ed13a9e26e',
 ]
 const factSources = ['graph', 'edr_detail', 'asset', 'threat_intel', 'history']
 const outputSchema = {
@@ -54,6 +55,7 @@ function caseStore(soc: Soc, readConcurrency = 1) {
       assertAdapter(soc)
       const state: Case = { ...details, incident, stageContext: context }
       cases.set(context.shared, state)
+      if (state.outcome?.kind === 'failure') return state
       const workspace = await openWorkspace()
       let closing: Promise<void> | undefined
       const onAbort = () => { void close().catch(() => undefined) }
@@ -65,8 +67,10 @@ function caseStore(soc: Soc, readConcurrency = 1) {
       state.close = close
       context.signal.addEventListener('abort', onAbort, { once: true })
       try {
-        state.worker = startWorker(workspace.root, incident, context.signal, (payload, timeout, signal) =>
-          dependency(soc, payload, timeout, incident, config, state.stageContext, signal), readConcurrency)
+        state.worker = startWorker(workspace.root, incident, context.signal, (payload, timeout, signal) => {
+          if (state.outcome) throw new Error('提交 Worker 只处理同案校验和报告')
+          return dependency(soc, payload, timeout, incident, config, state.stageContext, signal)
+        }, readConcurrency)
       } catch (error) {
         await close()
         throw error
@@ -333,6 +337,38 @@ export function submitJudgement(soc: Soc) {
     return { run_id: context.runId, incident_id: state.incident.incident_id, prepare_run_id: state.incident.run_id }
   }
 
+  async function storeTerminal(incident: Incident, config: Value, context: SplitContext, tool: string, body: Value) {
+    assertAdapter(soc)
+    const judgementId = incident.judgement_id
+    const response: Value = await dependency(soc, {
+      resource: 'ai_soc_correlate', tool, args: { judgementId, body },
+    }, 30, incident, config, context)
+      .catch(() => {
+        context.signal.throwIfAborted()
+        return { status: 'error', status_code: null, error_type: 'RuntimeError' }
+      })
+    const status = response.status === 'success' ? 'saved' : response.status_code ? 'failed' : 'unknown'
+    return { judgement_id: judgementId, attempts: 1, status, ...(status === 'saved'
+      ? { replayed: (response.result?.data ?? response.result)?.replayed === true }
+      : { error_type: response.error_type ?? 'SocWriteError', ...(response.status_code ? { code: response.status_code } : {}) }) }
+  }
+
+  async function finishFailure(state: Case, config: Value, context: SplitContext) {
+    const { incident, snapshot, outcome } = state
+    const status = snapshot!.route === 'full' ? 'model_failed' : 'evidence_failed'
+    const reason = outcome!.reason
+    const run: Value = { ...snapshot!.run, status, error_type: reason }
+    const summary = await storeTerminal(incident, config, context, 'ai_soc_correlate__create_correlate_incident_judgement_fail', {
+      runId: incident.run_id, errorType: reason, error: `${status}: ${reason}`, resultJson: run,
+      agentName: 'threat-analysis', ...(run.model ? { model: run.model } : {}),
+    })
+    const message = { saved: '已保存', failed: '保存失败', unknown: '结果未知，待核验' }[summary.status]
+    const label = status === 'model_failed' ? '模型调用失败' : '取证失败'
+    const markdown = `### 研判未完成\n\n${label}。当前没有可发布的正式结论，未生成正式摘要与报告。\n\n运行 ID：${incident.run_id.replaceAll('-', '\\-')}\n\nSOC 失败状态回写：${message}\n`
+    state.finished = { result: { ...run, claim_status: 'claimed', delivery: { status: 'not_generated', markdown, storage: { summary } } } }
+    return summary.status
+  }
+
   return {
     ...common(soc),
     inputSchema: { type: 'object', additionalProperties: false, required: ['run_id', 'outcome'], properties: {
@@ -377,6 +413,10 @@ export function submitJudgement(soc: Soc) {
       },
       async validate(_input: Value, _config: Value, context: SplitContext) {
         const state = cases.get(context), { incident, snapshot, outcome } = state
+        if (outcome?.kind === 'failure') {
+          if (snapshot?.route === 'full' || snapshot?.route === 'failure') return receipt('write', context, incident)
+          return { ...receipt('invalid', context, incident), error: 'snapshot already has a deterministic verdict' }
+        }
         try {
           restoreEvidenceValues(snapshot!, outcome!)
         } catch (error) {
@@ -407,9 +447,18 @@ export function submitJudgement(soc: Soc) {
         const state = cases.get(context), { incident, snapshot } = state
         const key = createHash('sha256').update(JSON.stringify([snapshot!.fingerprints[connection(config, 'correlate')], incident.judgement_id])).digest('hex')
         const once = await context.once!(key, async () => {
+          if (state.outcome?.kind === 'failure') return finishFailure(state, config, context)
           const wrote = await state.worker!.step('write')
           if (wrote.phase !== 'finish' || wrote.identity?.judgement_id !== incident.judgement_id) throw new Error('终态回执身份不符')
-          const done = await state.worker!.step('finish')
+          const body = wrote.writeback
+          const result = body?.resultJson
+          if (body && (body.runId !== incident.run_id || result?.incident_id !== incident.incident_id || result.run_id !== incident.run_id ||
+            result.judgement_id !== incident.judgement_id || result.status !== 'completed' ||
+            typeof body.reportHtml !== 'string' || !body.reportHtml || Buffer.byteLength(body.reportHtml) > 1024 * 1024)) {
+            throw new Error('回写正文与本案冻结身份或报告合同不符')
+          }
+          const summary = body && await storeTerminal(incident, config, context, 'ai_soc_correlate__update_incident_judgement_result', body)
+          const done = await state.worker!.step('finish', { summary })
           if (done.phase !== 'done' || done.result?.run_id !== incident.run_id || done.result?.incident_id !== incident.incident_id) {
             throw new Error('交付回执身份不符')
           }

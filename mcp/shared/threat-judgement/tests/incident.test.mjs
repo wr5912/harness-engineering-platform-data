@@ -9,7 +9,7 @@ import { readCompositions } from '../../../../../../harness-engineering-platform
 import { resolveComposition } from '../../../../../../harness-engineering-platform/platform/plugin/src/mcp/composition-version.ts'
 import { fixedOperation, operations } from '../soc.ts'
 import { evidenceReferences, prepareEvidence, restoreEvidenceValues, submitJudgement } from '../split.ts'
-import { algorithmSource, startWorker } from '../worker.ts'
+import { algorithmSource, openWorkspace, startWorker } from '../worker.ts'
 
 const FIRST = 'INC-20261010-000001'
 const SECOND = 'INC-20261010-000002'
@@ -43,7 +43,7 @@ function fixture(options = {}) {
       ocsf: { device: { hostname: 'inventory.example.test', ip: '198.51.100.10', asset: { uid: '2' } } } })
     if (name === 'list_detect_whitelist') return resource([{ whitelistId: 'inventory-list-1', type: 'ASSET_ID', value: '2', enabled: true }])
     if (name === 'get_correlate_threat_intel') return jsonTool(payload({ rows: [], total: 0 }))
-    if (name === WRITE && options.lostWrite) throw new Error('模拟结果回执丢失')
+    if ([WRITE, FAIL].includes(name) && options.lostWrite) throw new Error('模拟结果回执丢失')
     if ([WRITE, FAIL].includes(name)) return options.terminalReply ?? jsonTool(payload({ replayed: false }))
     assert.fail(`不在夹具范围内的操作：${name}`)
   }, {
@@ -102,6 +102,66 @@ test('现行 LFX 冻结图交接同案快照，重复提交只回写一次', lfx
   assert.equal(writes.length, 1)
   assert.equal(writes[0][0], WRITE)
   assert.equal(submitted.artifacts[0].body, writes[0][1].body.reportHtml)
+})
+
+test('LFX 按同案快照提交失败状态，业务 Worker 不可用时仍只回写一次', lfxTest, async t => {
+  const worker = process.env.HEP_PYTHON
+  t.after(() => {
+    if (worker === undefined) delete process.env.HEP_PYTHON
+    else process.env.HEP_PYTHON = worker
+  })
+  process.env.HEP_PYTHON = '/nonexistent/threat-worker'
+  for (const lostWrite of [false, true]) {
+    const { soc, calls } = fixture({ lostWrite })
+    const execute = publishedRunner(soc)
+    const run_id = `run-${randomUUID()}`
+    const algorithm = lostWrite ? '44ed0143ab6cd2259e966426c19a1823b76efa5ff787f342b9ee49ed13a9e26e' : algorithmSource.sha256
+    const snapshot = { contract: 1, algorithm, route: lostWrite ? 'failure' : 'full', files: {},
+      fingerprints: Object.fromEntries(Object.values(config.connections).map(source => [source, source])),
+      run: { schema_version: '1.0', incident_id: FIRST, run_id, judgement_id: `judgement-${FIRST}`,
+        model: null, report_revision: 1, llm_invoked: false, status: 'evidence_failed' } }
+    const input = { run_id, outcome: { kind: 'failure', reason: 'NoValidJudgement' } }
+    const read = (id, name) => {
+      assert.deepEqual([id, name], ['threat-evidence', 'threat-evidence-snapshot'])
+      return { body: JSON.stringify(snapshot) }
+    }
+    const first = await execute('threat-judgement-submit', input, read)
+    assert.equal(first.result.status, lostWrite ? 'unknown' : 'failed')
+    assert.equal(first.result.complete, false)
+    assert.deepEqual(first.artifacts, [])
+    assert.equal((await execute('threat-judgement-submit', input, read)).result.status, lostWrite ? 'unknown' : 'duplicate')
+    const status = lostWrite ? 'evidence_failed' : 'model_failed'
+    assert.deepEqual(calls, [[FAIL, { judgementId: snapshot.run.judgement_id, body: {
+      runId: run_id, errorType: input.outcome.reason, error: `${status}: ${input.outcome.reason}`,
+      resultJson: { ...snapshot.run, status, error_type: input.outcome.reason }, agentName: 'threat-analysis',
+    } }]])
+  }
+})
+
+test('报告 Worker 只渲染同案制品，由编排回填 SOC 回执', lfxTest, async t => {
+  const { soc } = fixture()
+  const prepared = await publishedRunner(soc)('threat-evidence', { incident_id: FIRST })
+  const snapshot = JSON.parse(prepared.artifacts[0].body)
+  const workspace = await openWorkspace()
+  const calls = []
+  const worker = startWorker(workspace.root, snapshot.run, AbortSignal.timeout(3000), async request => {
+    calls.push(request.tool)
+    throw new Error('报告 Worker 无 SOC 权限')
+  })
+  t.after(async () => {
+    await worker.close()
+    await workspace.close()
+  })
+  const restored = await worker.step('restore', { snapshot, outcome: { kind: 'fast' } })
+  assert.equal(restored.phase, 'write')
+  const rendered = await worker.step('write')
+  assert.deepEqual(calls, [])
+  assert.equal(rendered.phase, 'finish')
+  assert.equal(rendered.writeback.runId, snapshot.run.run_id)
+  const summary = { status: 'saved', judgement_id: snapshot.run.judgement_id, attempts: 1, replayed: false }
+  const finished = await worker.step('finish', { summary })
+  assert.deepEqual(finished.result.delivery.storage.summary, summary)
+  assert.equal(finished.report_html, rendered.writeback.reportHtml)
 })
 
 test('冻结进程只可提交本案路径参数，或同一研判的对象正文', () => {
