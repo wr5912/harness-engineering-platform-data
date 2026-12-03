@@ -30,42 +30,191 @@ const draftFingerprint = (taskId: string, report: any, changes: any) => text(rep
 const precheckHard = (report: any) => hard(report) || report?.perDevice?.some(hard) === true
 const precheckReview = (report: any) => needsReview(report) || report?.perDevice?.some(needsReview) === true
 
-// 只表达 IPv4、单源、单目的、单目的端口、全局且置顶的 ACL 新增；没有业务默认值。
+const aclValues = {
+  deviceId: { type: 'string', minLength: 1 },
+  sourceIp: { type: 'string', description: '单个 IPv4 地址，不含 CIDR' },
+  destinationIp: { type: 'string', description: '单个 IPv4 地址，不含 CIDR' },
+  protocol: { type: 'string', enum: ['tcp', 'udp'] },
+  destinationPort: { type: 'integer', minimum: 1, maximum: 65535 },
+  enabled: { type: 'string', enum: ['1', '0'] },
+  action: { type: 'string', enum: ['permit', 'deny', 'reject'] },
+  bindingScope: { type: 'string', enum: ['global'] },
+} as const
+const { sourceIp, destinationIp, ...aclCommonValues } = aclValues
+const aclIpValues = { sourceIp, destinationIp }
+const aclIpKeys = Object.keys(aclIpValues)
+const ipv4Octet = '(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9][0-9]?|0)'
+const cidrPrefix = '(?:[0-9]|[12][0-9]|3[0-2])'
+const cidrPrefixPattern = new RegExp(`^${cidrPrefix}$`)
+const aclAddressListSchema = {
+  type: 'array', minItems: 1,
+  items: { type: 'string', pattern: `^(?:${ipv4Octet}\\.){3}${ipv4Octet}(?:/${cidrPrefix})?$`, description: 'IPv4 地址或 IPv4 CIDR（前缀 /0–32），原样保留地址和掩码' },
+} as const
+const aclAddressListValues = { sourceAddresses: aclAddressListSchema, destinationAddresses: aclAddressListSchema } as const
+const aclAddressListKeys = Object.keys(aclAddressListValues)
+const requiredAclCommonValues = Object.keys(aclCommonValues)
 const aclAddSchema = {
   type: 'object', additionalProperties: false,
   description: '单条 IPv4 ACL 新增：单源、单目的、TCP/UDP 单目的端口、任意源端口、全局、FIRST；仅在这些条件都符合本次意图时使用。',
-  required: ['deviceId', 'sourceIp', 'destinationIp', 'protocol', 'destinationPort', 'enabled', 'action', 'bindingScope', 'direction', 'positionMode'],
+  required: [...Object.keys(aclValues), 'direction', 'positionMode'],
   properties: {
-    deviceId: { type: 'string', minLength: 1 },
-    sourceIp: { type: 'string', description: '单个 IPv4 地址，不含 CIDR' },
-    destinationIp: { type: 'string', description: '单个 IPv4 地址，不含 CIDR' },
-    protocol: { type: 'string', enum: ['tcp', 'udp'] },
-    destinationPort: { type: 'integer', minimum: 1, maximum: 65535 },
-    enabled: { type: 'string', enum: ['1', '0'] },
-    action: { type: 'string', enum: ['permit', 'deny', 'reject'] },
-    bindingScope: { type: 'string', enum: ['global'] },
+    ...aclValues,
     direction: { type: 'string', enum: ['inbound', 'outbound'] },
     positionMode: { type: 'string', enum: ['FIRST'] },
   },
 } as const
+const aclChangesCommonProperties = {
+  ...aclCommonValues,
+  ruleName: { type: 'string', minLength: 1, description: 'ACL 规则名，不是外层任务标题 name；按实时合同提供' },
+  direction: { type: 'string', minLength: 1, description: '仅传业务已明确且实时合同支持的方向，不猜默认值' },
+  positionMode: { type: 'string', enum: ['FIRST', 'LAST'], description: '按业务意图与设备合同提供，不猜默认值' },
+  policyConfigKey: { type: 'string', minLength: 1, description: '配置不唯一时，明确传所选参数化配置的键' },
+} as const
+const aclChangesSchema = {
+  type: 'object', additionalProperties: false,
+  description: '在单台已核实设备新增一条全局 IPv4 ACL；源和目的各用非空地址数组，支持 IPv4 和 IPv4 CIDR。兼容旧单地址字段，必须完整配对且不混传。TCP/UDP 单目的端口、任意源端口、不取反；不传 payload 或 match。',
+  required: requiredAclCommonValues,
+  properties: { ...aclChangesCommonProperties, ...aclAddressListValues, ...aclIpValues },
+  oneOf: [
+    { type: 'object', additionalProperties: false, required: aclAddressListKeys, properties: { ...aclChangesCommonProperties, ...aclAddressListValues } },
+    { type: 'object', additionalProperties: false, required: aclIpKeys, properties: { ...aclChangesCommonProperties, ...aclIpValues } },
+  ],
+} as const
+const changesArraySchema = {
+  type: 'array', minItems: 1, maxItems: 50, items: { type: 'object', required: ['deviceId', 'configKind', 'operation', 'payload'], properties: {
+    deviceId: { type: 'string' }, configKind: { type: 'string', enum: ['ACL', 'ROUTE'] }, operation: { type: 'string', enum: ['ADD', 'MODIFY', 'DELETE'] },
+    policyConfigKey: { type: 'string' }, targetExternalId: { type: 'string' }, payload: { type: 'object' },
+  }, additionalProperties: false },
+} as const
+const object = (value: any) => value !== null && typeof value === 'object' && !Array.isArray(value)
 
-function aclMatch(acl: any) {
-  if (!acl || typeof acl !== 'object' || Array.isArray(acl) || aclAddSchema.required.some(key => !Object.hasOwn(acl, key))
-      || Object.keys(acl).some(key => !Object.hasOwn(aclAddSchema.properties, key))) throw new Error('aclAdd 必须是字段齐全的单条 ACL 对象')
-  if (!text(acl.deviceId) || !isIPv4(acl.sourceIp) || !isIPv4(acl.destinationIp)) throw new Error('aclAdd 需要已选设备及两个有效的单个 IPv4 地址')
-  if (!Number.isInteger(acl.destinationPort) || acl.destinationPort < 1 || acl.destinationPort > 65535) throw new Error('aclAdd.destinationPort 必须是 1 到 65535 的整数')
-  for (const [key, rule] of Object.entries(aclAddSchema.properties)) {
-    if ('enum' in rule && !(rule.enum as readonly string[]).includes(acl[key])) throw new Error(`aclAdd.${key} 不在支持范围`)
+function validateChangesArray(changes: any[]) {
+  const { minItems, maxItems, items } = changesArraySchema
+  if (changes.length < minItems || changes.length > maxItems) throw new Error('changes 数组须包含 1 到 50 条完整变更')
+  for (const change of changes) {
+    if (!object(change) || items.required.some(key => !Object.hasOwn(change, key) || change[key] === undefined)
+        || Object.keys(change).some(key => !Object.hasOwn(items.properties, key))) {
+      throw new Error('changes 数组须使用完整变更，不能混入 ACL 业务对象')
+    }
+    for (const [key, rule] of Object.entries(items.properties)) {
+      const value = change[key]
+      if (value === undefined) continue
+      if ((rule.type === 'object' ? !object(value) : typeof value !== rule.type)
+          || ('enum' in rule && !(rule.enum as readonly string[]).includes(value))) throw new Error(`changes 数组字段不符合合同：${key}`)
+    }
   }
+}
+
+type AclAddress = { kind: 'ip' | 'cidr'; value: string }
+type AclAddresses = { source_addresses: AclAddress[]; destination_addresses: AclAddress[] }
+
+function addressListMatch(values: unknown, field: string): AclAddress[] {
+  if (!Array.isArray(values) || !values.length) throw new Error(`${field} 必须是非空地址数组`)
+  const matches: AclAddress[] = []
+  for (const [index, value] of values.entries()) {
+    const slash = typeof value === 'string' ? value.indexOf('/') : -1
+    if (typeof value !== 'string' || !isIPv4(slash < 0 ? value : value.slice(0, slash))
+        || slash >= 0 && !cidrPrefixPattern.test(value.slice(slash + 1))) {
+      throw new Error(`${field}[${index}] 须为 IPv4 地址或 IPv4 CIDR（前缀 /0–32）`)
+    }
+    // 保留原始地址、掩码和顺序；设备对该地址项的约束由实时合同和原 SOC 预检确认。
+    matches.push({ kind: slash < 0 ? 'ip' : 'cidr', value })
+  }
+  return matches
+}
+
+function aclAddresses(acl: any, name: 'aclAdd' | 'changes'): AclAddresses {
+  if (name === 'changes' && aclAddressListKeys.some(key => Object.hasOwn(acl, key))) {
+    if (!aclAddressListKeys.every(key => Object.hasOwn(acl, key)) || aclIpKeys.some(key => Object.hasOwn(acl, key))) {
+      throw new Error('changes 必须完整配对 sourceAddresses 和 destinationAddresses，不能混传旧地址字段')
+    }
+    if (!text(acl.deviceId)) throw new Error('changes.deviceId 必须是非空字符串')
+    return {
+      source_addresses: addressListMatch(acl.sourceAddresses, 'changes.sourceAddresses'),
+      destination_addresses: addressListMatch(acl.destinationAddresses, 'changes.destinationAddresses'),
+    }
+  }
+  if (!text(acl.deviceId) || !aclIpKeys.every(key => Object.hasOwn(acl, key)) || !isIPv4(acl.sourceIp) || !isIPv4(acl.destinationIp)) {
+    throw new Error(`${name} 需要已选设备及两个有效的单个 IPv4 地址`)
+  }
+  return { source_addresses: [{ kind: 'ip', value: acl.sourceIp }], destination_addresses: [{ kind: 'ip', value: acl.destinationIp }] }
+}
+
+function validateAclInput(acl: any, legacy: boolean): AclAddresses {
+  const name = legacy ? 'aclAdd' : 'changes'
+  const schema = legacy ? aclAddSchema : aclChangesSchema
+  if (!object(acl)) throw new Error(`${name} 必须是单条 ACL 业务对象`)
+  for (const key of schema.required) if (!Object.hasOwn(acl, key)) throw new Error(`缺少业务参数：${name}.${key}`)
+  for (const key of Object.keys(acl)) if (!Object.hasOwn(schema.properties, key)) throw new Error(`${name} 不支持字段：${key}`)
+  const addresses = aclAddresses(acl, name)
+  if (!Number.isInteger(acl.destinationPort) || acl.destinationPort < 1 || acl.destinationPort > 65535) throw new Error(`${name}.destinationPort 必须是 1 到 65535 的整数`)
+  for (const [key, rule] of Object.entries(schema.properties)) {
+    if (acl[key] === undefined && !schema.required.includes(key)) continue
+    if (rule.type === 'string' && !text(acl[key])) throw new Error(`${name}.${key} 必须是非空字符串`)
+    if ('enum' in rule && !(rule.enum as readonly string[]).includes(acl[key])) throw new Error(`${name}.${key} 不在支持范围`)
+  }
+  return addresses
+}
+
+function aclPayload(acl: any, addresses: AclAddresses) {
   return {
-    enabled: acl.enabled, action: acl.action, binding_scope: acl.bindingScope, direction: acl.direction,
-    address_family: 'ipv4', position_mode: acl.positionMode,
+    enabled: acl.enabled, action: acl.action, binding_scope: acl.bindingScope,
+    ...(acl.direction !== undefined ? { direction: acl.direction } : {}),
+    address_family: 'ipv4',
+    ...(acl.positionMode !== undefined ? { position_mode: acl.positionMode } : {}),
+    ...(acl.ruleName !== undefined ? { rule_name: acl.ruleName } : {}),
     match: {
-      source_addresses: [{ kind: 'ip', value: acl.sourceIp }], destination_addresses: [{ kind: 'ip', value: acl.destinationIp }],
+      ...addresses,
       source_negated: false, destination_negated: false,
       services: [{ kind: 'inline', protocol: acl.protocol, source_ports: [{ kind: 'any' }], destination_ports: [{ kind: 'port', value: acl.destinationPort }] }],
     },
   }
+}
+
+function aclContractRows(response: any, label: string) {
+  const list = rows(response)
+  const body = data(response)
+  if (response.success === false || body?.success === false
+      || [response.total, body?.total].some(total => total != null && total !== list.length)) {
+    throw new Error(`无法核实完整的${label}`)
+  }
+  return list
+}
+
+function validateAclFields(fields: any[], payload: Record<string, unknown>) {
+  const names = new Set<string>()
+  for (const field of fields) {
+    const key = field?.fieldName
+    if (!text(key) || names.has(key) || typeof field.required !== 'boolean') throw new Error('无法核实实时 ACL 字段合同')
+    names.add(key)
+    const value = Object.hasOwn(payload, key) ? payload[key] : undefined
+    if (field.required && value === undefined) {
+      const businessKey = key === 'rule_name' ? 'ruleName' : key === 'position_mode' ? 'positionMode' : key === 'direction' ? 'direction' : undefined
+      throw new Error(businessKey ? `缺少策略参数：${key}（changes.${businessKey}）` : `缺少策略参数：${key}（当前业务对象不能提供）`)
+    }
+    const hasEnum = field.enumValuesJson != null && field.enumValuesJson !== ''
+    const hasPattern = field.validationPattern != null && field.validationPattern !== ''
+    if ((key === 'direction' || key === 'position_mode') && value !== undefined && !hasEnum && !hasPattern) {
+      throw new Error(`无法核实实时 ACL 字段允许值：${key}`)
+    }
+    if (hasEnum) {
+      let allowed: unknown
+      if (typeof field.enumValuesJson === 'string') {
+        try { allowed = JSON.parse(field.enumValuesJson) } catch { /* 下方统一拒绝无法核实的枚举。 */ }
+      }
+      if (!Array.isArray(allowed)) throw new Error(`无法核实实时 ACL 字段枚举：${key}`)
+      if (value !== undefined && !allowed.includes(value)) throw new Error(`策略参数不在当前枚举中：${key}`)
+    }
+    if (hasPattern) {
+      let pattern: RegExp | undefined
+      if (typeof field.validationPattern === 'string') {
+        try { pattern = new RegExp(field.validationPattern) } catch { /* 下方统一拒绝无法核实的格式。 */ }
+      }
+      if (!pattern) throw new Error(`无法核实实时 ACL 字段格式：${key}`)
+      if (value !== undefined && (typeof value !== 'string' || pattern.exec(value)?.[0] !== value)) throw new Error(`策略参数不符合当前格式：${key}`)
+    }
+  }
+  for (const key of Object.keys(payload)) if (!names.has(key)) throw new Error(`实时 ACL 字段合同不支持策略参数：${key}`)
 }
 
 export function create(soc: Soc) {
@@ -89,10 +238,7 @@ export function create(soc: Soc) {
       aclAdd: aclAddSchema,
       aclPreviewFingerprint: { type: 'string', description: 'aclAdd 执行时原样传同一次真实预览返回的指纹，绑定实际规则与渲染结果' },
       dispatchPreviewFingerprint: { type: 'string', description: '自动审批下发版执行时原样传本次已确认的预览指纹；仅用于内容复核，不是授权凭据' },
-      changes: { type: 'array', minItems: 1, maxItems: 50, items: { type: 'object', required: ['deviceId', 'configKind', 'operation', 'payload'], properties: {
-        deviceId: { type: 'string' }, configKind: { type: 'string', enum: ['ACL', 'ROUTE'] }, operation: { type: 'string', enum: ['ADD', 'MODIFY', 'DELETE'] },
-        policyConfigKey: { type: 'string' }, targetExternalId: { type: 'string' }, payload: { type: 'object' },
-      }, additionalProperties: false } },
+      changes: { description: '单条全局 IPv4 ACL 新增可用业务对象，支持 IPv4 地址和网段；复杂或批量变更用完整变更数组。不接受 JSON 字符串或混传。', oneOf: [aclChangesSchema, changesArraySchema] },
     } },
     connections: (config: any) => Object.values<string>(config.connections),
     prepare: (input: any, config: any) => prepare(soc, input, config),
@@ -100,9 +246,14 @@ export function create(soc: Soc) {
       async resolve(input: any, config: any, context: any) {
         if (['aclAdd', 'changes', 'taskId'].filter(key => input[key] !== undefined).length !== 1) throw new Error('aclAdd、changes、taskId 必须且只能传一项')
         if (input.taskId) return { ...input, taskId: input.taskId }
-        const simple = input.aclAdd !== undefined
-        const simplePayload = simple ? aclMatch(input.aclAdd) : undefined
-        const requested = simple ? [{ deviceId: input.aclAdd.deviceId, configKind: 'ACL', operation: 'ADD' }] : input.changes
+        const legacy = input.aclAdd !== undefined
+        const business = !legacy && !Array.isArray(input.changes)
+        const simple = legacy || business
+        const acl = legacy ? input.aclAdd : input.changes
+        const aclAddresses = simple ? validateAclInput(acl, legacy) : undefined
+        if (!simple) validateChangesArray(input.changes)
+        const requested = simple ? [{ deviceId: acl.deviceId, configKind: 'ACL', operation: 'ADD',
+          ...(acl.policyConfigKey !== undefined ? { policyConfigKey: acl.policyConfigKey } : {}) }] : input.changes
         const call = api(soc, config, context)
         const devicesByKind = Object.fromEntries(await Promise.all([...new Set<string>(requested.map((change: any) => change.configKind))].map(async configKind => [configKind, rows(await call('ingest', 'get_ingest_dispatch_dispatchable_devices', simple ? { configKind, operation: 'ADD' } : { configKind }, true))])))
         const changes = await context.map(requested, async (change: any) => {
@@ -115,20 +266,27 @@ export function create(soc: Soc) {
             call('ingest', 'get_admin_dispatch_task_policy_configs', lookup, true),
             simple ? undefined : call('ingest', 'get_admin_dispatch_task_input_fields', { ...lookup, ...(change.policyConfigKey ? { policyConfigKey: change.policyConfigKey } : {}) }, true),
           ])
-          const choices = rows(configs).filter((item: any) => !change.policyConfigKey || item.value === change.policyConfigKey)
+          const candidates = business ? aclContractRows(configs, '策略配置目录') : rows(configs)
+          if (business && candidates.some(item => !text(item?.value))) throw new Error('无法核实当前策略配置键')
+          const choices = candidates.filter((item: any) => !change.policyConfigKey || item.value === change.policyConfigKey)
           if (choices.length !== 1) throw new Error('策略配置不唯一或已失效，请从当前目录选择 policyConfigKey')
-          if (choices[0].inputMode && choices[0].inputMode !== 'PARAMETERS') throw new Error('当前配置不支持参数方式，请先核对真实配置合同')
-          const policyConfigKey = choices[0].value
-          const payload = simple ? simplePayload : change.payload
-          if (simple && (policyConfigKey !== 'ACL' || choices[0].inputMode !== 'PARAMETERS')) throw new Error('所选配置不支持 aclAdd 简化输入')
-          const liveFields = rows(simple ? await call('ingest', 'get_admin_dispatch_task_input_fields', { ...lookup, policyConfigKey }, true) : fields)
-          if (simple && Object.keys(payload).some(key => liveFields.filter((field: any) => field.fieldName === key).length !== 1)) {
-            throw new Error('所选设备的实时 ACL 字段合同与 aclAdd 不匹配，不进行预览')
-          }
-          for (const field of liveFields) {
-            const value = Object.hasOwn(payload, field.fieldName) ? payload[field.fieldName] : undefined
-            if (field.required && (value === undefined || value === null || value === '')) throw new Error(`缺少策略参数：${field.fieldName}`)
-            if (value !== undefined && value !== null && field.enumValuesJson && !JSON.parse(field.enumValuesJson).includes(value)) throw new Error(`策略参数不在当前枚举中：${field.fieldName}`)
+          const { value: policyConfigKey, inputMode } = choices[0]
+          if (inputMode && inputMode !== 'PARAMETERS') throw new Error('当前配置不支持参数方式，请先核对真实配置合同')
+          if (legacy && (policyConfigKey !== 'ACL' || inputMode !== 'PARAMETERS')) throw new Error('所选配置不支持 aclAdd 简化输入')
+          if (business && inputMode !== 'PARAMETERS') throw new Error('无法核实当前 ACL 配置支持参数方式')
+          const fieldResponse = simple ? await call('ingest', 'get_admin_dispatch_task_input_fields', { ...lookup, policyConfigKey }, true) : fields
+          const liveFields = business ? aclContractRows(fieldResponse, '实时 ACL 字段合同') : rows(fieldResponse)
+          const payload = aclAddresses ? aclPayload(acl, aclAddresses) : change.payload
+          if (business) validateAclFields(liveFields, payload)
+          else {
+            if (legacy && Object.keys(payload).some(key => liveFields.filter((field: any) => field.fieldName === key).length !== 1)) {
+              throw new Error('所选设备的实时 ACL 字段合同与 aclAdd 不匹配，不进行预览')
+            }
+            for (const field of liveFields) {
+              const value = Object.hasOwn(payload, field.fieldName) ? payload[field.fieldName] : undefined
+              if (field.required && (value === undefined || value === null || value === '')) throw new Error(`缺少策略参数：${field.fieldName}`)
+              if (value !== undefined && value !== null && field.enumValuesJson && !JSON.parse(field.enumValuesJson).includes(value)) throw new Error(`策略参数不在当前枚举中：${field.fieldName}`)
+            }
           }
           return { ...change, payload, policyConfigKey, vendor: device.vendor, deviceType: device.deviceType }
         })
