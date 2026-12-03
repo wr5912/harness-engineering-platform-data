@@ -150,31 +150,32 @@
         "flowDigest": "f3470d2209c33868288fc18e819e3e965d125ad8a7487bfc90ca6cdaf2b8b025"
       },
       "implementationDigest": "55a565903ba1c34d1b49fd6f6fe046dbf4795b92b7f02ed01cd26fdc08c0ece8"
+    },
+    {
+      "versionId": "622e7ddfdbe7cef4b4efc2338fc4c603c8a479e57b1dfffef443c6da74c29c07",
+      "publishedAt": "2026-12-03T05:53:32.566Z",
+      "config": {
+        "toolName": "submit_threat_judgement",
+        "title": "提交威胁研判",
+        "description": "接收精简研判及冻结编号，由编排还原原始证据、渲染报告并按原研判号回写 SOC。",
+        "connectionId": "platform-compositions",
+        "readonly": false,
+        "workflow": "threat-judgement-submit",
+        "connections": {
+          "correlate": "ai-soc-correlate",
+          "detect": "ai-soc-detect",
+          "event": "ai-soc-event",
+          "master": "ai-soc-master",
+          "ingest": "ai-soc-ingest",
+          "graph": "ai-soc-graph"
+        },
+        "kind": "workflow",
+        "engine": "lfx",
+        "flowDigest": "69cb75b8f3c560e917e6b65afb9155090fb660eb47d42d8f701a21a8dde9efcb"
+      }
     }
   ],
   "published": {
-    "toolName": "submit_threat_judgement",
-    "title": "提交威胁研判",
-    "description": "校验原取证会话、证据指纹和结构化研判，归档报告并按原研判号回写 SOC。",
-    "connectionId": "platform-compositions",
-    "readonly": false,
-    "implementation": "55a565903ba1c34d1b49fd6f6fe046dbf4795b92b7f02ed01cd26fdc08c0ece8",
-    "workflow": "threat-judgement-submit",
-    "connections": {
-      "correlate": "ai-soc-correlate",
-      "detect": "ai-soc-detect",
-      "event": "ai-soc-event",
-      "master": "ai-soc-master",
-      "ingest": "ai-soc-ingest",
-      "graph": "ai-soc-graph"
-    },
-    "kind": "workflow",
-    "engine": "lfx",
-    "flowDigest": "f3470d2209c33868288fc18e819e3e965d125ad8a7487bfc90ca6cdaf2b8b025",
-    "publishedAt": "2026-12-03T01:37:36.899Z"
-  },
-  "publishedVersionId": "ce4cfe2f70a544eae5f41ee4414a24184cfc03b5f42561a92daf2fd58a5b7040",
-  "draft": {
     "toolName": "submit_threat_judgement",
     "title": "提交威胁研判",
     "description": "接收精简研判及冻结编号，由编排还原原始证据、渲染报告并按原研判号回写 SOC。",
@@ -190,6 +191,9 @@
       "graph": "ai-soc-graph"
     },
     "kind": "workflow",
-    "engine": "lfx"
-  }
+    "engine": "lfx",
+    "flowDigest": "69cb75b8f3c560e917e6b65afb9155090fb660eb47d42d8f701a21a8dde9efcb",
+    "publishedAt": "2026-12-03T05:53:32.566Z"
+  },
+  "publishedVersionId": "622e7ddfdbe7cef4b4efc2338fc4c603c8a479e57b1dfffef443c6da74c29c07"
 }

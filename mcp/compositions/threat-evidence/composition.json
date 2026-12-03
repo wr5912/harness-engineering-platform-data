@@ -125,31 +125,32 @@
         "flowDigest": "b258cfd20c06bf5a3432b42d92c97879b71449143d8e743c3299832e0044cc12"
       },
       "implementationDigest": "01e825e02fad40cbfb1259df006c182323a19a239f1b304de8852b886e8d0af9"
+    },
+    {
+      "versionId": "1514ea49511a4da9bc4c174b6de381632fd4a5a8b2d97d0a40e1fb89332ae47a",
+      "publishedAt": "2026-12-03T05:53:32.543Z",
+      "config": {
+        "toolName": "prepare_threat_evidence",
+        "title": "准备威胁研判证据",
+        "description": "认领并冻结单个事件的证据，返回同案研判所需的证据编号和处置目标编号。",
+        "connectionId": "platform-compositions",
+        "readonly": false,
+        "workflow": "threat-evidence",
+        "connections": {
+          "correlate": "ai-soc-correlate",
+          "detect": "ai-soc-detect",
+          "event": "ai-soc-event",
+          "master": "ai-soc-master",
+          "ingest": "ai-soc-ingest",
+          "graph": "ai-soc-graph"
+        },
+        "kind": "workflow",
+        "engine": "lfx",
+        "flowDigest": "44edacfc36a3c966532d3d75b51eb28b004374408cea1c11d9270338f81aae5b"
+      }
     }
   ],
   "published": {
-    "toolName": "prepare_threat_evidence",
-    "title": "准备威胁研判证据",
-    "description": "认领单个已确认事件，按名单和五源证据选择研判路径，冻结同案证据并返回运行标识。",
-    "connectionId": "platform-compositions",
-    "readonly": false,
-    "implementation": "01e825e02fad40cbfb1259df006c182323a19a239f1b304de8852b886e8d0af9",
-    "workflow": "threat-evidence",
-    "connections": {
-      "correlate": "ai-soc-correlate",
-      "detect": "ai-soc-detect",
-      "event": "ai-soc-event",
-      "master": "ai-soc-master",
-      "ingest": "ai-soc-ingest",
-      "graph": "ai-soc-graph"
-    },
-    "kind": "workflow",
-    "engine": "lfx",
-    "flowDigest": "b258cfd20c06bf5a3432b42d92c97879b71449143d8e743c3299832e0044cc12",
-    "publishedAt": "2026-12-03T01:38:26.807Z"
-  },
-  "publishedVersionId": "d442c12d3a73033933e91cbbab890e99ff1dd663b828489ede9e1533ea4b8760",
-  "draft": {
     "toolName": "prepare_threat_evidence",
     "title": "准备威胁研判证据",
     "description": "认领并冻结单个事件的证据，返回同案研判所需的证据编号和处置目标编号。",
@@ -165,6 +166,9 @@
       "graph": "ai-soc-graph"
     },
     "kind": "workflow",
-    "engine": "lfx"
-  }
+    "engine": "lfx",
+    "flowDigest": "44edacfc36a3c966532d3d75b51eb28b004374408cea1c11d9270338f81aae5b",
+    "publishedAt": "2026-12-03T05:53:32.543Z"
+  },
+  "publishedVersionId": "1514ea49511a4da9bc4c174b6de381632fd4a5a8b2d97d0a40e1fb89332ae47a"
 }

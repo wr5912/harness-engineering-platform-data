@@ -3,7 +3,10 @@ import { createHash, randomUUID } from 'node:crypto'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import test from 'node:test'
+import { readCompositions } from '../../../../../../harness-engineering-platform/platform/plugin/src/mcp/compositions.ts'
+import { resolveComposition } from '../../../../../../harness-engineering-platform/platform/plugin/src/mcp/composition-version.ts'
 import { fixedOperation, operations } from '../soc.ts'
 import { evidenceReferences, prepareEvidence, restoreEvidenceValues, submitJudgement } from '../split.ts'
 import { algorithmSource, startWorker } from '../worker.ts'
@@ -54,6 +57,52 @@ function fixture(options = {}) {
   })
   return { calls, soc }
 }
+
+const lfxTest = { skip: !process.env.HEP_LFX_PYTHON, timeout: 90_000 }
+
+function publishedRunner(soc) {
+  const root = fileURLToPath(new URL('../../../..', import.meta.url))
+  const { catalog } = readCompositions(join(root, 'mcp/compositions.json'))
+  const terminal = new Map()
+  const signal = AbortSignal.timeout(80_000)
+  return async (id, input, inputArtifact) => {
+    const { published } = catalog.compositions.find(entry => entry.id === id)
+    const { config, workflow } = await resolveComposition(root, published, catalog, { lfxAdapter: soc }, { published: true })
+    const runId = 'run-' + randomUUID()
+    const context = {
+      runId, signal, sessionScoped: true, nodeId: 'root', call: fn => fn(), progress() {}, inputArtifact,
+      shared: await workflow.prepare(input, config, signal),
+      async once(key, call) {
+        if (!terminal.has(key)) terminal.set(key, { state: 'responded', runId, result: await call() })
+        return terminal.get(key)
+      },
+    }
+    const result = await workflow.execute(input, config, context)
+    return { result, artifacts: await workflow.artifacts(result, context) }
+  }
+}
+
+test('现行 LFX 冻结图交接同案快照，重复提交只回写一次', lfxTest, async () => {
+  const { calls, soc } = fixture()
+  const execute = publishedRunner(soc)
+  const evidence = await execute('threat-evidence', { incident_id: FIRST })
+  assert.equal(evidence.result.status, 'fast')
+  const [snapshot] = evidence.artifacts
+  assert.equal(snapshot.internal, true)
+  const input = { run_id: evidence.result.run_id, outcome: { kind: 'fast' } }
+  const read = (id, name, run) => {
+    assert.deepEqual([id, name, run ?? input.run_id], ['threat-evidence', snapshot.id, evidence.result.run_id])
+    return snapshot
+  }
+  const submitted = await execute('threat-judgement-submit', input, read)
+  assert.equal(submitted.result.status, 'completed')
+  const replay = await execute('threat-judgement-submit', input, read)
+  assert.equal(replay.result.status, 'duplicate')
+  const writes = calls.filter(([name]) => [WRITE, FAIL].includes(name))
+  assert.equal(writes.length, 1)
+  assert.equal(writes[0][0], WRITE)
+  assert.equal(submitted.artifacts[0].body, writes[0][1].body.reportHtml)
+})
 
 test('冻结进程只可提交本案路径参数，或同一研判的对象正文', () => {
   const request = (name, args) => ({ resource: 'ai_soc_correlate', tool: `ai_soc_correlate__${name}`, args })
@@ -117,9 +166,9 @@ test('精简研判从同案冻结证据还原事实和目标，拒绝不存在�
   assert.deepEqual(outcome.judgement.rule_optimization_suggestions, [])
 })
 
-test('精简研判只修正原校验回执指定字段，同案报告与 SOC 回写一致', async () => {
-  const { soc, calls } = fixture(), submit = submitJudgement(soc)
-  const signal = AbortSignal.timeout(20_000)
+test('现行 LFX 冻结图只修正原校验回执指定字段，同案报告与 SOC 回写一致', lfxTest, async () => {
+  const { soc, calls } = fixture()
+  const submit = publishedRunner(soc)
   const run_id = `run-${randomUUID()}`
   const evidence = { unified_event_id: FIRST, event_snapshot: { judgement_target: { claim_type: '连接核查' } },
     enriched_context: { graph: { path_hints: [{ src_ip: '192.0.2.10', dst_ip: '198.51.100.21', dst_ports: [443] }] } } }
@@ -130,34 +179,18 @@ test('精简研判只修正原校验回执指定字段，同案报告与 SOC 回
     fingerprints: Object.fromEntries(Object.values(config.connections).map(value => [value, value])),
     run: { schema_version: '1.0', incident_id: FIRST, run_id, judgement_id: `judgement-${FIRST}`, route: 'five_source',
       model: null, report_revision: 1, status: 'evidence_ready', input_sha256: createHash('sha256').update(raw).digest('hex') } }
-  const once = new Map(), repairs = new Map()
+  const repairs = new Map()
   async function execute(outcome) {
-    const delivery = { shared: await submit.prepare({}, config, signal), signal, sessionScoped: true,
-      runId: `run-${randomUUID()}`, nodeId: 'result', call: fn => fn(), progress() {},
-      inputArtifact(id, name, referencedRun) {
-        if (id === 'threat-evidence') {
-          assert.equal(name, 'threat-evidence-snapshot')
-          return { body: JSON.stringify(snapshot) }
-        }
-        assert.deepEqual([id, name], ['threat-judgement-submit', 'threat-judgement-repair'])
-        return repairs.get(referencedRun)
-      },
-      async once(key, call) {
-        if (!once.has(key)) once.set(key, { state: 'responded', runId: delivery.runId, result: await call() })
-        return once.get(key)
-      } }
-    const nodes = submit.components
-    const loaded = await nodes.loadSnapshot({ run_id, outcome }, config, delivery)
-    const validated = await nodes.validate(loaded, config, delivery)
-    let result
-    if (validated.phase === 'invalid') result = nodes.finishInvalid(validated, config, delivery)
-    else {
-      const written = await nodes.write(validated, config, delivery)
-      result = (written.phase === 'prior' ? nodes.finishPrior : nodes.deliver)(written, config, delivery)
-    }
-    const artifacts = submit.artifacts(result, delivery)
-    for (const artifact of artifacts.filter(item => item.internal)) repairs.set(delivery.runId, artifact)
-    return { result, artifacts }
+    const delivery = await submit('threat-judgement-submit', { run_id, outcome }, (id, name, referencedRun) => {
+      if (id === 'threat-evidence') {
+        assert.equal(name, 'threat-evidence-snapshot')
+        return { body: JSON.stringify(snapshot) }
+      }
+      assert.deepEqual([id, name], ['threat-judgement-submit', 'threat-judgement-repair'])
+      return repairs.get(referencedRun)
+    })
+    for (const artifact of delivery.artifacts.filter(item => item.internal)) repairs.set(delivery.result.run_id, artifact)
+    return delivery
   }
   const action = { target_ref: 'T999', action: '核查目标连接', priority: 'P2', reason: '已观察到目标连接' }
   const failed = await execute({ kind: 'result_v2', decision: { verdict: '可疑', primary_result: '证据不足',

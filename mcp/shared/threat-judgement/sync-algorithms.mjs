@@ -7,10 +7,15 @@ const [repository, mode, source, ...extra] = process.argv.slice(2)
 if (!repository || !['--write', '--check'].includes(mode) || !/^(?:candidate|[0-9a-f]{40})$/.test(source ?? '') || extra.length) {
   throw new Error('用法：node mcp/shared/threat-judgement/sync-algorithms.mjs <业务仓> --write|--check candidate|<完整提交>')
 }
-const path = 'agents/security-operations-expert/dsh/managed/threat-judgement'
+const agent = 'agents/security-operations-expert'
+const path = `${agent}/assets/threat-judgement`
 const git = (...args) => execFileSync('git', ['-C', repository, ...args])
 const head = git('rev-parse', 'HEAD').toString().trim()
-const read = leaf => source === 'candidate' ? readFileSync(join(resolve(repository), path, leaf)) : git('show', `${source}:${path}/${leaf}`)
+// 旧冻结包的来源提交仍从迁移前的路径核对。
+const sourcePath = source === 'candidate' || git('ls-tree', source, '--', path).length
+  ? path : `${agent}/dsh/managed/threat-judgement`
+const read = leaf => source === 'candidate' ? readFileSync(join(resolve(repository), sourcePath, leaf))
+  : git('show', `${source}:${sourcePath}/${leaf}`)
 const files = [
   'composition_pipeline.py', 'domain_projection.py', 'entity_references.py',
   'evidence_collection.py', 'fact_attributes.py', 'fast_classification.py', 'forced_output_contract.py',
