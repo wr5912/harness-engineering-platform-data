@@ -148,5 +148,23 @@
     "flowDigest": "b258cfd20c06bf5a3432b42d92c97879b71449143d8e743c3299832e0044cc12",
     "publishedAt": "2026-12-03T01:38:26.807Z"
   },
-  "publishedVersionId": "d442c12d3a73033933e91cbbab890e99ff1dd663b828489ede9e1533ea4b8760"
+  "publishedVersionId": "d442c12d3a73033933e91cbbab890e99ff1dd663b828489ede9e1533ea4b8760",
+  "draft": {
+    "toolName": "prepare_threat_evidence",
+    "title": "准备威胁研判证据",
+    "description": "认领并冻结单个事件的证据，返回同案研判所需的证据编号和处置目标编号。",
+    "connectionId": "platform-compositions",
+    "readonly": false,
+    "workflow": "threat-evidence",
+    "connections": {
+      "correlate": "ai-soc-correlate",
+      "detect": "ai-soc-detect",
+      "event": "ai-soc-event",
+      "master": "ai-soc-master",
+      "ingest": "ai-soc-ingest",
+      "graph": "ai-soc-graph"
+    },
+    "kind": "workflow",
+    "engine": "lfx"
+  }
 }

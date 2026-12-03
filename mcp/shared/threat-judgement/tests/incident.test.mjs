@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import test from 'node:test'
 import { fixedOperation, operations } from '../soc.ts'
 import { evidenceReferences, prepareEvidence, restoreEvidenceValues, submitJudgement } from '../split.ts'
-import { startWorker } from '../worker.ts'
+import { algorithmSource, startWorker } from '../worker.ts'
 
 const FIRST = 'INC-20261010-000001'
 const SECOND = 'INC-20261010-000002'
@@ -98,6 +98,86 @@ test('仅从同案冻结路径补充原值，保留错误的显式值供校验�
     .every(({ preview }, i, all) => all.length === 10 && preview.length === 121))
 })
 
+test('精简研判从同案冻结证据还原事实和目标，拒绝不存在的目标编号', () => {
+  const destination = { ip: '198.51.100.21', port: 443 }
+  const frozen = { unified_event_id: FIRST, event_snapshot: { judgement_target: { claim_type: '连接核查' } },
+    enriched_context: { graph: { path_hints: [{ src_ip: '192.0.2.10', dst_ip: destination.ip, dst_ports: [443] }] } } }
+  const snapshot = { route: 'full', targets: [{ ref: 'T001', ...destination }],
+    references: evidenceReferences(frozen.enriched_context), files: { 'five-source-output.json': JSON.stringify(frozen) } }
+  const decision = { verdict: '可疑', primary_result: '证据不足', confidence_score: 0.5, summary: '存在连接。归因仍缺乏证据。',
+    facts: [{ ref: 'R002', text: '已观察到目标连接' }],
+    actions: [{ target_ref: 'T001', action: '核查目标连接', priority: 'P2', reason: '已观察到目标连接' }] }
+  const invalid = { kind: 'result_v2', decision: { ...decision, actions: [{ ...decision.actions[0], target_ref: 'T002' }] } }
+  assert.throws(() => restoreEvidenceValues(snapshot, invalid), /T002/u)
+  const outcome = { kind: 'result_v2', decision }
+  restoreEvidenceValues(snapshot, outcome)
+  assert.deepEqual(outcome.judgement.primary_claim, { type: '连接核查', result: '证据不足' })
+  assert.deepEqual(outcome.judgement.verified_facts, [{ id: 'F01', fact: '已观察到目标连接', source: 'graph' }])
+  assert.deepEqual(outcome.judgement.recommended_actions[0].target, destination)
+  assert.deepEqual(outcome.judgement.rule_optimization_suggestions, [])
+})
+
+test('精简研判只修正原校验回执指定字段，同案报告与 SOC 回写一致', async () => {
+  const { soc, calls } = fixture(), submit = submitJudgement(soc)
+  const signal = AbortSignal.timeout(20_000)
+  const run_id = `run-${randomUUID()}`
+  const evidence = { unified_event_id: FIRST, event_snapshot: { judgement_target: { claim_type: '连接核查' } },
+    enriched_context: { graph: { path_hints: [{ src_ip: '192.0.2.10', dst_ip: '198.51.100.21', dst_ports: [443] }] } } }
+  const raw = JSON.stringify(evidence)
+  const snapshot = { contract: 1, algorithm: algorithmSource.sha256, route: 'full',
+    files: { 'five-source-output.json': raw }, references: evidenceReferences(evidence.enriched_context),
+    targets: [{ ref: 'T001', ip: '198.51.100.21', port: 443 }],
+    fingerprints: Object.fromEntries(Object.values(config.connections).map(value => [value, value])),
+    run: { schema_version: '1.0', incident_id: FIRST, run_id, judgement_id: `judgement-${FIRST}`, route: 'five_source',
+      model: null, report_revision: 1, status: 'evidence_ready', input_sha256: createHash('sha256').update(raw).digest('hex') } }
+  const once = new Map(), repairs = new Map()
+  async function execute(outcome) {
+    const delivery = { shared: await submit.prepare({}, config, signal), signal, sessionScoped: true,
+      runId: `run-${randomUUID()}`, nodeId: 'result', call: fn => fn(), progress() {},
+      inputArtifact(id, name, referencedRun) {
+        if (id === 'threat-evidence') {
+          assert.equal(name, 'threat-evidence-snapshot')
+          return { body: JSON.stringify(snapshot) }
+        }
+        assert.deepEqual([id, name], ['threat-judgement-submit', 'threat-judgement-repair'])
+        return repairs.get(referencedRun)
+      },
+      async once(key, call) {
+        if (!once.has(key)) once.set(key, { state: 'responded', runId: delivery.runId, result: await call() })
+        return once.get(key)
+      } }
+    const nodes = submit.components
+    const loaded = await nodes.loadSnapshot({ run_id, outcome }, config, delivery)
+    const validated = await nodes.validate(loaded, config, delivery)
+    let result
+    if (validated.phase === 'invalid') result = nodes.finishInvalid(validated, config, delivery)
+    else {
+      const written = await nodes.write(validated, config, delivery)
+      result = (written.phase === 'prior' ? nodes.finishPrior : nodes.deliver)(written, config, delivery)
+    }
+    const artifacts = submit.artifacts(result, delivery)
+    for (const artifact of artifacts.filter(item => item.internal)) repairs.set(delivery.runId, artifact)
+    return { result, artifacts }
+  }
+  const action = { target_ref: 'T999', action: '核查目标连接', priority: 'P2', reason: '已观察到目标连接' }
+  const failed = await execute({ kind: 'result_v2', decision: { verdict: '可疑', primary_result: '证据不足',
+    confidence_score: 0.5, summary: '存在连接。归因仍缺乏证据。', facts: [{ ref: 'R002', text: '已观察到目标连接' }],
+    path: [{ description: '观察到目标连接', refs: ['R002'] }], actions: [action] } })
+  assert.equal(failed.result.status, 'validation_failed')
+  assert.equal(failed.result.repair_field, 'actions')
+  assert.equal(calls.length, 0)
+  const repair = { kind: 'repair_v2', failed_run_id: failed.result.run_id,
+    patch: { actions: [{ ...action, target_ref: 'T001' }] } }
+  await assert.rejects(execute({ ...repair, patch: { facts: [] } }), /校验回执/u)
+  const completed = await execute(repair)
+  assert.equal(completed.result.status, 'completed', JSON.stringify(completed.result))
+  await assert.rejects(execute(repair), /已受理修正/u)
+  const writes = calls.filter(([name]) => [WRITE, FAIL].includes(name))
+  assert.equal(writes.length, 1)
+  assert.equal(writes[0][0], WRITE)
+  assert.equal(writes[0][1].body.reportHtml, completed.artifacts.find(item => item.id === `report-${run_id}`).body)
+})
+
 test('拆分流程冻结快判，错误引用无写入，终态只回写一次并保留回执未知', async () => {
   for (const lostWrite of [false, true]) {
     const f = fixture({ lostWrite }), prepare = prepareEvidence(f.soc), submit = submitJudgement(f.soc)
@@ -133,7 +213,7 @@ test('拆分流程冻结快判，错误引用无写入，终态只回写一次�
       const finish = written.phase === 'prior' ? submit.components.finishPrior : submit.components.deliver
       return { result: finish(written, config, delivery), delivery }
     }
-    await assert.rejects(execute({ ...input, outcome: { kind: 'result', evidence_sha256: '0'.repeat(64) } }), /证据指纹/)
+    await assert.rejects(execute({ ...input, run_id: `run-${randomUUID()}` }), /冻结证据/)
     await assert.rejects(execute(input, '0'.repeat(64)), /算法/)
     const validation = await execute({ ...input, outcome: { kind: 'failure', reason: 'NoValidJudgement' } })
     assert.equal(validation.result.status, 'validation_failed')

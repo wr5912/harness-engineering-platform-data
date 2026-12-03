@@ -162,6 +162,24 @@
     "expires": "2026-12-03"
   },
   {
+    "id": "C-REV-01",
+    "path": "mcp/compositions/threat-evidence/src/index.ts",
+    "reason": "候选组合由同步工具生成，内嵌冻结的业务算法供隔离执行。以共享源码和生成后的冻结解析校验为准，发布复核时检查能否按生成资产归类。",
+    "expires": "2026-12-15"
+  },
+  {
+    "id": "C-REV-01",
+    "path": "mcp/compositions/threat-judgement-submit/src/index.ts",
+    "reason": "候选组合由同步工具生成，内嵌冻结的业务算法供隔离执行。以共享源码和生成后的冻结解析校验为准，发布复核时检查能否按生成资产归类。",
+    "expires": "2026-12-15"
+  },
+  {
+    "id": "C-REV-01",
+    "path": "mcp/shared/threat-judgement/split.ts",
+    "reason": "精简研判提交需在同一次校验中复原证据引用与处置端点，隔离组合生成时内联同一共享源码。限期复核函数长度和生成副本的重复计数。",
+    "expires": "2026-12-15"
+  },
+  {
     "id": "C-TEST-01",
     "path": "mcp/compositions/asset-discovery/tests/discovery-native.offline.test.mjs",
     "reason": "原生资产发现整链依赖程序提交 b024d345 的 detail_nodes.discovery、progress.discovery 与产物 offset 分页。本分支实测可完成原 Run，平台仍未提供这些合同。保留完整用例，待程序合同可用后接回常规套件。",

@@ -10,9 +10,9 @@ const snapshotId = 'threat-evidence-snapshot'
 const previousEvidenceAlgorithms = [
   '1b84c40f966994163dceb4bf8f7939ff7f133003ca5d63204da2073681fcaa32',
   '63d0ef8adfa2911ea7dad98bbfdd650b458653f325ed075e191d2a5f3015fd38',
+  '403c3920fb3a14e1ad8ad87cf23e1862a6e690b3af28cb409b35a24beae124a6',
 ]
 const factSources = ['graph', 'edr_detail', 'asset', 'threat_intel', 'history']
-const json = { type: 'object', additionalProperties: true }
 const outputSchema = {
   type: 'object', required: ['run_id', 'status'],
   properties: { run_id: runId, status: { type: 'string' } }, additionalProperties: true,
@@ -20,10 +20,10 @@ const outputSchema = {
 type Value = Record<string, any>
 type SplitContext = Context & {
   sessionScoped?: true
-  inputArtifact?(compositionId: string, artifactId: string): { body: string }
+  inputArtifact?(compositionId: string, artifactId: string, runId?: string): { body: string }
   once?(key: string, call: () => Promise<unknown>): Promise<{ runId?: string; state: string; result?: unknown }>
 }
-type SplitState = Context['shared'] & { evidence?: Value }
+type SplitState = Context['shared'] & { evidence?: Value; repair?: Value }
 type Case = {
   incident: Incident
   snapshot?: Value
@@ -159,7 +159,7 @@ export function prepareEvidence(soc: Soc, readConcurrency = 2) {
         shared.evidence = { id: snapshotId, filename: 'threat-evidence.json', contentType: 'application/json', internal: true, body }
         receipt(snapshot.route, context, incident)
         return { ...info(incident), status: snapshot.route, judgement_id: incident.judgement_id,
-          ...(evidence ? { evidence, evidence_references: references, evidence_sha256: snapshot.run.input_sha256,
+          ...(evidence ? { evidence, evidence_references: references, target_references: snapshot.targets ?? [], evidence_sha256: snapshot.run.input_sha256,
             low_confidence_threshold: snapshot.threshold } : {}),
           ...(snapshot.route === 'fast' ? { verdict: snapshot.run.result.verdict } : {}),
           ...(snapshot.route === 'failure' ? { error_code: snapshot.run.error_type ?? 'EvidenceUnavailable' } : {}) }
@@ -175,8 +175,48 @@ const choice = (kind: string, required: string[] = [], properties: Value = {}) =
   type: 'object', additionalProperties: false,
   required: ['kind', ...required], properties: { kind: { type: 'string', const: kind }, ...properties },
 })
-const evidenceDigest = { type: 'string', pattern: '^[a-f0-9]{64}$' }
 const failureReason = { type: 'string', enum: ['EvidenceUnavailable', 'ModelUnavailable', 'NoValidJudgement'] }
+const text = { type: 'string', minLength: 1, maxLength: 800 }
+const score = { type: 'number', minimum: 0, maximum: 1 }
+const evidenceRef = { type: 'string', pattern: '^R[0-9]{3}$' }
+const list = (items: Value, maxItems: number) => ({ type: 'array', items, maxItems })
+const shape = (properties: Value, required = Object.keys(properties)) => ({
+  type: 'object', additionalProperties: false, properties, required,
+})
+const detail = {
+  facts: list(shape({ ref: evidenceRef, text }), 8),
+  claims: list(shape({ claim: text, refs: { ...list(evidenceRef, 6), minItems: 1 }, weight: score }), 8),
+  counter: list(shape({ claim: text, fact: text, ref: evidenceRef }), 8),
+  path: list(shape({ description: text, refs: { ...list(evidenceRef, 8), minItems: 1 } }), 8),
+  next_steps: list(shape({ technique: text, technique_name: text, description: text }), 3),
+  actions: list(shape({ action: text, target_ref: { type: 'string', pattern: '^T[0-9]{3}$' },
+    priority: { type: 'string', enum: ['P1', 'P2', 'P3'] }, reason: text }), 2),
+  attack_stage: text, technique: text, technique_name: text, uncertainty: text,
+  secondary: shape({ type: text, description: text }),
+}
+const decisionSchema = shape({
+  verdict: { type: 'string', enum: ['真实告警', '误报', '可疑'] },
+  primary_result: { type: 'string', enum: ['支持', '反驳', '证据不足'] },
+  confidence_score: score, summary: text, ...detail,
+}, ['verdict', 'primary_result', 'confidence_score', 'summary'])
+const repairId = 'threat-judgement-repair'
+const suggestions = shape({
+  items: list(shape({
+    rule_level: { type: 'string', enum: ['检测规则', '关联规则'] },
+    suggestion: text, impact_scope: text, evidence_refs: { ...list(text, 6), minItems: 1 },
+  }), 2),
+  no_suggestion_reason: shape({ kind: { type: 'string', enum: ['data_insufficient', 'no_rule_issue', 'no_safe_adjustment'] }, detail: text }),
+}, ['items'])
+const outcomes = [
+  choice('fast'),
+  choice('result_v2', ['decision'], { decision: decisionSchema, suggestions }),
+  choice('repair_v2', ['failed_run_id', 'patch'], {
+    failed_run_id: runId, patch: { ...shape({
+      facts: detail.facts, claims: detail.claims, counter: detail.counter, path: detail.path, actions: detail.actions,
+    }, []), minProperties: 1, maxProperties: 1 },
+  }),
+  choice('failure', ['reason'], { reason: failureReason }),
+]
 
 export function evidenceReferences(evidence: Value | undefined) {
   const references: Array<{ ref: string; source: string; field: string; preview: string | number | boolean }> = []
@@ -202,15 +242,59 @@ export function evidenceReferences(evidence: Value | undefined) {
 }
 
 export function restoreEvidenceValues(snapshot: Value, outcome: Value) {
-  if (snapshot.route !== 'full' || outcome.kind !== 'result') return
+  if (snapshot.route !== 'full' || !['result', 'result_v2', 'repair_v2'].includes(outcome.kind)) return
   const frozen = JSON.parse(snapshot.files['five-source-output.json'])
   const evidence = frozen.enriched_context
+  const index = new Map<string, Value>(snapshot.references?.map((row: Value) => [row.ref, row]) ?? [])
+  if (outcome.kind !== 'result') {
+    const decision = outcome.decision
+    function factRef(ref: string, field: string) {
+      const saved = index.get(ref)
+      if (!saved) throw new Error(`${field} 引用的证据编号 ${ref} 未在本次取证登记`)
+      return saved
+    }
+    function reference(ref: string, field: string) {
+      const { source, field: path } = factRef(ref, field)
+      return { source, field: path }
+    }
+    const ids = new Map<string, string>()
+    const facts = (decision.facts ?? []).map(({ ref, text }: Value, offset: number) => {
+      if (ids.has(ref)) throw new Error(`事实重复引用 ${ref}`)
+      const id = `F${String(offset + 1).padStart(2, '0')}`
+      ids.set(ref, id)
+      return { id, fact: text, source: factRef(ref, 'verified_facts').source }
+    })
+    const path = (decision.path ?? []).map(({ description, refs }: Value) => ({ description, fact_refs: refs.map((ref: string) => {
+      if (!ids.has(ref)) throw new Error(`已观察路径引用的 ${ref} 未列入 facts`)
+      return ids.get(ref)
+    }) }))
+    outcome.judgement = {
+      verdict: decision.verdict, primary_claim: { result: decision.primary_result }, confidence_score: decision.confidence_score,
+      reasoning_summary: decision.summary, verified_facts: facts, uncertainty_notes: decision.uncertainty ?? null,
+      secondary_findings: decision.secondary ?? null, attack_stage: decision.attack_stage ?? null,
+      technique: decision.technique ?? null, technique_name: decision.technique_name ?? null,
+      key_claims: (decision.claims ?? []).map(({ claim, refs, weight }: Value) => ({
+        claim, result: '支持', weight, evidence: refs.map((ref: string) => reference(ref, 'key_claims')),
+      })),
+      counter_evidence: (decision.counter ?? []).map(({ claim, fact, ref }: Value) => ({
+        claim, fact, ...reference(ref, 'counter_evidence'),
+      })),
+      attack_chain_speculation: { current_stage: decision.attack_stage ?? null, observed_path: path,
+        possible_next_steps: decision.next_steps ?? [], supporting_evidence: [...new Set(path.flatMap((node: Value) => node.fact_refs))] },
+      rule_optimization_suggestions: [],
+      recommended_actions: (decision.actions ?? []).map(({ target_ref, ...action }: Value) => {
+        const row = snapshot.targets?.find((target: Value) => target.ref === target_ref)
+        if (!row) throw new Error(`处置目标编号 ${target_ref} 未在本次取证登记`)
+        const { ref, ...target } = row
+        return { ...action, target }
+      }),
+    }
+  }
   const judgement = outcome.judgement
   if (!Object.hasOwn(judgement, 'unified_event_id')) judgement.unified_event_id = frozen.unified_event_id
   if (judgement.primary_claim && !Object.hasOwn(judgement.primary_claim, 'type'))
     judgement.primary_claim.type = frozen.event_snapshot?.judgement_target?.claim_type
   const { key_claims, counter_evidence } = judgement
-  const index = new Map<string, Value>(snapshot.references?.map((row: Value) => [row.ref, row]) ?? [])
   const refs = [
     ...(Array.isArray(key_claims) ? key_claims.flatMap(claim => Array.isArray(claim?.evidence) ? claim.evidence : []) : []),
     ...(Array.isArray(counter_evidence) ? counter_evidence : []),
@@ -255,15 +339,12 @@ export function submitJudgement(soc: Soc) {
       run_id: runId,
       outcome: {
         type: 'object',
-        description: 'JSON 对象。result 提交同次证据指纹和研判，优先引用取证回执的 ref；也可填 source 和 field，原值由编排读取。fast 使用名单结论，failure 填写失败原因。',
-        properties: { kind: { type: 'string', enum: ['result', 'fast', 'failure'] }, evidence_sha256: evidenceDigest,
-          judgement: json, suggestions: json, reason: failureReason },
+        description: 'JSON 对象。result_v2 只提交研判判断和本次冻结编号。repair_v2 使用明确失败的提交 Run，仅修正回执指定字段。fast 使用名单结论，failure 填写失败原因。',
+        properties: Object.assign({}, ...outcomes.map(({ properties }) => properties), {
+          kind: { type: 'string', enum: outcomes.map(item => item.properties.kind.const) },
+        }),
         required: ['kind'],
-        oneOf: [
-          choice('fast'),
-          choice('result', ['evidence_sha256', 'judgement'], { evidence_sha256: evidenceDigest, judgement: json, suggestions: json }),
-          choice('failure', ['reason'], { reason: failureReason }),
-        ],
+        oneOf: outcomes,
       },
     } },
     components: {
@@ -276,11 +357,22 @@ export function submitJudgement(soc: Soc) {
             const id = connection(config, alias)
             return snapshot.fingerprints[id] !== context.shared.fingerprints[id]
           })) throw new Error('冻结证据、算法或 SOC 来源不匹配，请核对原运行')
-        if (input.outcome.kind === 'result' && input.outcome.evidence_sha256 !== snapshot.run.input_sha256) {
-          throw new Error('研判结果引用的证据指纹与原运行不符')
+        const outcome = structuredClone(input.outcome)
+        if (outcome.kind === 'repair_v2') {
+          const saved = JSON.parse(context.inputArtifact('threat-judgement-submit', repairId, outcome.failed_run_id).body)
+          if (saved.prepare_run_id !== input.run_id || saved.evidence_sha256 !== snapshot.run.input_sha256
+            || Object.keys(outcome.patch).length !== 1 || !Object.hasOwn(outcome.patch, saved.field)) {
+            throw new Error('修正参数必须匹配同案原提交及其校验回执')
+          }
+          const repair = await context.once(`repair:${outcome.failed_run_id}`, async () => true)
+          if (repair.state !== 'responded' || repair.runId !== context.runId)
+            throw new Error('这次校验失败已受理修正，请回查原提交运行')
+          outcome.decision = { ...saved.decision, ...outcome.patch }
+          outcome.suggestions = saved.suggestions
         }
+        if (outcome.suggestions) outcome.suggestions.incident_id = snapshot.run.incident_id
         const incident: Incident = { ...snapshot.run, phase: 'write', claim_status: 'claimed', writes: new Set() }
-        await cases.open(incident, config, context, { snapshot, outcome: input.outcome })
+        await cases.open(incident, config, context, { snapshot, outcome })
         return receipt('snapshot_loaded', context, incident)
       },
       async validate(_input: Value, _config: Value, context: SplitContext) {
@@ -299,9 +391,17 @@ export function submitJudgement(soc: Soc) {
         return receipt('write', context, incident)
       },
       finishInvalid(input: Value, _config: Value, context: SplitContext) {
-        const state = cases.get(context)
+        const state = cases.get(context), { outcome, snapshot } = state
+        const field = outcome?.kind === 'result_v2' ? repairField(input.error) : undefined
+        if (field) {
+          const body = JSON.stringify({ prepare_run_id: state.incident.run_id, evidence_sha256: snapshot!.run.input_sha256,
+            field, decision: outcome!.decision, suggestions: outcome!.suggestions })
+          const shared = context.shared as SplitState
+          shared.repair = { id: repairId, filename: 'threat-judgement-repair.json', contentType: 'application/json', internal: true, body }
+        }
         receipt('validation_failed', context, state.incident)
-        return { ...info(context, state), status: 'validation_failed', complete: false, error: input.error }
+        return { ...info(context, state), status: 'validation_failed', complete: false, error: input.error,
+          ...(field ? { repair_field: field } : {}) }
       },
       async write(_input: Value, config: Value, context: SplitContext) {
         const state = cases.get(context), { incident, snapshot } = state
@@ -345,7 +445,15 @@ export function submitJudgement(soc: Soc) {
       },
     },
     artifacts(_result: Value, context?: { shared: SplitState }) {
-      return context ? [...context.shared.threat_artifacts.values()] : []
+      return context ? [...context.shared.threat_artifacts.values(), ...(context.shared.repair ? [context.shared.repair] : [])] : []
     },
   }
+}
+
+function repairField(error: string) {
+  if (/^处置目标编号|^recommended_actions/u.test(error)) return 'actions'
+  if (/^事实重复引用|^verified_facts/u.test(error)) return 'facts'
+  if (/^已观察路径|^observed_path|^attack chain contains/u.test(error)) return 'path'
+  if (/^key_claims|^claim evidence/u.test(error)) return 'claims'
+  if (/^counter_evidence/u.test(error)) return 'counter'
 }
