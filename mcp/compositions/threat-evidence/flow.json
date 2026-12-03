@@ -299,8 +299,8 @@
           "id": "alert-batch",
           "type": "HepBatch",
           "node": {
-            "display_name": "批量读取关联告警",
-            "description": "最多同时读取两条关联告警，按事件引用顺序交接回执。",
+            "display_name": "批量读取告警和名单首页",
+            "description": "并发上限为二，读取关联告警、告警白名单和情报名单首页。",
             "template": {
               "_type": "Component",
               "value": {
@@ -380,8 +380,8 @@
                           "id": "read-alert",
                           "type": "ThreatStep",
                           "node": {
-                            "display_name": "读取本案告警",
-                            "description": "读取当前批次的一个告警并保留来源回执。",
+                            "display_name": "读取本案告警或名单首页",
+                            "description": "读取当前批次的一项告警或名单并保留来源回执。",
                             "template": {
                               "_type": "Component",
                               "value": {
@@ -400,7 +400,7 @@
                                 "type": "code",
                                 "name": "code",
                                 "show": true,
-                                "value": "from hep_lfx import HepComponent, component, payload\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\n\n\nclass ThreatStep(HepComponent):\n    display_name = '读取本案告警'\n    inputs = [DataInput(name='value', required=True)]\n    outputs = [Output(name='result', method='build', cache=False)]\n\n    async def build(self) -> Data:\n        return Data(data=await component('readBatch', payload(self.value), self._id))\n"
+                                "value": "from hep_lfx import HepComponent, component, payload\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\n\n\nclass ThreatStep(HepComponent):\n    display_name = '读取本案告警或名单首页'\n    inputs = [DataInput(name='value', required=True)]\n    outputs = [Output(name='result', method='build', cache=False)]\n\n    async def build(self) -> Data:\n        return Data(data=await component('readBatch', payload(self.value), self._id))\n"
                               }
                             },
                             "base_classes": [
@@ -460,7 +460,7 @@
                 "type": "code",
                 "name": "code",
                 "show": true,
-                "value": "from hep_lfx import HepBatch as BaseComponent\n\n\nclass HepBatch(BaseComponent):\n    display_name = '批量读取关联告警'\n"
+                "value": "from hep_lfx import HepBatch as BaseComponent\n\n\nclass HepBatch(BaseComponent):\n    display_name = '批量读取告警和名单首页'\n"
               },
               "concurrency": {
                 "type": "int",

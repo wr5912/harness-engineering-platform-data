@@ -31,18 +31,17 @@ export async function openWorkspace() {
   }
 }
 
-export function startWorker(root: string, identity: { incident_id: string; run_id: string }, parent: AbortSignal, endpoint: Callback, readConcurrency = 1) {
+export function startWorker(root: string, identity: { incident_id: string; run_id: string }, parent: AbortSignal, endpoint: Callback) {
   const stop = new AbortController()
   const signal = AbortSignal.any([parent, stop.signal])
   signal.throwIfAborted()
-  if (!Number.isInteger(readConcurrency) || readConcurrency < 1 || readConcurrency > 4) throw new Error('无效的取证并发上限')
   const python = process.env.HEP_PYTHON || process.env.HARNESS_PYTHON || 'python3'
   const proc = spawn(python, ['-I', '-B', '-c', 'import runpy,sys; sys.path.insert(0,sys.argv[1]); runpy.run_module("composition_pipeline",run_name="__main__")', root], {
     cwd: root, env: { PATH: process.env.PATH, LANG: 'C.UTF-8', TZ: 'UTC' }, stdio: ['pipe', 'pipe', 'ignore'], signal,
   })
   const closed = new Promise<void>(resolve => proc.once('close', () => resolve()))
-  let pending: { phase: string; resolve(value: Value): void; reject(error: Error): void } | undefined
-  let inFlight = 0, lastId = 0
+  let pending: { resolve(value: Value): void; reject(error: Error): void } | undefined
+  let inFlight = false, lastId = 0
   let chunks: Buffer[] = [], size = 0
   function fail() {
     const current = pending
@@ -81,7 +80,7 @@ export function startWorker(root: string, identity: { incident_id: string; run_i
     if (!pending) throw new Error('研判阶段回执无效')
     const frame = JSON.parse(line)
     if (frame.kind === 'stage') {
-      if (inFlight !== 0) throw new Error('案内回调未完成')
+      if (inFlight) throw new Error('案内回调未完成')
       const current = pending
       pending = undefined
       current.resolve(frame.value)
@@ -90,28 +89,27 @@ export function startWorker(root: string, identity: { incident_id: string; run_i
     const { id, payload, timeout } = frame.value ?? {}
     if (frame.kind !== 'soc' || !Number.isInteger(timeout) || timeout < 1 || timeout > 300
       || !Number.isSafeInteger(id) || id !== lastId + 1) throw new Error('非法研判回调')
-    const parallelRead = frame.kind === 'soc' && ['basic', 'enrich'].includes(pending.phase)
-    if (inFlight >= (parallelRead ? readConcurrency : 1)) throw new Error('超出案内回调并发上限')
+    if (inFlight) throw new Error('前一个案内回调未完成')
     lastId = id
-    inFlight++
+    inFlight = true
     void replyToCallback(id, payload, timeout).catch(fail)
   }
   async function replyToCallback(id: number, payload: Value, timeout: number) {
     let reply
     try { reply = { response: await endpoint(payload, timeout, signal) } }
     catch { reply = { error: 'DEPENDENCY_FAILED' } }
-    finally { inFlight-- }
+    finally { inFlight = false }
     signal.throwIfAborted()
     send({ id, ...reply })
   }
-  try { send({ incident_id: identity.incident_id, run_id: identity.run_id, directory: root, read_concurrency: readConcurrency }) }
+  try { send({ incident_id: identity.incident_id, run_id: identity.run_id, directory: root }) }
   catch (error) { fail(); throw error }
   return {
     step(phase: string, value?: Value) {
       signal.throwIfAborted()
       return new Promise<Value>((resolve, reject) => {
         if (pending) return reject(new Error('同一案内阶段正在运行'))
-        pending = { phase, resolve, reject }
+        pending = { resolve, reject }
         try { send({ phase, value }) } catch { fail() }
       })
     },

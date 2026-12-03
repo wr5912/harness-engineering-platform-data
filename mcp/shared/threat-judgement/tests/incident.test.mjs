@@ -382,7 +382,7 @@ test('LFX 有界批次读取本案告警，保留乱序回执和来源失败', l
   const { result, artifacts: [snapshot] } = await publishedRunner(delayed, (event, id) => progress.push({ ...event, id }))
     ('threat-evidence', { incident_id: FIRST })
   assert.equal(result.status, 'fast')
-  assert.ok(progress.some(event => event.id.endsWith('/alert-batch') && event.completed === 3 && event.total === 3))
+  assert.ok(progress.some(event => event.id.endsWith('/alert-batch') && event.completed === 5 && event.total === 5))
   assert.deepEqual([...calls].sort(), ['one', 'three', 'two'])
   assert.equal(peak, 2)
   assert.ok(replies.indexOf('two') < replies.indexOf('one'))
@@ -422,6 +422,32 @@ test('LFX 只为完整取证批量读取同案资产，单项失败仍保留其�
   assert.equal(JSON.parse(snapshot.body).run.mcp_failures, 1)
 })
 
+test('LFX 批次并发读取名单首页，后续分页仍逐页核对', lfxTest, async () => {
+  const { soc } = fixture()
+  const listCalls = [], progress = []
+  let inFlight = 0, peak = 0
+  const delayed = Object.assign(async (connection, name, args, ...rest) => {
+    if (!['list_detect_whitelist', 'get_correlate_threat_intel'].includes(name)) return soc(connection, name, args, ...rest)
+    listCalls.push([name, args])
+    if (args.pageNum === 2) return jsonTool(payload({ rows: [{ id: 201, enabled: false }], total: 201 }))
+    peak = Math.max(peak, ++inFlight)
+    try {
+      await new Promise(resolve => setTimeout(resolve, 60))
+      if (name === 'list_detect_whitelist') return await soc(connection, name, args, ...rest)
+      return jsonTool(payload({ rows: Array.from({ length: 200 }, (_, index) => ({ id: index + 1, enabled: false })), total: 201 }))
+    } finally { --inFlight }
+  }, soc)
+  const { result, artifacts: [snapshot] } = await publishedRunner(delayed, (event, id) => progress.push({ ...event, id }))
+    ('threat-evidence', { incident_id: FIRST })
+  assert.equal(result.status, 'fast')
+  assert.equal(peak, 2)
+  assert.deepEqual(listCalls.filter(([name]) => name === 'get_correlate_threat_intel').map(([, args]) => args),
+    [{ pageNum: 1, pageSize: 200 }, { pageNum: 2, pageSize: 200 }])
+  assert.equal(listCalls.filter(([name]) => name === 'list_detect_whitelist').length, 1)
+  assert.ok(progress.some(event => event.id.endsWith('/alert-batch') && event.completed === 3 && event.total === 3))
+  assert.equal(JSON.parse(snapshot.body).run.mcp_failures, 0)
+})
+
 test('进程回调身份重复或帧超限时中止阶段及在途读取', async () => {
   const root = await mkdtemp(join(tmpdir(), 'threat-callback-test-'))
   try {
@@ -436,7 +462,7 @@ test('进程回调身份重复或帧超限时中止阶段及在途读取', async
         (_payload, _timeout, signal) => new Promise((_, reject) => {
           dispatched.push(signal)
           signal.addEventListener('abort', () => reject(signal.reason), { once: true })
-        }), 2)
+        }))
       try {
         await assert.rejects(worker.step('basic'), /案内阶段未返回/)
         assert.equal(dispatched.length, 1)

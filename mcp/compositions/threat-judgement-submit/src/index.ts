@@ -206,7 +206,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
 // mcp/shared/threat-judgement/algorithms.generated.json
-var algorithms_generated_default = { source: "business:security-operations-expert", base_commit: "c9b5b0ae624083a12c27337fb503fb8d68b9a2f3", candidate: false, sha256: "d217ea4a482a331d13816b4f383bc325c6013fd44d799cd18f9c3554cd493499", files: { "composition_pipeline.py": `"""\u539F\u751F\u7814\u5224\u8282\u70B9\u7684\u8FDB\u7A0B\u5185\u72B6\u6001\u3002\u53EA\u901A\u8FC7\u5BBF\u4E3B\u63D0\u4F9B\u7684 SOC \u548C\u51BB\u7ED3\u6A21\u578B\u56DE\u8C03\u901A\u4FE1\u3002"""
+var algorithms_generated_default = { source: "business:security-operations-expert", base_commit: "108076689921b5f71d4d98033f99b2d240e7626a", candidate: false, sha256: "4a441f1d790397f17d503414d271086c5aa5ac4be1e88c15acce2a030d433fcc", files: { "composition_pipeline.py": `"""\u539F\u751F\u7814\u5224\u8282\u70B9\u7684\u8FDB\u7A0B\u5185\u72B6\u6001\u3002\u53EA\u901A\u8FC7\u5BBF\u4E3B\u63D0\u4F9B\u7684 SOC \u548C\u51BB\u7ED3\u6A21\u578B\u56DE\u8C03\u901A\u4FE1\u3002"""
 from __future__ import annotations
 
 import contextlib
@@ -217,9 +217,9 @@ import signal
 import sys
 import time
 from pathlib import Path
-from threading import BoundedSemaphore, Condition
 
 import evidence_collection as evidence
+from fast_classification import LIST_PAGE_SIZE
 from forced_output_contract import observed_target_references
 from incident_scope import extract_incident_entities
 from judgement_validation import normalize_and_validate
@@ -251,7 +251,7 @@ class IncidentStages:
         self.runner = evidence.AuditRunner(self.gateway)
         self.discovery = evidence.plan_alerts(self.args, self.runner)
         self.phase = 'basic'
-        return {'alert_ids': self.discovery[2]}
+        return {'alert_ids': self.discovery[2], 'intel_page_size': LIST_PAGE_SIZE}
 
     def collect_basic(self):
         self.basic = evidence.collect_basic(self.args, self.runner, self.discovery)
@@ -411,65 +411,6 @@ def deadline(_sig, _frame):
     raise TimeoutError('analysis deadline exceeded')
 
 
-class HostRequests:
-    def __init__(self, emit, receive, concurrency):
-        self.emit = emit
-        self.receive = receive
-        self.slots = BoundedSemaphore(concurrency)
-        self.ready = Condition()
-        self.pending = {}
-        self.sequence = 0
-        self.reading = False
-        self.failed = False
-
-    def __call__(self, kind, payload, timeout):
-        with self.slots, self.ready:
-            self.check()
-            self.sequence += 1
-            request_id = self.sequence
-            self.pending[request_id] = None
-            try:
-                self.emit(kind, {'id': request_id, 'payload': payload, 'timeout': timeout})
-                while self.pending[request_id] is None:
-                    self.check()
-                    if self.reading:
-                        self.ready.wait()
-                    else:
-                        self.read_reply()
-                value = self.pending[request_id]
-                if 'error' in value:
-                    raise RuntimeError('host callback failed')
-                return value['response']
-            finally:
-                del self.pending[request_id]
-
-    def check(self):
-        if self.failed:
-            raise RuntimeError('host callback channel failed')
-
-    def read_reply(self):
-        # Only one caller reads stdin. Other callers can still emit and receive their matched replies.
-        self.reading = True
-        self.ready.release()
-        try:
-            reply = self.receive()
-        except BaseException:
-            self.ready.acquire()
-            self.failed = True
-            raise
-        else:
-            self.ready.acquire()
-            request_id = reply.get('id') if isinstance(reply, dict) else None
-            if (type(request_id) is not int or request_id not in self.pending or self.pending[request_id] is not None
-                    or ('response' in reply) == ('error' in reply)):
-                self.failed = True
-                self.check()
-            self.pending[request_id] = reply
-        finally:
-            self.reading = False
-            self.ready.notify_all()
-
-
 def main():
     # \u53EA\u89E3\u6790\u56FA\u5B9A\u8282\u70B9\u6D88\u606F\uFF0C\u4E0D\u4ECE\u8BF7\u6C42\u63A5\u6536\u7A0B\u5E8F\u3001\u8DEF\u5F84\u3001\u8FDE\u63A5\u6216\u51ED\u636E\u3002
     os.umask(0o077)
@@ -486,9 +427,29 @@ def main():
             raise EOFError('missing bounded host message')
         return json.loads(line)
 
+    sequence = 0
+    channel_failed = False
+
+    def request(kind, payload, timeout):
+        nonlocal sequence, channel_failed
+        if channel_failed:
+            raise RuntimeError('host callback channel failed')
+        sequence += 1
+        try:
+            emit(kind, {'id': sequence, 'payload': payload, 'timeout': timeout})
+            reply = receive()
+            request_id = reply.get('id') if isinstance(reply, dict) else None
+            if (type(request_id) is not int or request_id != sequence
+                    or ('response' in reply) == ('error' in reply)):
+                raise ValueError('invalid host callback frame')
+        except BaseException:
+            channel_failed = True
+            raise
+        if 'error' in reply:
+            raise RuntimeError('host callback failed')
+        return reply['response']
+
     options = receive()
-    concurrency = options['read_concurrency']
-    request = HostRequests(emit, receive, concurrency)
     stages = IncidentStages(options['incident_id'], options['run_id'], options['directory'], request)
     while stages.phase != 'done':
         message = receive()
@@ -499,7 +460,8 @@ def main():
                 raise
             emit('stage', {'error': str(error)[:600]})
             break
-        request.check()
+        if channel_failed:
+            break
         emit('stage', result)
 
 
@@ -1434,7 +1396,6 @@ from __future__ import annotations
 import copy
 import json
 import time
-import threading
 from collections import defaultdict
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
@@ -1616,12 +1577,10 @@ class AuditRunner:
         self.ledger: list[dict[str, Any]] = []
         self.domain_calls: dict[str, list[McpCallResult]] = defaultdict(list)
         self._counter = 0
-        self._lock = threading.Lock()
 
     def next_call_id(self) -> str:
-        with self._lock:
-            self._counter += 1
-            return f"C{self._counter:06d}"
+        self._counter += 1
+        return f"C{self._counter:06d}"
 
     def call(
         self,
@@ -1654,9 +1613,8 @@ class AuditRunner:
             output_domain=domain,
             raw_response_file=result.raw_response_file,
         )
-        with self._lock:
-            self.ledger.append(row)
-            self.domain_calls[domain].append(result)
+        self.ledger.append(row)
+        self.domain_calls[domain].append(result)
         return result
 
     def collect_alert_replies(self, alert_ids: list[str]) -> list[McpCallResult]:
@@ -2672,7 +2630,6 @@ from __future__ import annotations
 import ipaddress
 import json
 import re
-from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from urllib.parse import urlsplit, urlunsplit
 from zoneinfo import ZoneInfo
@@ -2908,15 +2865,17 @@ def classify(incident, alerts, whitelist, intel, *, complete, queried_at, now=No
     return {'verdict': '\u771F\u5B9E\u544A\u8B66' if True in sides else '\u8BEF\u62A5', 'matches': matches}
 
 
-def collect_lists(runner, *, page_size=200, max_pages=100):
-    """\u5E76\u53D1\u8BFB\u53D6\u4E24\u4FA7\u540D\u5355\uFF1B\u5206\u9875\u672A\u5B8C\u6574\u8BFB\u53D6\u65F6\u7981\u6B62\u63D0\u524D\u5206\u7C7B\u3002"""
+LIST_PAGE_SIZE = 200
+
+
+def collect_lists(runner, *, page_size=LIST_PAGE_SIZE, max_pages=100):
+    """\u4F7F\u7528\u7F16\u6392\u8BFB\u53D6\u7684\u540D\u5355\u9996\u9875\uFF0C\u5206\u9875\u5B8C\u6574\u540E\u624D\u5141\u8BB8\u5206\u7C7B\u3002"""
     queried_at = datetime.now(timezone.utc).isoformat()
-    whitelist_call_id = runner.next_call_id()
 
     def fetch_white():
         result = runner.call(resource='ai_soc_detect', tool='ai_soc_detect__list_detect_whitelist',
                              purpose='\u5FEB\u901F\u5206\u7C7B\u8BFB\u53D6\u544A\u8B66\u767D\u540D\u5355', arguments={}, argument_sources={},
-                             domain='fast_classification', call_id=whitelist_call_id)
+                             domain='fast_classification')
         if result.outcome not in SUCCESS or not isinstance(result.data, list):
             raise ValueError('alert whitelist query incomplete')
         return result.data
@@ -2946,14 +2905,12 @@ def collect_lists(runner, *, page_size=200, max_pages=100):
         raise ValueError('threat intel page limit reached')
 
     values, errors = {}, []
-    with ThreadPoolExecutor(max_workers=2) as pool:
-        futures = {name: pool.submit(fn) for name, fn in [('whitelist', fetch_white), ('intel', fetch_intel)]}
-        for name, future in futures.items():
-            try:
-                values[name] = future.result()
-            except Exception as exc:
-                # \u5F02\u5E38\u6587\u672C\u53EF\u80FD\u643A\u5E26\u51ED\u636E\u6216\u8FDC\u7AEF\u54CD\u5E94\uFF0C\u4EC5\u8BB0\u5F55\u7C7B\u578B\u3002
-                errors.append({'source': name, 'error_type': type(exc).__name__})
+    for name, fetch in [('whitelist', fetch_white), ('intel', fetch_intel)]:
+        try:
+            values[name] = fetch()
+        except Exception as exc:
+            # \u5F02\u5E38\u6587\u672C\u53EF\u80FD\u643A\u5E26\u51ED\u636E\u6216\u8FDC\u7AEF\u54CD\u5E94\uFF0C\u4EC5\u8BB0\u5F55\u7C7B\u578B\u3002
+            errors.append({'source': name, 'error_type': type(exc).__name__})
     return values.get('whitelist', []), values.get('intel', []), {'complete': not errors, 'errors': errors, 'queried_at': queried_at}
 `, "forced_output_contract.py": '"""Mechanical validation for the compact forced threat-analysis output.\n\nThe validator performs contract and provenance checks only.  It does not infer\nwhether an incident is malicious and it never consults an external truth source.\n"""\n\nfrom __future__ import annotations\n\nimport json\nimport re\nfrom numbers import Real\nfrom typing import Any, Mapping, Sequence\n\n\nREQUIRED_FIELDS = {\n    "unified_event_id",\n    "verdict",\n    "primary_claim",\n    "secondary_findings",\n    "confidence_score",\n    "attack_stage",\n    "technique",\n    "technique_name",\n    "verified_facts",\n    "key_claims",\n    "counter_evidence",\n    "uncertainty_notes",\n    "attack_chain_speculation",\n    "rule_optimization_suggestions",\n    "recommended_actions",\n    "reasoning_summary",\n}\nALLOWED_VERDICTS = {"\u8BEF\u62A5", "\u771F\u5B9E\u544A\u8B66", "\u53EF\u7591"}\nALLOWED_CLAIM_RESULTS = {"\u652F\u6301", "\u53CD\u9A73", "\u8BC1\u636E\u4E0D\u8DB3"}\nALLOWED_FACT_SOURCES = {\n    "graph",\n    "edr_detail",\n    "asset",\n    "threat_intel",\n    "history",\n}\nMAX_VERIFIED_FACTS = 8\nMAX_RULE_SUGGESTIONS = 2\nMAX_RECOMMENDED_ACTIONS = 2\nFORBIDDEN_SOURCE_MARKERS = (\n    "172.16.138.232",\n    ":18060",\n    "\u6E17\u900F\u653B\u51FB\u5E73\u53F0",\n    "penetration platform",\n)\n_FACT_DECLARATION_MARKERS = (\n    "\u7814\u5224\u76EE\u6807",\n    "\u539F\u59CB\u4E3B\u5F20",\n    "\u4E8B\u4EF6\u4E3B\u5F20",\n    "\u5A01\u80C1\u4E8B\u4EF6\u58F0\u660E",\n    "\u951A\u5B9A\u89C4\u5219",\n    "\u63A8\u7406\u89C4\u5219",\n    "\u89C4\u5219\u547D\u4E2D",\n    "\u89C4\u5219\u540D\u79F0",\n    "\u89C4\u5219\u63CF\u8FF0",\n    "\u4E8B\u4EF6\u7C7B\u578B\u4E3A",\n)\n_PATH_TOKEN = re.compile(r"([^.\\[\\]]+)|\\[(\\d+)\\]")\n_DOTTED_ARRAY_INDEX = re.compile(r"\\.(\\d+)(?=\\.|\\[|$)")\n_BARE_ENTITY_REF = re.compile(r"(?<![A-Za-z0-9_])E\\d+(?![A-Za-z0-9_])")\n_EDR_SEGMENT_PATH = re.compile(\n    r"^(assets|entities)\\[(\\d+)\\]\\.activity_segments\\[(\\d+)\\]\\.(.+)$"\n)\n_GRAPH_PATH_HINT = re.compile(r"^path_hints\\[(\\d+)\\](?:\\.|$)")\n_BEHAVIOR_COLLECTIONS = {\n    "process_activities",\n    "processes",\n    "file_operations",\n    "network_connections",\n    "network_details",\n    "authentication_activities",\n    "other_activities",\n    "other_events",\n}\n_SECONDARY_ATTACK_MARKERS = (\n    "\u653B\u51FB",\n    "\u7206\u7834",\n    "\u626B\u63CF",\n    "\u63A2\u6D4B",\n    "\u4FA6\u5BDF",\n    "\u6CE8\u5165",\n    "\u5229\u7528",\n    "\u8F7D\u8377",\n    "\u690D\u5165",\n    "\u6076\u610F",\n    "\u811A\u672C",\n    "\u6728\u9A6C",\n    "\u540E\u95E8",\n    "\u5931\u9677",\n    "\u6CA6\u9677",\n    "\u5165\u4FB5",\n    "\u6A2A\u5411",\n    "\u8FDC\u7A0B\u670D\u52A1",\n    "\u6267\u884C",\n    "\u4E0B\u8F7D",\n    "\u5916\u8054",\n    "\u56DE\u8FDE",\n    "\u51ED\u636E",\n    "\u6301\u4E45\u5316",\n    "\u63D0\u6743",\n    "\u7A83\u53D6",\n    "\u63A7\u5236",\n    "\u7BE1\u6539",\n    "\u7834\u574F",\n    "\u6CC4\u9732",\n    "C2",\n    "\u547D\u4EE4\u4E0E\u63A7\u5236",\n    "\u4FE1\u6807",\n)\n_SECONDARY_NEUTRAL_TYPES = {\n    "\u5F02\u5E38\u884C\u4E3A",\n    "\u53EF\u7591\u884C\u4E3A",\n    "\u5F02\u5E38\u6D3B\u52A8",\n    "\u53EF\u7591\u6D3B\u52A8",\n    "\u884C\u4E3A\u53D1\u73B0",\n    "\u4E8B\u4EF6\u53D1\u73B0",\n    "\u65E5\u5FD7\u6D3B\u52A8",\n    "\u547D\u4EE4\u67E5\u8BE2",\n    "\u4E3B\u673A\u4FE1\u606F\u6536\u96C6",\n    "\u8D26\u6237\u4FE1\u606F\u6536\u96C6",\n    "\u5BA1\u8BA1\u7B56\u7565\u67E5\u8BE2",\n}\n_DIRECT_BEHAVIOR_MARKERS = (\n    "\u6267\u884C",\n    "\u4E0B\u8F7D",\n    "\u8FDE\u63A5",\n    "\u5916\u8054",\n    "\u56DE\u8FDE",\n    "\u767B\u5F55",\n    "\u8BBF\u95EE",\n    "\u626B\u63CF",\n    "\u679A\u4E3E",\n    "\u521B\u5EFA",\n    "\u4FEE\u6539",\n    "\u6CE8\u5165",\n    "\u6295\u9012",\n    "\u79FB\u52A8",\n    "\u653B\u51FB",\n    "\u5229\u7528",\n    "\u811A\u672C",\n    "\u547D\u4EE4",\n    "\u8FDB\u7A0B",\n    "\u51ED\u636E",\n    "\u670D\u52A1",\n    "\u8F7D\u8377",\n    "\u540E\u95E8",\n    "\u6587\u4EF6",\n    "\u5199\u5165",\n    "\u542F\u52A8",\n    "\u64CD\u4F5C",\n    "\u8BA1\u5212",\n    "\u4EFB\u52A1",\n    "INJECTION",\n    "EXPLOIT",\n    "PORT_SCAN",\n    "CMD_INJECTION",\n    "CODE_INJECTION",\n    "C2",\n    "BEACON",\n    "MALWARE",\n    "POWERSHELL",\n    "CERTUTIL",\n)\n\n\ndef _resolve_path(root: Any, path: str) -> Any:\n    cursor = root\n    position = 0\n    for match in _PATH_TOKEN.finditer(path):\n        if match.start() != position and path[position : match.start()] != ".":\n            raise KeyError(path)\n        position = match.end()\n        key, index = match.groups()\n        if key is not None and isinstance(cursor, Mapping):\n            if key not in cursor:\n                raise KeyError(path)\n            cursor = cursor[key]\n        else:\n            array_index = index if index is not None else key\n            if (not isinstance(cursor, Sequence) or isinstance(cursor, (str, bytes))\n                    or array_index is None or not array_index.isdecimal()):\n                raise KeyError(path)\n            numeric_index = int(array_index)\n            if numeric_index >= len(cursor):\n                raise KeyError(path)\n            cursor = cursor[numeric_index]\n    if position != len(path):\n        raise KeyError(path)\n    return cursor\n\n\ndef _require_list(value: Any, field: str) -> list[Any]:\n    if not isinstance(value, list):\n        raise ValueError(f"{field} must be an array")\n    return value\n\n\ndef _require_max_items(value: Any, field: str, maximum: int) -> list[Any]:\n    items = _require_list(value, field)\n    if len(items) > maximum:\n        raise ValueError(f"{field} must contain at most {maximum} items")\n    return items\n\n\ndef _nonempty(value: Any) -> bool:\n    """Return whether a value can carry positive evidence.\n\n    ``False`` and ``0`` are retained because they can be meaningful native\n    values. Missing strings and empty containers cannot support a claim.\n    """\n\n    return value not in (None, "", [], {})\n\n\ndef _require_readable_text(value: Any, field: str) -> str:\n    if not isinstance(value, str) or not value.strip():\n        raise ValueError(f"{field} must be a non-empty string")\n    if _BARE_ENTITY_REF.search(value):\n        raise ValueError(f"{field} contains a bare internal entity reference")\n    return value\n\n\nALLOWED_TARGET_KEYS = {"host_name", "ip", "port", "asset_id"}\n\n\ndef _require_structured_target(value: Any, field: str) -> None:\n    if not isinstance(value, Mapping):\n        raise ValueError(f"{field} must be an object")\n    unexpected = set(value) - ALLOWED_TARGET_KEYS\n    if unexpected:\n        raise ValueError(f"{field} contains unknown fields: {sorted(unexpected)}")\n    for key in ("host_name", "ip", "asset_id"):\n        item = value.get(key)\n        if item is not None:\n            _require_readable_text(item, f"{field}.{key}")\n    port = value.get("port")\n    if port is not None and (isinstance(port, bool) or not isinstance(port, int) or not 1 <= port <= 65535):\n        raise ValueError(f"{field}.port must be an integer between 1 and 65535")\n    if not value.get("ip") and not value.get("asset_id"):\n        raise ValueError(f"{field} requires an ip or asset_id as a machine-readable identifier")\n\n\ndef _observed_endpoints(five_source: Mapping[str, Any]):\n    snapshot = five_source.get("event_snapshot") or {}\n    enriched = five_source.get("enriched_context") or {}\n    graph = enriched.get("graph") or {}\n    asset = enriched.get("asset") or {}\n    edr = enriched.get("edr_detail") or {}\n    targets: list[dict[str, Any]] = []\n    ports: set[tuple[str, str]] = set()\n\n    for entity in snapshot.get("entities") or []:\n        if not isinstance(entity, Mapping):\n            continue\n        ips = [entity.get("ip")]\n        hosts = [entity.get("host_name") or entity.get("hostname")]\n        if entity.get("entity_type") == "ip":\n            ips.append(entity.get("value"))\n        if entity.get("entity_type") == "hostname":\n            hosts.append(entity.get("value"))\n        for alias in entity.get("aliases") or []:\n            if isinstance(alias, Mapping) and alias.get("type") in {"ip", "hostname"}:\n                (hosts if alias["type"] == "hostname" else ips).append(alias.get("value"))\n        for ip in set(ips) - {None, ""} or {None}:\n            for host in set(hosts) - {None, ""} or {None}:\n                targets.append({"asset_id": entity.get("asset_id"), "ip": ip, "host_name": host})\n    for collection in (asset.get("entities") or [], graph.get("related_hosts") or []):\n        for row in collection:\n            if isinstance(row, Mapping):\n                targets.append({"asset_id": row.get("asset_id"), "ip": row.get("ip"),\n                                "host_name": row.get("host_name") or row.get("hostname")})\n    for hint in graph.get("path_hints") or []:\n        if not isinstance(hint, Mapping):\n            continue\n        for side in ("src", "dst"):\n            ip = hint.get(f"{side}_ip")\n            targets.append({"asset_id": hint.get(f"{side}_asset_id"), "ip": ip,\n                            "host_name": hint.get(f"{side}_host")})\n        for port in hint.get("dst_ports") or []:\n            if hint.get("dst_ip") and port not in (None, ""):\n                ports.add((str(hint["dst_ip"]), str(port)))\n    networks = [row for name in ("firewall_sessions", "ids_probe_alerts", "login_sequence")\n                for row in graph.get(name) or []]\n    for entity in (edr.get("assets") or []) + (edr.get("entities") or []):\n        if not isinstance(entity, Mapping):\n            continue\n        for segment in entity.get("activity_segments") or []:\n            if not isinstance(segment, Mapping):\n                continue\n            networks.extend(segment.get("network_details") or [])\n    for network in networks:\n        if not isinstance(network, Mapping):\n            continue\n        for side in ("source", "destination"):\n            ip, port = network.get(f"{side}_ip"), network.get(f"{side}_port")\n            if ip and port not in (None, ""):\n                ports.add((str(ip), str(port)))\n            if ip:\n                targets.append({"ip": ip, "host_name": network.get(f"{side}_host")})\n\n    return targets, ports\n\n\ndef observed_target_references(five_source: Mapping[str, Any]) -> list[dict[str, Any]]:\n    targets, ports = _observed_endpoints(five_source)\n    identities = {}\n    for row in targets:\n        target = {key: item for key, item in row.items() if isinstance(item, str) and item.strip()}\n        asset_id = row.get("asset_id")\n        if type(asset_id) is int and asset_id > 0:\n            target["asset_id"] = str(asset_id)\n        if target.get("asset_id") or target.get("ip"):\n            identities[tuple(sorted(target.items()))] = target\n    by_ip: dict[str, list[int]] = {}\n    for ip, port in ports:\n        if re.fullmatch(r"[1-9][0-9]{0,4}", port) and int(port) <= 65535:\n            by_ip.setdefault(ip, []).append(int(port))\n    result = []\n    for _, target in sorted(identities.items()):\n        for port in [None, *sorted(by_ip.get(target.get("ip", ""), []))]:\n            endpoint = {**target, **({"port": port} if port is not None else {})}\n            result.append({"ref": f"T{len(result) + 1:03}", **endpoint})\n            if len(result) == 100:\n                return result\n    return result\n\n\ndef _require_observed_target(value: Mapping[str, Any], five_source: Mapping[str, Any], field: str) -> None:\n    targets, ports = _observed_endpoints(five_source)\n    matches = [row for row in targets if all(\n        str(row.get(key)) == str(item) if key != "host_name"\n        else str(row.get(key) or "").casefold() == str(item).casefold()\n        for key, item in value.items() if key != "port" and item is not None\n    )]\n    if not matches:\n        raise ValueError(f"{field} does not match one observed five-source target")\n    if value.get("port") is not None and not any(\n        (str(row.get("ip")), str(value["port"])) in ports for row in matches if row.get("ip")\n    ):\n        raise ValueError(f"{field}.port is not observed on the same target endpoint")\n\n\ndef _reject_incident_or_rule_declaration(\n    value: str,\n    snapshot: Mapping[str, Any],\n    target: Mapping[str, Any],\n    field: str,\n) -> None:\n    """Reject incident metadata and rule declarations masquerading as facts."""\n\n    normalized = value.casefold()\n    if any(marker.casefold() in normalized for marker in _FACT_DECLARATION_MARKERS):\n        raise ValueError(f"{field} contains an incident or rule declaration")\n\n    declared_terms: list[Any] = [\n        snapshot.get("event_type"),\n        target.get("claim_type"),\n    ]\n    anchor_rule = target.get("anchor_rule")\n    if isinstance(anchor_rule, Mapping):\n        declared_terms.extend(\n            (anchor_rule.get("name"), anchor_rule.get("description"))\n        )\n    for term in declared_terms:\n        if not isinstance(term, str):\n            continue\n        compact = term.strip()\n        if len(compact) >= 4 and compact.casefold() in normalized:\n            raise ValueError(f"{field} contains an incident or rule declaration")\n\n\ndef _validate_evidence_reference(\n    evidence: Mapping[str, Any],\n    five_source: Mapping[str, Any],\n    field_name: str,\n    warnings: list[str],\n) -> Any:\n    source = evidence.get("source")\n    field = evidence.get("field")\n    if source not in ALLOWED_FACT_SOURCES:\n        raise ValueError(f"invalid {field_name} source: {source!r}")\n    if not isinstance(field, str) or not field:\n        raise ValueError(f"{field_name} field must be a non-empty string")\n    if "value" not in evidence:\n        raise ValueError(f"{field_name} must contain a value copied from input")\n    full_path = f"enriched_context.{source}.{field}"\n    try:\n        resolved = _resolve_path(five_source, full_path)\n    except KeyError as exc:\n        raise ValueError(\n            f"{field_name} reference does not resolve: {full_path}"\n        ) from exc\n    if not _nonempty(resolved):\n        raise ValueError(\n            f"{field_name} must resolve to a non-empty value: {full_path}"\n        )\n    if evidence.get("value") != resolved:\n        warnings.append(f"{field_name} value does not match input: {full_path}")\n    return resolved\n\n\ndef _primary_entity_matches(\n    entity: Mapping[str, Any],\n    target: Mapping[str, Any],\n    snapshot: Mapping[str, Any],\n) -> bool:\n    primary = target.get("primary_entity")\n    if isinstance(primary, Mapping):\n        primary_asset_id = primary.get("asset_id")\n        asset_id = entity.get("asset_id")\n        if primary_asset_id not in (None, "") and asset_id not in (None, ""):\n            return str(primary_asset_id) == str(asset_id)\n\n        primary_ip = primary.get("ip")\n        if primary_ip not in (None, ""):\n            expected = f"ip:{primary_ip}"\n            if any(\n                expected in (segment.get("entity_refs") or [])\n                for segment in entity.get("activity_segments") or []\n                if isinstance(segment, Mapping)\n            ):\n                return True\n\n    anchor_entities = [\n        row\n        for row in snapshot.get("entities") or []\n        if isinstance(row, Mapping) and row.get("role") == "anchor"\n    ]\n    entity_ref = entity.get("entity_ref")\n    entity_asset_id = entity.get("asset_id")\n    for anchor in anchor_entities:\n        if entity_ref not in (None, "") and entity_ref == anchor.get("entity_ref"):\n            return True\n        if (\n            entity_asset_id not in (None, "")\n            and anchor.get("asset_id") not in (None, "")\n            and str(entity_asset_id) == str(anchor.get("asset_id"))\n        ):\n            return True\n    return False\n\n\ndef _edr_evidence_location(\n    field: str,\n    five_source: Mapping[str, Any],\n) -> tuple[Mapping[str, Any], Mapping[str, Any], str] | None:\n    match = _EDR_SEGMENT_PATH.match(_DOTTED_ARRAY_INDEX.sub(r"[\\1]", field))\n    if not match:\n        return None\n    collection, asset_index, segment_index, remainder = match.groups()\n    enriched = five_source.get("enriched_context")\n    edr = enriched.get("edr_detail") if isinstance(enriched, Mapping) else None\n    assets = edr.get(collection) if isinstance(edr, Mapping) else None\n    try:\n        asset = assets[int(asset_index)]\n        segment = asset["activity_segments"][int(segment_index)]\n    except (IndexError, KeyError, TypeError):\n        return None\n    if not isinstance(asset, Mapping) or not isinstance(segment, Mapping):\n        return None\n    return asset, segment, remainder\n\n\ndef _is_primary_scoped_behavior(\n    evidence: Mapping[str, Any], five_source: Mapping[str, Any]\n) -> bool:\n    if evidence.get("source") != "edr_detail":\n        return False\n    field = evidence.get("field")\n    if not isinstance(field, str):\n        return False\n    location = _edr_evidence_location(field, five_source)\n    if location is None:\n        return False\n    entity, segment, remainder = location\n    snapshot = five_source.get("event_snapshot")\n    target = snapshot.get("judgement_target") if isinstance(snapshot, Mapping) else None\n    if (\n        not isinstance(target, Mapping)\n        or not isinstance(snapshot, Mapping)\n        or not _primary_entity_matches(entity, target, snapshot)\n    ):\n        return False\n    if segment.get("scope") not in {"anchor", "linked", "anchor_entity"}:\n        return False\n    behavior_collection = remainder.split(".", 1)[0].split("[", 1)[0]\n    return behavior_collection in _BEHAVIOR_COLLECTIONS\n\n\ndef _is_stable_relation_evidence(\n    evidence: Mapping[str, Any], five_source: Mapping[str, Any]\n) -> bool:\n    source = evidence.get("source")\n    field = evidence.get("field")\n    if not isinstance(field, str):\n        return False\n\n    if source == "graph":\n        match = _GRAPH_PATH_HINT.match(_DOTTED_ARRAY_INDEX.sub(r"[\\1]", field))\n        if not match:\n            return False\n        enriched = five_source.get("enriched_context")\n        graph = enriched.get("graph") if isinstance(enriched, Mapping) else None\n        try:\n            hint = graph["path_hints"][int(match.group(1))]\n        except (IndexError, KeyError, TypeError):\n            return False\n        return bool(\n            isinstance(hint, Mapping)\n            and hint.get("relation")\n            and hint.get("basis")\n        )\n\n    if source == "edr_detail":\n        location = _edr_evidence_location(field, five_source)\n        if location is None:\n            return False\n        _, segment, remainder = location\n        return bool(\n            segment.get("scope") == "linked"\n            and remainder.startswith("relation_basis")\n            and segment.get("relation_basis")\n        )\n    return False\n\n\ndef validate_forced_output(\n    output: Mapping[str, Any], five_source: Mapping[str, Any]\n) -> list[str]:\n    """Validate structure and provenance, returning non-blocking warnings."""\n\n    missing = REQUIRED_FIELDS - set(output)\n    if missing:\n        raise ValueError(f"forced output missing required fields: {sorted(missing)}")\n    unexpected = set(output) - REQUIRED_FIELDS\n    if unexpected:\n        raise ValueError(f"forced output contains unexpected fields: {sorted(unexpected)}")\n    if output["unified_event_id"] != five_source.get("unified_event_id"):\n        raise ValueError("unified_event_id does not match five-source input")\n    if output["verdict"] not in ALLOWED_VERDICTS:\n        raise ValueError(f"unsupported verdict: {output[\'verdict\']}")\n    warnings: list[str] = []\n\n    score = output["confidence_score"]\n    if isinstance(score, bool) or not isinstance(score, Real) or not 0 <= score <= 1:\n        raise ValueError("confidence_score must be a number between 0 and 1")\n\n    serialized = json.dumps(output, ensure_ascii=False).lower()\n    for marker in FORBIDDEN_SOURCE_MARKERS:\n        if marker.lower() in serialized:\n            raise ValueError(f"forced output contains forbidden source marker: {marker}")\n\n    snapshot = five_source.get("event_snapshot")\n    target = snapshot.get("judgement_target") if isinstance(snapshot, Mapping) else None\n    if not isinstance(snapshot, Mapping) or not isinstance(target, Mapping):\n        raise ValueError("five-source input has no frozen judgement target")\n\n    facts = _require_max_items(\n        output["verified_facts"], "verified_facts", MAX_VERIFIED_FACTS\n    )\n    fact_ids: set[str] = set()\n    for index, fact in enumerate(facts):\n        if not isinstance(fact, Mapping):\n            raise ValueError(f"verified_facts[{index}] must be an object")\n        if set(fact) != {"id", "fact", "source"}:\n            raise ValueError(\n                f"verified_facts[{index}] must contain exactly id, fact, and source"\n            )\n        fact_id = fact.get("id")\n        if not isinstance(fact_id, str) or not re.fullmatch(r"F\\d{2,}", fact_id):\n            raise ValueError(f"verified_facts[{index}].id is invalid")\n        if fact_id in fact_ids:\n            raise ValueError(f"duplicate fact id: {fact_id}")\n        fact_ids.add(fact_id)\n        fact_text = _require_readable_text(\n            fact.get("fact"), f"verified_facts[{index}].fact"\n        )\n        _reject_incident_or_rule_declaration(\n            fact_text,\n            snapshot,\n            target,\n            f"verified_facts[{index}].fact",\n        )\n        source = fact.get("source")\n        if source not in ALLOWED_FACT_SOURCES:\n            raise ValueError(\n                f"verified_facts[{index}].source must be a five-domain source; "\n                "data_completeness and other technical metadata are not allowed"\n            )\n\n    primary_claim = output["primary_claim"]\n    if not isinstance(primary_claim, Mapping):\n        raise ValueError("primary_claim must be an object")\n    if set(primary_claim) != {"type", "result"}:\n        raise ValueError("primary_claim must contain exactly type and result")\n    if primary_claim.get("type") != target.get("claim_type"):\n        raise ValueError("primary_claim.type does not match frozen judgement target")\n    primary_result = primary_claim.get("result")\n    if primary_result not in ALLOWED_CLAIM_RESULTS:\n        raise ValueError("primary_claim.result is invalid")\n\n    secondary_findings = output["secondary_findings"]\n    if secondary_findings is not None and not isinstance(secondary_findings, Mapping):\n        raise ValueError("secondary_findings must be an object or null")\n    if isinstance(secondary_findings, Mapping):\n        if set(secondary_findings) != {"type", "description"}:\n            raise ValueError(\n                "secondary_findings must contain exactly type and description"\n            )\n        finding_type = _require_readable_text(\n            secondary_findings.get("type"), "secondary_findings.type"\n        )\n        _require_readable_text(\n            secondary_findings.get("description"), "secondary_findings.description"\n        )\n        normalized_type = finding_type.strip()\n        if (\n            normalized_type in _SECONDARY_NEUTRAL_TYPES\n            or not any(marker in normalized_type for marker in _SECONDARY_ATTACK_MARKERS)\n        ):\n            raise ValueError("secondary_findings.type lacks attack semantic")\n        if output["verdict"] != "\u771F\u5B9E\u544A\u8B66":\n            raise ValueError(\n                "secondary_findings can only be present when verdict is \u771F\u5B9E\u544A\u8B66"\n            )\n\n    if primary_result == "\u652F\u6301" and output["verdict"] != "\u771F\u5B9E\u544A\u8B66":\n        raise ValueError("a supported primary claim requires verdict \u771F\u5B9E\u544A\u8B66")\n\n    claims = _require_list(output["key_claims"], "key_claims")\n    supporting_evidence: list[Mapping[str, Any]] = []\n    for index, claim in enumerate(claims):\n        if not isinstance(claim, Mapping):\n            raise ValueError(f"key_claims[{index}] must be an object")\n        if set(claim) != {"claim", "result", "evidence", "weight"}:\n            raise ValueError(\n                f"key_claims[{index}] must contain exactly claim, result, evidence, and weight"\n            )\n        _require_readable_text(claim.get("claim"), f"key_claims[{index}].claim")\n        if claim.get("result") != "\u652F\u6301":\n            raise ValueError("key_claims may only contain supported claims")\n        weight = claim.get("weight")\n        if (\n            isinstance(weight, bool)\n            or not isinstance(weight, Real)\n            or not 0 <= weight <= 1\n        ):\n            raise ValueError(f"key_claims[{index}].weight must be between 0 and 1")\n        evidence = _require_list(claim.get("evidence"), f"key_claims[{index}].evidence")\n        if not evidence:\n            raise ValueError(f"key_claims[{index}].evidence must not be empty")\n        for evidence_index, item in enumerate(evidence):\n            if not isinstance(item, Mapping):\n                raise ValueError(\n                    f"key_claims[{index}].evidence[{evidence_index}] must be an object"\n                )\n            if set(item) != {"source", "field", "value"}:\n                raise ValueError(\n                    f"key_claims[{index}].evidence[{evidence_index}] must contain "\n                    "exactly source, field, and value"\n                )\n            _validate_evidence_reference(item, five_source, "claim evidence", warnings)\n            supporting_evidence.append(item)\n\n    if isinstance(secondary_findings, Mapping) and not any(\n        item.get("source") in {"graph", "edr_detail", "threat_intel"}\n        for item in supporting_evidence\n    ):\n        raise ValueError(\n            "secondary_findings requires a supported graph, edr_detail, or threat_intel claim"\n        )\n\n    if primary_result == "\u652F\u6301":\n        if not any(\n            _is_primary_scoped_behavior(item, five_source)\n            for item in supporting_evidence\n        ):\n            raise ValueError(\n                "real alert requires supporting primary anchor or linked behavior evidence"\n            )\n        if (\n            isinstance(target, Mapping)\n            and target.get("claim_family") == "entity_relation"\n            and not any(\n                _is_stable_relation_evidence(item, five_source)\n                for item in supporting_evidence\n            )\n        ):\n            raise ValueError(\n                "real entity-relation alert requires stable relation evidence"\n            )\n\n    chain = output["attack_chain_speculation"]\n    if not isinstance(chain, Mapping):\n        raise ValueError("attack_chain_speculation must be an object")\n    if set(chain) != {\n        "current_stage",\n        "observed_path",\n        "possible_next_steps",\n        "supporting_evidence",\n    }:\n        raise ValueError("attack_chain_speculation has unexpected fields")\n    observed_path = _require_list(\n        chain.get("observed_path"), "attack_chain_speculation.observed_path"\n    )\n    referenced_fact_ids: list[str] = []\n    for index, node in enumerate(observed_path):\n        if not isinstance(node, Mapping):\n            raise ValueError(f"observed_path[{index}] must be an object")\n        if set(node) != {"description", "fact_refs"}:\n            raise ValueError(\n                f"observed_path[{index}] must contain exactly description and fact_refs"\n            )\n        _require_readable_text(\n            node.get("description"), f"observed_path[{index}].description"\n        )\n        refs = _require_list(node.get("fact_refs"), f"observed_path[{index}].fact_refs")\n        referenced_fact_ids.extend(refs)\n    supporting = _require_list(\n        chain.get("supporting_evidence"),\n        "attack_chain_speculation.supporting_evidence",\n    )\n    referenced_fact_ids.extend(supporting)\n    unknown = sorted(set(referenced_fact_ids) - fact_ids)\n    if unknown:\n        raise ValueError(f"attack chain contains unknown fact references: {unknown}")\n\n    verdict = output["verdict"]\n    if verdict == "\u771F\u5B9E\u544A\u8B66":\n        if primary_result != "\u652F\u6301" and secondary_findings is None:\n            raise ValueError(\n                "real alert requires a supported primary claim or secondary_findings"\n            )\n        if not observed_path:\n            raise ValueError("real alert requires at least one observed attack path")\n    elif verdict == "\u53EF\u7591":\n        if not observed_path:\n            raise ValueError("suspicious verdict requires an observed path")\n    elif observed_path:\n        raise ValueError("false positive verdict cannot contain an observed attack path")\n\n    next_steps = _require_list(\n        chain.get("possible_next_steps"),\n        "attack_chain_speculation.possible_next_steps",\n    )\n    if output["verdict"] == "\u771F\u5B9E\u544A\u8B66":\n        if not 1 <= len(next_steps) <= 3:\n            raise ValueError("real alert requires 1 to 3 possible_next_steps")\n    elif next_steps:\n        raise ValueError("possible_next_steps must be empty unless verdict is \u771F\u5B9E\u544A\u8B66")\n    for index, step in enumerate(next_steps):\n        if not isinstance(step, Mapping):\n            raise ValueError(f"possible_next_steps[{index}] must be an object")\n        if set(step) != {"technique", "technique_name", "description"}:\n            raise ValueError(\n                f"possible_next_steps[{index}] must contain exactly technique, "\n                "technique_name, and description"\n            )\n        for field in ("technique", "technique_name", "description"):\n            _require_readable_text(\n                step.get(field), f"possible_next_steps[{index}].{field}"\n            )\n\n    counter_evidence = _require_list(output["counter_evidence"], "counter_evidence")\n    for index, counter in enumerate(counter_evidence):\n        if not isinstance(counter, Mapping):\n            raise ValueError(f"counter_evidence[{index}] must be an object")\n        if set(counter) != {"claim", "fact", "source", "field", "value"}:\n            raise ValueError(\n                f"counter_evidence[{index}] must contain exactly claim, fact, source, field, and value"\n            )\n        _require_readable_text(counter.get("claim"), f"counter_evidence[{index}].claim")\n        _require_readable_text(counter.get("fact"), f"counter_evidence[{index}].fact")\n        _validate_evidence_reference(\n            counter, five_source, "counter evidence", warnings\n        )\n\n    uncertainty_notes = output["uncertainty_notes"]\n    if uncertainty_notes is not None:\n        _require_readable_text(uncertainty_notes, "uncertainty_notes")\n    completeness = five_source.get("data_completeness")\n    incomplete_input = (\n        isinstance(completeness, Real)\n        and not isinstance(completeness, bool)\n        and completeness < 1\n    )\n    if (\n        verdict == "\u8BEF\u62A5"\n        and (score < 0.6 or incomplete_input)\n        and uncertainty_notes is None\n    ):\n        raise ValueError(\n            "low-confidence false positive requires uncertainty_notes"\n        )\n\n    _require_max_items(\n        output["rule_optimization_suggestions"],\n        "rule_optimization_suggestions",\n        MAX_RULE_SUGGESTIONS,\n    )\n    _require_max_items(\n        output["recommended_actions"],\n        "recommended_actions",\n        MAX_RECOMMENDED_ACTIONS,\n    )\n\n    readable_fields: list[tuple[str, Any]] = [\n        ("reasoning_summary", output.get("reasoning_summary")),\n    ]\n    for index, suggestion in enumerate(output["rule_optimization_suggestions"]):\n        if isinstance(suggestion, Mapping):\n            readable_fields.append(\n                (\n                    f"rule_optimization_suggestions[{index}].suggestion",\n                    suggestion.get("suggestion"),\n                )\n            )\n    for index, action in enumerate(output["recommended_actions"]):\n        if isinstance(action, Mapping):\n            for field in ("action", "reason"):\n                readable_fields.append(\n                    (f"recommended_actions[{index}].{field}", action.get(field))\n                )\n            _require_structured_target(\n                action.get("target"), f"recommended_actions[{index}].target"\n            )\n            _require_observed_target(\n                action["target"], five_source, f"recommended_actions[{index}].target"\n            )\n            priority = action.get("priority")\n            if isinstance(priority, str) and priority and priority not in {"P1", "P2", "P3"}:\n                warnings.append(f"recommended_actions[{index}].priority \u975E P1/P2/P3\uFF1A{priority}")\n    for field, value in readable_fields:\n        _require_readable_text(value, field)\n    return warnings\n', "frozen_evidence.py": `import hashlib
 import re
@@ -5746,11 +5703,10 @@ async function openWorkspace() {
     throw error;
   }
 }
-function startWorker(root, identity, parent, endpoint, readConcurrency = 1) {
+function startWorker(root, identity, parent, endpoint) {
   const stop = new AbortController();
   const signal = AbortSignal.any([parent, stop.signal]);
   signal.throwIfAborted();
-  if (!Number.isInteger(readConcurrency) || readConcurrency < 1 || readConcurrency > 4) throw new Error("\u65E0\u6548\u7684\u53D6\u8BC1\u5E76\u53D1\u4E0A\u9650");
   const python = process.env.HEP_PYTHON || process.env.HARNESS_PYTHON || "python3";
   const proc = spawn(python, ["-I", "-B", "-c", 'import runpy,sys; sys.path.insert(0,sys.argv[1]); runpy.run_module("composition_pipeline",run_name="__main__")', root], {
     cwd: root,
@@ -5760,7 +5716,7 @@ function startWorker(root, identity, parent, endpoint, readConcurrency = 1) {
   });
   const closed = new Promise((resolve) => proc.once("close", () => resolve()));
   let pending;
-  let inFlight = 0, lastId = 0;
+  let inFlight = false, lastId = 0;
   let chunks = [], size = 0;
   function fail() {
     const current = pending;
@@ -5803,7 +5759,7 @@ function startWorker(root, identity, parent, endpoint, readConcurrency = 1) {
     if (!pending) throw new Error("\u7814\u5224\u9636\u6BB5\u56DE\u6267\u65E0\u6548");
     const frame = JSON.parse(line);
     if (frame.kind === "stage") {
-      if (inFlight !== 0) throw new Error("\u6848\u5185\u56DE\u8C03\u672A\u5B8C\u6210");
+      if (inFlight) throw new Error("\u6848\u5185\u56DE\u8C03\u672A\u5B8C\u6210");
       const current = pending;
       pending = void 0;
       current.resolve(frame.value);
@@ -5811,10 +5767,9 @@ function startWorker(root, identity, parent, endpoint, readConcurrency = 1) {
     }
     const { id, payload: payload2, timeout } = frame.value ?? {};
     if (frame.kind !== "soc" || !Number.isInteger(timeout) || timeout < 1 || timeout > 300 || !Number.isSafeInteger(id) || id !== lastId + 1) throw new Error("\u975E\u6CD5\u7814\u5224\u56DE\u8C03");
-    const parallelRead = frame.kind === "soc" && ["basic", "enrich"].includes(pending.phase);
-    if (inFlight >= (parallelRead ? readConcurrency : 1)) throw new Error("\u8D85\u51FA\u6848\u5185\u56DE\u8C03\u5E76\u53D1\u4E0A\u9650");
+    if (inFlight) throw new Error("\u524D\u4E00\u4E2A\u6848\u5185\u56DE\u8C03\u672A\u5B8C\u6210");
     lastId = id;
-    inFlight++;
+    inFlight = true;
     void replyToCallback(id, payload2, timeout).catch(fail);
   }
   async function replyToCallback(id, payload2, timeout) {
@@ -5824,13 +5779,13 @@ function startWorker(root, identity, parent, endpoint, readConcurrency = 1) {
     } catch {
       reply = { error: "DEPENDENCY_FAILED" };
     } finally {
-      inFlight--;
+      inFlight = false;
     }
     signal.throwIfAborted();
     send({ id, ...reply });
   }
   try {
-    send({ incident_id: identity.incident_id, run_id: identity.run_id, directory: root, read_concurrency: readConcurrency });
+    send({ incident_id: identity.incident_id, run_id: identity.run_id, directory: root });
   } catch (error) {
     fail();
     throw error;
@@ -5840,7 +5795,7 @@ function startWorker(root, identity, parent, endpoint, readConcurrency = 1) {
       signal.throwIfAborted();
       return new Promise((resolve, reject) => {
         if (pending) return reject(new Error("\u540C\u4E00\u6848\u5185\u9636\u6BB5\u6B63\u5728\u8FD0\u884C"));
-        pending = { phase, resolve, reject };
+        pending = { resolve, reject };
         try {
           send({ phase, value });
         } catch {
@@ -5860,8 +5815,10 @@ function startWorker(root, identity, parent, endpoint, readConcurrency = 1) {
 var evidenceSource = "threat-evidence";
 var snapshotId = "threat-evidence-snapshot";
 var alertTool = "ai_soc_detect__get_detect_alert_by_alert_id";
+var whitelistTool = "ai_soc_detect__list_detect_whitelist";
+var intelTool = "ai_soc_correlate__get_correlate_threat_intel";
 var assetOperations = operations.filter((op) => op.method === "GET" && op.path?.includes("{assetId}"));
-var batchTools = /* @__PURE__ */ new Set([alertTool, ...assetOperations.map((op) => `ai_soc_${op.alias}__${op.name}`)]);
+var batchTools = /* @__PURE__ */ new Set([alertTool, whitelistTool, ...assetOperations.map((op) => `ai_soc_${op.alias}__${op.name}`)]);
 var previousEvidenceAlgorithms = [
   "1b84c40f966994163dceb4bf8f7939ff7f133003ca5d63204da2073681fcaa32",
   "63d0ef8adfa2911ea7dad98bbfdd650b458653f325ed075e191d2a5f3015fd38",
@@ -5869,7 +5826,8 @@ var previousEvidenceAlgorithms = [
   "44ed0143ab6cd2259e966426c19a1823b76efa5ff787f342b9ee49ed13a9e26e",
   "f97da874677b89de104f98e0d7a0a35a73914f13549f7a38b2fd745e3f57f629",
   "22bcdf4acd4c5fc69f75fc39eae60e852a7adb95f4a6cb2d653bef1d1ef3e1bf",
-  "080c16196801d44946380669d4ccc6ece5ea3ddee8dad55910536c5fe1973923"
+  "080c16196801d44946380669d4ccc6ece5ea3ddee8dad55910536c5fe1973923",
+  "d217ea4a482a331d13816b4f383bc325c6013fd44d799cd18f9c3554cd493499"
 ];
 var factSources = ["graph", "edr_detail", "asset", "threat_intel", "history"];
 var outputSchema = {
@@ -5892,7 +5850,7 @@ function common(soc) {
     }
   };
 }
-function caseStore(soc, readConcurrency = 1) {
+function caseStore(soc) {
   const cases = /* @__PURE__ */ new WeakMap();
   return {
     open(incident, context, details = {}) {
@@ -5923,13 +5881,13 @@ function caseStore(soc, readConcurrency = 1) {
       try {
         state.worker = startWorker(workspace.root, incident, context.signal, async (payload2, timeout, signal) => {
           if (!["basic", "enrich"].includes(incident.phase)) throw new Error("\u4EC5\u5728\u672C\u6848\u53D6\u8BC1\u9636\u6BB5\u5141\u8BB8\u8BFB\u53D6 SOC");
-          if (batchTools.has(payload2.tool)) {
+          if (batchTools.has(payload2.tool) || payload2.tool === intelTool && payload2.args?.pageNum === 1) {
             const reply = state.batch?.get(readKey(payload2))?.reply;
             if (!reply) throw new Error("\u672C\u6848\u6279\u6B21\u6CA1\u6709\u53EF\u6838\u5BF9\u7684\u8BFB\u53D6\u56DE\u6267");
             return reply;
           }
           return dependency(soc, payload2, timeout, incident, config, state.stageContext, signal);
-        }, readConcurrency);
+        });
       } catch (error) {
         await close();
         throw error;

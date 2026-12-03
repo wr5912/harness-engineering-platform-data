@@ -7,8 +7,10 @@ import { algorithmSource, openWorkspace, startWorker } from './worker.ts'
 const evidenceSource = 'threat-evidence'
 const snapshotId = 'threat-evidence-snapshot'
 const alertTool = 'ai_soc_detect__get_detect_alert_by_alert_id'
+const whitelistTool = 'ai_soc_detect__list_detect_whitelist'
+const intelTool = 'ai_soc_correlate__get_correlate_threat_intel'
 const assetOperations = operations.filter(op => op.method === 'GET' && op.path?.includes('{assetId}'))
-const batchTools = new Set([alertTool, ...assetOperations.map(op => `ai_soc_${op.alias}__${op.name}`)])
+const batchTools = new Set([alertTool, whitelistTool, ...assetOperations.map(op => `ai_soc_${op.alias}__${op.name}`)])
 // 允许先前发布的取证版本完成已认领案件。
 const previousEvidenceAlgorithms = [
   '1b84c40f966994163dceb4bf8f7939ff7f133003ca5d63204da2073681fcaa32',
@@ -18,6 +20,7 @@ const previousEvidenceAlgorithms = [
   'f97da874677b89de104f98e0d7a0a35a73914f13549f7a38b2fd745e3f57f629',
   '22bcdf4acd4c5fc69f75fc39eae60e852a7adb95f4a6cb2d653bef1d1ef3e1bf',
   '080c16196801d44946380669d4ccc6ece5ea3ddee8dad55910536c5fe1973923',
+  'd217ea4a482a331d13816b4f383bc325c6013fd44d799cd18f9c3554cd493499',
 ]
 const factSources = ['graph', 'edr_detail', 'asset', 'threat_intel', 'history']
 const outputSchema = {
@@ -64,7 +67,7 @@ function common(soc: Soc) {
   }
 }
 
-function caseStore(soc: Soc, readConcurrency = 1) {
+function caseStore(soc: Soc) {
   const cases = new WeakMap<SplitState, Case>()
   return {
     open(incident: Incident, context: SplitContext, details: Pick<Case, 'snapshot' | 'outcome'> = {}) {
@@ -89,13 +92,13 @@ function caseStore(soc: Soc, readConcurrency = 1) {
       try {
         state.worker = startWorker(workspace.root, incident, context.signal, async (payload, timeout, signal) => {
           if (!['basic', 'enrich'].includes(incident.phase)) throw new Error('仅在本案取证阶段允许读取 SOC')
-          if (batchTools.has(payload.tool)) {
+          if (batchTools.has(payload.tool) || (payload.tool === intelTool && payload.args?.pageNum === 1)) {
             const reply = state.batch?.get(readKey(payload))?.reply
             if (!reply) throw new Error('本案批次没有可核对的读取回执')
             return reply
           }
           return dependency(soc, payload, timeout, incident, config, state.stageContext, signal)
-        }, readConcurrency)
+        })
       } catch (error) {
         await close()
         throw error
@@ -115,8 +118,8 @@ function receipt(phase: string, context: SplitContext, incident?: Incident) {
   return { phase }
 }
 
-export function prepareEvidence(soc: Soc, readConcurrency = 2) {
-  const cases = caseStore(soc, readConcurrency)
+export function prepareEvidence(soc: Soc) {
+  const cases = caseStore(soc)
   function info(incident: Incident) {
     return { run_id: incident.run_id, incident_id: incident.incident_id, claim_status: incident.claim_status ?? 'unknown' }
   }
@@ -141,7 +144,13 @@ export function prepareEvidence(soc: Soc, readConcurrency = 2) {
         const ids: unknown = step.alert_ids
         if (!Array.isArray(ids) || !ids.length || ids.some(id => typeof id !== 'string' || !id) ||
             new Set(ids).size !== ids.length) throw new Error('告警批次与本案引用不符')
-        const items = planReads(state, ids.map(alertId => ({ resource: 'ai_soc_detect', tool: alertTool, args: { alertId } })))
+        const pageSize = step.intel_page_size
+        if (!Number.isSafeInteger(pageSize) || pageSize <= 0) throw new Error('情报名单分页大小无效')
+        const items = planReads(state, [
+          ...ids.map(alertId => ({ resource: 'ai_soc_detect', tool: alertTool, args: { alertId } })),
+          { resource: 'ai_soc_detect', tool: whitelistTool, args: {} },
+          { resource: 'ai_soc_correlate', tool: intelTool, args: { pageNum: 1, pageSize } },
+        ])
         return { ...receipt('basic', context, incident), items }
       }
       if (phase === 'basic' && step.phase === 'enrich') {
