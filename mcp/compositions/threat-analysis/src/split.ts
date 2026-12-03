@@ -6,6 +6,8 @@ import { algorithmSource, openWorkspace, startWorker } from './worker.ts'
 
 const evidenceSource = 'threat-evidence'
 const snapshotId = 'threat-evidence-snapshot'
+// 允许先前发布的取证版本完成已认领案件。
+const previousEvidenceAlgorithm = '1b84c40f966994163dceb4bf8f7939ff7f133003ca5d63204da2073681fcaa32'
 const factSources = ['graph', 'edr_detail', 'asset', 'threat_intel', 'history']
 const json = { type: 'object', additionalProperties: true }
 const outputSchema = {
@@ -41,7 +43,7 @@ function common(soc: Soc) {
   }
 }
 
-function caseStore(soc: Soc) {
+function caseStore(soc: Soc, readConcurrency = 1) {
   const cases = new WeakMap<SplitState, Case>()
   return {
     async open(incident: Incident, config: Value, context: SplitContext, details: Pick<Case, 'snapshot' | 'outcome'> = {}) {
@@ -60,10 +62,10 @@ function caseStore(soc: Soc) {
       state.close = close
       context.signal.addEventListener('abort', onAbort, { once: true })
       try {
-        state.worker = startWorker(workspace.root, incident, '', context.signal, (kind, payload, timeout) => {
+        state.worker = startWorker(workspace.root, incident, '', context.signal, (kind, payload, timeout, signal) => {
           if (kind !== 'soc') throw new Error('模型只能由安全运营智能体调用')
-          return dependency(soc, kind, payload, timeout, incident, config, state.stageContext)
-        })
+          return dependency(soc, kind, payload, timeout, incident, config, state.stageContext, signal)
+        }, readConcurrency)
       } catch (error) {
         await close()
         throw error
@@ -84,8 +86,8 @@ function receipt(phase: string, context: SplitContext, incident?: Incident) {
   return { phase }
 }
 
-export function prepareEvidence(soc: Soc) {
-  const cases = caseStore(soc)
+export function prepareEvidence(soc: Soc, readConcurrency = 2) {
+  const cases = caseStore(soc, readConcurrency)
   function info(incident: Incident) {
     return { run_id: incident.run_id, incident_id: incident.incident_id, claim_status: incident.claim_status ?? 'unknown' }
   }
@@ -267,7 +269,8 @@ export function submitJudgement(soc: Soc) {
       async loadSnapshot(input: Value, config: Value, context: SplitContext) {
         if (!context.inputArtifact || !context.once) throw new Error('提交研判需要原取证会话权限')
         const snapshot = JSON.parse(context.inputArtifact(evidenceSource, snapshotId).body)
-        if (snapshot.contract !== 1 || snapshot.algorithm !== algorithmSource.sha256 || snapshot.run?.run_id !== input.run_id ||
+        if (snapshot.contract !== 1 || ![algorithmSource.sha256, previousEvidenceAlgorithm].includes(snapshot.algorithm) ||
+          snapshot.run?.run_id !== input.run_id ||
           !snapshot.run.judgement_id || aliases.some(alias => {
             const id = connection(config, alias)
             return snapshot.fingerprints[id] !== context.shared.fingerprints[id]

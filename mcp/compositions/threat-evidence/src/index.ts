@@ -6,10 +6,9 @@ import { createHash } from "node:crypto";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { createInterface } from "node:readline";
 
 // mcp/compositions/threat-analysis/src/algorithms.generated.json
-var algorithms_generated_default = { source: "business:security-operations-expert", base_commit: "6e50190451a9295a24002b73c8e110ad3b0c896f", candidate: false, sha256: "1b84c40f966994163dceb4bf8f7939ff7f133003ca5d63204da2073681fcaa32", files: { "composition_pipeline.py": `"""\u539F\u751F\u7814\u5224\u8282\u70B9\u7684\u8FDB\u7A0B\u5185\u72B6\u6001\u3002\u53EA\u901A\u8FC7\u5BBF\u4E3B\u63D0\u4F9B\u7684 SOC \u548C\u51BB\u7ED3\u6A21\u578B\u56DE\u8C03\u901A\u4FE1\u3002"""
+var algorithms_generated_default = { source: "business:security-operations-expert", base_commit: "748d12ac3dd14771d5803e48ccecd4a7cb69b620", candidate: false, sha256: "63d0ef8adfa2911ea7dad98bbfdd650b458653f325ed075e191d2a5f3015fd38", files: { "composition_pipeline.py": `"""\u539F\u751F\u7814\u5224\u8282\u70B9\u7684\u8FDB\u7A0B\u5185\u72B6\u6001\u3002\u53EA\u901A\u8FC7\u5BBF\u4E3B\u63D0\u4F9B\u7684 SOC \u548C\u51BB\u7ED3\u6A21\u578B\u56DE\u8C03\u901A\u4FE1\u3002"""
 from __future__ import annotations
 
 import contextlib
@@ -20,6 +19,7 @@ import signal
 import sys
 import time
 from pathlib import Path
+from threading import BoundedSemaphore, Condition
 
 import evidence_collection as evidence
 from dsh_runner import (_attach_rule_stage, _finish_completed, _rule_gate_inputs, _rule_gate_settings,
@@ -63,7 +63,7 @@ class CompositionJudgementClient(SocJudgementClient):
 
 
 class IncidentStages:
-    def __init__(self, incident, run_id, root, model, request):
+    def __init__(self, incident, run_id, root, model, request, read_concurrency=1):
         self.output = Path(root) / run_id
         self.output.mkdir(mode=0o700)
         self.run = {'schema_version': '1.0', 'model': None, 'incident_id': incident,
@@ -71,6 +71,7 @@ class IncidentStages:
         self.disposition = {}
         self.config = {'analysisModel': {'baseURL': 'native-model', 'model': model}}
         self.started = time.monotonic()
+        self.read_concurrency = read_concurrency
         self.args = evidence.parse_args(['--incident-id', incident, '--output-dir', str(self.output / 'fusion'),
                                          '--list-timezone', 'Asia/Shanghai'], require_bridge=False)
         self.gateway = McpGateway(bridge_url='native-soc', bridge_key='in-process-only',
@@ -118,7 +119,8 @@ class IncidentStages:
             self.phase = 'enrich'
 
     def enrich(self):
-        evidence.complete_evidence(self.args, self.basic, self.runner, started=self.started)
+        evidence.complete_evidence(self.args, self.basic, self.runner, started=self.started,
+                                   asset_workers=self.read_concurrency)
         self.basic = self.runner = None
         self.ledger()
         self.run['route'] = 'five_source'
@@ -278,14 +280,70 @@ def deadline(_sig, _frame):
     raise TimeoutError('analysis deadline exceeded')
 
 
+class HostRequests:
+    def __init__(self, emit, receive, concurrency):
+        self.emit = emit
+        self.receive = receive
+        self.slots = BoundedSemaphore(concurrency)
+        self.ready = Condition()
+        self.pending = {}
+        self.sequence = 0
+        self.reading = False
+        self.failed = False
+
+    def __call__(self, kind, payload, timeout):
+        with self.slots, self.ready:
+            self.check()
+            self.sequence += 1
+            request_id = self.sequence
+            self.pending[request_id] = None
+            try:
+                self.emit(kind, {'id': request_id, 'payload': payload, 'timeout': timeout})
+                while self.pending[request_id] is None:
+                    self.check()
+                    if self.reading:
+                        self.ready.wait()
+                    else:
+                        self.read_reply()
+                value = self.pending[request_id]
+                if 'error' in value:
+                    raise RuntimeError('host callback failed')
+                return value['response']
+            finally:
+                del self.pending[request_id]
+
+    def check(self):
+        if self.failed:
+            raise RuntimeError('host callback channel failed')
+
+    def read_reply(self):
+        # Only one caller reads stdin. Other callers can still emit and receive their matched replies.
+        self.reading = True
+        self.ready.release()
+        try:
+            reply = self.receive()
+        except BaseException:
+            self.ready.acquire()
+            self.failed = True
+            raise
+        else:
+            self.ready.acquire()
+            request_id = reply.get('id') if isinstance(reply, dict) else None
+            if (type(request_id) is not int or request_id not in self.pending or self.pending[request_id] is not None
+                    or ('response' in reply) == ('error' in reply)):
+                self.failed = True
+                self.check()
+            self.pending[request_id] = reply
+        finally:
+            self.reading = False
+            self.ready.notify_all()
+
+
 def main():
     # \u53EA\u89E3\u6790\u56FA\u5B9A\u8282\u70B9\u6D88\u606F\uFF0C\u4E0D\u4ECE\u8BF7\u6C42\u63A5\u6536\u7A0B\u5E8F\u3001\u8DEF\u5F84\u3001\u8FDE\u63A5\u6216\u51ED\u636E\u3002
-    import threading
-
     os.umask(0o077)
     signal.signal(signal.SIGALRM, deadline)
     output = sys.stdout
-    lock = threading.Lock()
 
     def emit(kind, payload):
         output.write(json.dumps({'kind': kind, 'value': payload}, ensure_ascii=False, allow_nan=False) + '\\n')
@@ -297,26 +355,22 @@ def main():
             raise EOFError('missing bounded host message')
         return json.loads(line)
 
-    def request(kind, payload, timeout):
-        # \u57FA\u7840\u7B97\u6CD5\u7684\u8BFB\u53D6\u7EBF\u7A0B\u5171\u4EAB\u8FD9\u4E00\u6761\u8FDB\u7A0B\u5185\u901A\u9053\uFF1B\u8BF7\u6C42\u4E0E\u56DE\u6267\u4E0D\u80FD\u4E32\u7EBF\u3002
-        with lock:
-            emit(kind, {'payload': payload, 'timeout': timeout})
-            value = receive()
-            if 'error' in value:
-                raise RuntimeError('host callback failed')
-            return value['response']
-
     options = receive()
-    stages = IncidentStages(options['incident_id'], options['run_id'], options['directory'], options['model'], request)
+    concurrency = options['read_concurrency']
+    request = HostRequests(emit, receive, concurrency)
+    stages = IncidentStages(options['incident_id'], options['run_id'], options['directory'], options['model'],
+                            request, concurrency)
     while stages.phase != 'done':
         message = receive()
         try:
-            emit('stage', stages.step(message['phase'], message.get('value')))
+            result = stages.step(message['phase'], message.get('value'))
         except ValueError as error:
             if message['phase'] != 'restore':
                 raise
             emit('stage', {'error': str(error)[:600]})
             break
+        request.check()
+        emit('stage', result)
 
 
 if __name__ == '__main__':
@@ -1853,7 +1907,7 @@ def analyze(incident_id, output_root, config, run_id=None):
             signal.alarm(previous_timer)
 
 
-def pending(output_root, config, page_size=100):
+def pending(output_root, config, page_size=10):
     output = Path(output_root) / 'automation'
     gateway = build_gateway(config, output / 'mcp-raw')
     client = SocJudgementClient(gateway, output)
@@ -2140,10 +2194,10 @@ class AuditRunner:
         self._counter = 0
         self._lock = threading.Lock()
 
-    def _next_call_id(self, prefix: str = "C") -> str:
+    def next_call_id(self) -> str:
         with self._lock:
             self._counter += 1
-            return f"{prefix}{self._counter:06d}"
+            return f"C{self._counter:06d}"
 
     def call(
         self,
@@ -2156,7 +2210,7 @@ class AuditRunner:
         domain: str,
         call_id: str | None = None,
     ) -> McpCallResult:
-        current_id = call_id or self._next_call_id()
+        current_id = call_id or self.next_call_id()
         result = self.gateway.invoke(
             call_id=current_id,
             resource=resource,
@@ -2543,60 +2597,32 @@ def _asset_ids(candidates: Iterable[Mapping[str, Any]]) -> list[str]:
 
 
 def _call_asset_context(
-    runner: AuditRunner, asset_id: str
+    runner: AuditRunner, asset_id: str, pool: ThreadPoolExecutor
 ) -> dict[str, McpCallResult]:
     numeric_id = int(asset_id)
     sources = {"assetId": "event_snapshot.entities explicit incident asset"}
-    return {
-        "detail": runner.call(
-            resource="ai_soc_master",
-            tool="ai_soc_master__get_soc_asset_by_asset_id",
-            purpose="\u8BFB\u53D6\u951A\u70B9\u8D44\u4EA7\u57FA\u672C\u4FE1\u606F",
+    operations = (
+        ("detail", "master", "get_soc_asset_by_asset_id", "\u8BFB\u53D6\u951A\u70B9\u8D44\u4EA7\u57FA\u672C\u4FE1\u606F", "asset"),
+        ("importance", "master", "get_soc_asset_importance", "\u8BFB\u53D6\u951A\u70B9\u8D44\u4EA7\u91CD\u8981\u6027", "asset"),
+        ("business_system", "master", "get_soc_asset_biz_systems", "\u8BFB\u53D6\u951A\u70B9\u8D44\u4EA7\u6240\u5C5E\u4E1A\u52A1\u7CFB\u7EDF", "asset"),
+        ("bindings", "ingest", "get_ingest_devices_by_asset_by_asset_id", "\u8BFB\u53D6\u951A\u70B9\u8D44\u4EA7\u91C7\u96C6\u7ED1\u5B9A", "asset"),
+        ("topology", "graph", "get_graph_enrich_topology_by_asset_id", "\u8BFB\u53D6\u951A\u70B9\u8D44\u4EA7\u4E00\u8DF3\u62D3\u6251", "graph"),
+        ("accounts", "graph", "get_graph_identity_asset_accounts", "\u8BFB\u53D6\u951A\u70B9\u8D44\u4EA7\u5173\u8054\u8D26\u6237", "graph"),
+    )
+    futures = {}
+    for name, alias, tool, purpose, domain in operations:
+        resource = f"ai_soc_{alias}"
+        futures[name] = pool.submit(
+            runner.call,
+            resource=resource,
+            tool=f"{resource}__{tool}",
+            purpose=purpose,
             arguments={"assetId": numeric_id},
             argument_sources=sources,
-            domain="asset",
-        ),
-        "importance": runner.call(
-            resource="ai_soc_master",
-            tool="ai_soc_master__get_soc_asset_importance",
-            purpose="\u8BFB\u53D6\u951A\u70B9\u8D44\u4EA7\u91CD\u8981\u6027",
-            arguments={"assetId": numeric_id},
-            argument_sources=sources,
-            domain="asset",
-        ),
-        "business_system": runner.call(
-            resource="ai_soc_master",
-            tool="ai_soc_master__get_soc_asset_biz_systems",
-            purpose="\u8BFB\u53D6\u951A\u70B9\u8D44\u4EA7\u6240\u5C5E\u4E1A\u52A1\u7CFB\u7EDF",
-            arguments={"assetId": numeric_id},
-            argument_sources=sources,
-            domain="asset",
-        ),
-        "bindings": runner.call(
-            resource="ai_soc_ingest",
-            tool="ai_soc_ingest__get_ingest_devices_by_asset_by_asset_id",
-            purpose="\u8BFB\u53D6\u951A\u70B9\u8D44\u4EA7\u91C7\u96C6\u7ED1\u5B9A",
-            arguments={"assetId": numeric_id},
-            argument_sources=sources,
-            domain="asset",
-        ),
-        "topology": runner.call(
-            resource="ai_soc_graph",
-            tool="ai_soc_graph__get_graph_enrich_topology_by_asset_id",
-            purpose="\u8BFB\u53D6\u951A\u70B9\u8D44\u4EA7\u4E00\u8DF3\u62D3\u6251",
-            arguments={"assetId": numeric_id},
-            argument_sources=sources,
-            domain="graph",
-        ),
-        "accounts": runner.call(
-            resource="ai_soc_graph",
-            tool="ai_soc_graph__get_graph_identity_asset_accounts",
-            purpose="\u8BFB\u53D6\u951A\u70B9\u8D44\u4EA7\u5173\u8054\u8D26\u6237",
-            arguments={"assetId": numeric_id},
-            argument_sources=sources,
-            domain="graph",
-        ),
-    }
+            domain=domain,
+            call_id=runner.next_call_id(),
+        )
+    return {name: future.result() for name, future in futures.items()}
 
 
 def _account_name(row: Mapping[str, Any]) -> str | None:
@@ -2747,7 +2773,7 @@ def collect_basic(args: argparse.Namespace, *, gateway: McpGateway | None = None
     return (incident_result, incident, alert_ids, alert_results, normalized_alerts), runner
 
 
-def complete_evidence(args, basic, runner: AuditRunner, *, started: float) -> Path:
+def complete_evidence(args, basic, runner: AuditRunner, *, started: float, asset_workers: int = 1) -> Path:
     """\u4ECE\u672C\u6B21\u57FA\u7840\u53D6\u8BC1\u7EE7\u7EED\u5BCC\u5316\uFF0C\u4E0D\u518D\u6B21\u8BFB\u53D6\u4E8B\u4EF6\u3001\u544A\u8B66\u6216\u540D\u5355\u3002"""
     output_dir = Path(args.output_dir).resolve()
     incident_result, incident, alert_ids, alert_results, normalized_alerts = basic
@@ -2768,9 +2794,8 @@ def complete_evidence(args, basic, runner: AuditRunner, *, started: float) -> Pa
 
     time_range = derive_effective_time_range(incident, normalized_alerts)
     candidates = extract_incident_entities(incident)
-    asset_calls_by_id: dict[str, dict[str, McpCallResult]] = {}
-    for asset_id in _asset_ids(candidates):
-        asset_calls_by_id[asset_id] = _call_asset_context(runner, asset_id)
+    with ThreadPoolExecutor(max_workers=asset_workers) as pool:
+        asset_calls_by_id = {asset_id: _call_asset_context(runner, asset_id, pool) for asset_id in _asset_ids(candidates)}
     asset_records = [
         _mapping(calls["detail"].data)
         for calls in asset_calls_by_id.values()
@@ -3526,10 +3551,12 @@ def classify(incident, alerts, whitelist, intel, *, complete, queried_at, now=No
 def collect_lists(runner, *, page_size=200, max_pages=100):
     """\u5E76\u53D1\u8BFB\u53D6\u4E24\u4FA7\u540D\u5355\uFF1B\u5206\u9875\u672A\u5B8C\u6574\u8BFB\u53D6\u65F6\u7981\u6B62\u63D0\u524D\u5206\u7C7B\u3002"""
     queried_at = datetime.now(timezone.utc).isoformat()
+    whitelist_call_id = runner.next_call_id()
 
     def fetch_white():
         result = runner.call(resource='ai_soc_detect', tool='ai_soc_detect__list_detect_whitelist',
-                             purpose='\u5FEB\u901F\u5206\u7C7B\u8BFB\u53D6\u544A\u8B66\u767D\u540D\u5355', arguments={}, argument_sources={}, domain='fast_classification')
+                             purpose='\u5FEB\u901F\u5206\u7C7B\u8BFB\u53D6\u544A\u8B66\u767D\u540D\u5355', arguments={}, argument_sources={},
+                             domain='fast_classification', call_id=whitelist_call_id)
         if result.outcome not in SUCCESS or not isinstance(result.data, list):
             raise ValueError('alert whitelist query incomplete')
         return result.data
@@ -5974,7 +6001,7 @@ class SocJudgementClient:
             raise ValueError('SOC claim missing judgementId')
         return data
 
-    def pending(self, page_size=100):
+    def pending(self, page_size=10):
         if isinstance(page_size, bool) or not isinstance(page_size, int) or not 1 <= page_size <= 100:
             raise ValueError('pending page size must be between 1 and 100')
         return self.invoke('pending', {'pageNum': 1, 'pageSize': page_size,
@@ -6650,8 +6677,11 @@ async function openWorkspace() {
     throw error;
   }
 }
-function startWorker(root, identity, model, signal, endpoint) {
+function startWorker(root, identity, model, parent, endpoint, readConcurrency = 1) {
+  const stop = new AbortController();
+  const signal = AbortSignal.any([parent, stop.signal]);
   signal.throwIfAborted();
+  if (!Number.isInteger(readConcurrency) || readConcurrency < 1 || readConcurrency > 4) throw new Error("\u65E0\u6548\u7684\u53D6\u8BC1\u5E76\u53D1\u4E0A\u9650");
   const python = process.env.HEP_PYTHON || process.env.HARNESS_PYTHON || "python3";
   const proc = spawn(python, ["-I", "-B", "-c", 'import runpy,sys; sys.path.insert(0,sys.argv[1]); runpy.run_module("composition_pipeline",run_name="__main__")', root], {
     cwd: root,
@@ -6659,12 +6689,14 @@ function startWorker(root, identity, model, signal, endpoint) {
     stdio: ["pipe", "pipe", "ignore"],
     signal
   });
-  const lines = createInterface({ input: proc.stdout, crlfDelay: Infinity });
   const closed = new Promise((resolve) => proc.once("close", () => resolve()));
   let pending;
+  let inFlight = 0, lastId = 0;
+  let chunks = [], size = 0;
   function fail() {
     const current = pending;
     pending = void 0;
+    stop.abort();
     current?.reject(new Error("\u6848\u5185\u9636\u6BB5\u672A\u8FD4\u56DE\uFF1B\u8BF7\u6309\u539F\u8FD0\u884C\u6838\u5BF9\uFF0C\u4E0D\u91CD\u65B0\u8BA4\u9886\u6216\u56DE\u5199"));
   }
   const send = (value) => {
@@ -6675,39 +6707,71 @@ function startWorker(root, identity, model, signal, endpoint) {
   };
   proc.once("error", fail);
   proc.once("close", fail);
+  proc.stdout.on("error", fail);
   proc.stdin.on("error", fail);
-  lines.on("line", (line) => {
-    void receive(line).catch(() => {
-      fail();
-      proc.kill();
-    });
+  proc.stdout.on("data", (data) => {
+    if (signal.aborted) return;
+    for (let start = 0; start < data.length; ) {
+      const end = data.indexOf(10, start);
+      const part = data.subarray(start, end === -1 ? data.length : end);
+      size += part.length;
+      if (size + 1 > MAX_FRAME) return fail();
+      chunks.push(part);
+      if (end === -1) return;
+      const line = Buffer.concat(chunks, size).toString("utf8");
+      chunks = [];
+      size = 0;
+      try {
+        receive(line);
+      } catch {
+        return fail();
+      }
+      start = end + 1;
+    }
   });
-  async function receive(line) {
+  function receive(line) {
     signal.throwIfAborted();
-    if (!pending || Buffer.byteLength(line) > MAX_FRAME) throw new Error("\u7814\u5224\u9636\u6BB5\u56DE\u6267\u65E0\u6548");
+    if (!pending) throw new Error("\u7814\u5224\u9636\u6BB5\u56DE\u6267\u65E0\u6548");
     const frame = JSON.parse(line);
     if (frame.kind === "stage") {
+      if (inFlight !== 0) throw new Error("\u6848\u5185\u56DE\u8C03\u672A\u5B8C\u6210");
       const current = pending;
       pending = void 0;
       current.resolve(frame.value);
       return;
     }
-    if (!["soc", "model"].includes(frame.kind) || !Number.isInteger(frame.value?.timeout) || frame.value.timeout < 1 || frame.value.timeout > 300) throw new Error("\u975E\u6CD5\u7814\u5224\u56DE\u8C03");
-    const { payload: payload2, timeout } = frame.value;
-    try {
-      send({ response: await endpoint(frame.kind, payload2, timeout) });
-    } catch {
-      signal.throwIfAborted();
-      send({ error: "DEPENDENCY_FAILED" });
-    }
+    const { id, payload: payload2, timeout } = frame.value ?? {};
+    if (!["soc", "model"].includes(frame.kind) || !Number.isInteger(timeout) || timeout < 1 || timeout > 300 || !Number.isSafeInteger(id) || id !== lastId + 1) throw new Error("\u975E\u6CD5\u7814\u5224\u56DE\u8C03");
+    const parallelRead = frame.kind === "soc" && ["basic", "enrich"].includes(pending.phase);
+    if (inFlight >= (parallelRead ? readConcurrency : 1)) throw new Error("\u8D85\u51FA\u6848\u5185\u56DE\u8C03\u5E76\u53D1\u4E0A\u9650");
+    lastId = id;
+    inFlight++;
+    void replyToCallback(frame.kind, id, payload2, timeout).catch(fail);
   }
-  send({ ...identity, directory: root, model });
+  async function replyToCallback(kind, id, payload2, timeout) {
+    let reply;
+    try {
+      reply = { response: await endpoint(kind, payload2, timeout, signal) };
+    } catch {
+      reply = { error: "DEPENDENCY_FAILED" };
+    } finally {
+      inFlight--;
+    }
+    signal.throwIfAborted();
+    send({ id, ...reply });
+  }
+  try {
+    send({ incident_id: identity.incident_id, run_id: identity.run_id, directory: root, model, read_concurrency: readConcurrency });
+  } catch (error) {
+    fail();
+    throw error;
+  }
   return {
     step(phase, value) {
       signal.throwIfAborted();
       return new Promise((resolve, reject) => {
         if (pending) return reject(new Error("\u540C\u4E00\u6848\u5185\u9636\u6BB5\u6B63\u5728\u8FD0\u884C"));
-        pending = { resolve, reject };
+        pending = { phase, resolve, reject };
         try {
           send({ phase, value });
         } catch {
@@ -6716,10 +6780,9 @@ function startWorker(root, identity, model, signal, endpoint) {
       });
     },
     async close() {
+      fail();
       proc.stdin.end();
-      if (proc.exitCode === null && proc.signalCode === null) proc.kill();
       await closed;
-      lines.close();
     }
   };
 }
@@ -6848,8 +6911,8 @@ function boundWrite(incident, operation) {
   if (incident.writes.has(incident.phase)) throw new Error("\u672C\u9636\u6BB5\u5DF2\u8C03\u5EA6\u5199\u5165\uFF1B\u4EC5\u5141\u8BB8\u56DE\u67E5");
   incident.writes.add(incident.phase);
 }
-async function dependency(soc, kind, payload2, timeout, incident, config, context) {
-  const signal = AbortSignal.any([context.signal, AbortSignal.timeout(timeout * 1e3)]);
+async function dependency(soc, kind, payload2, timeout, incident, config, context, workerSignal = context.signal) {
+  const signal = AbortSignal.any([context.signal, workerSignal, AbortSignal.timeout(timeout * 1e3)]);
   if (kind === "model") {
     if (!["infer", "rules"].includes(incident.phase) || payload2.model !== context.shared.route.model) throw new Error("\u63A8\u7406\u4E0D\u5C5E\u4E8E\u672C\u6B21\u51BB\u7ED3\u7814\u5224");
     if (context.shared.reasoner) {
@@ -6867,7 +6930,10 @@ async function dependency(soc, kind, payload2, timeout, incident, config, contex
   } else if (!incident.judgement_id || !["basic", "enrich"].includes(incident.phase)) {
     throw new Error("\u8BA4\u9886\u672A\u786E\u8BA4\u6216\u4E0D\u5904\u4E8E\u672C\u6848\u53D6\u8BC1\u9636\u6BB5");
   }
-  const result = await context.call(() => soc(source, selected.name, selected.args, signal, expected));
+  const result = await context.call(() => {
+    signal.throwIfAborted();
+    return soc(source, selected.name, selected.args, signal, expected);
+  });
   return envelope(result, selected.write);
 }
 function assertAdapter(soc) {
@@ -6914,7 +6980,7 @@ function common(soc) {
     }
   };
 }
-function caseStore(soc) {
+function caseStore(soc, readConcurrency = 1) {
   const cases = /* @__PURE__ */ new WeakMap();
   return {
     async open(incident, config, context, details = {}) {
@@ -6939,10 +7005,10 @@ function caseStore(soc) {
       state.close = close;
       context.signal.addEventListener("abort", onAbort, { once: true });
       try {
-        state.worker = startWorker(workspace.root, incident, "", context.signal, (kind, payload2, timeout) => {
+        state.worker = startWorker(workspace.root, incident, "", context.signal, (kind, payload2, timeout, signal) => {
           if (kind !== "soc") throw new Error("\u6A21\u578B\u53EA\u80FD\u7531\u5B89\u5168\u8FD0\u8425\u667A\u80FD\u4F53\u8C03\u7528");
-          return dependency(soc, kind, payload2, timeout, incident, config, state.stageContext);
-        });
+          return dependency(soc, kind, payload2, timeout, incident, config, state.stageContext, signal);
+        }, readConcurrency);
       } catch (error) {
         await close();
         throw error;
@@ -6961,8 +7027,8 @@ function receipt(phase, context, incident) {
   context.progress({ status: "completed", incident_id: incident?.incident_id, result: { phase } });
   return { phase };
 }
-function prepareEvidence(soc) {
-  const cases = caseStore(soc);
+function prepareEvidence(soc, readConcurrency = 2) {
+  const cases = caseStore(soc, readConcurrency);
   function info(incident) {
     return { run_id: incident.run_id, incident_id: incident.incident_id, claim_status: incident.claim_status ?? "unknown" };
   }

@@ -142,8 +142,8 @@ function boundWrite(incident: Incident, operation: ReturnType<typeof fixedOperat
 }
 
 export async function dependency(soc: Required<Soc>, kind: 'soc' | 'model', payload: Value, timeout: number,
-  incident: Incident, config: Value, context: Context) {
-  const signal = AbortSignal.any([context.signal, AbortSignal.timeout(timeout * 1000)])
+  incident: Incident, config: Value, context: Context, workerSignal = context.signal) {
+  const signal = AbortSignal.any([context.signal, workerSignal, AbortSignal.timeout(timeout * 1000)])
   if (kind === 'model') {
     if (!['infer', 'rules'].includes(incident.phase) || payload.model !== context.shared.route.model) throw new Error('推理不属于本次冻结研判')
     if (context.shared.reasoner) {
@@ -161,7 +161,10 @@ export async function dependency(soc: Required<Soc>, kind: 'soc' | 'model', payl
   } else if (!incident.judgement_id || !['basic', 'enrich'].includes(incident.phase)) {
     throw new Error('认领未确认或不处于本案取证阶段')
   }
-  const result = await context.call(() => soc(source, selected.name, selected.args, signal, expected))
+  const result = await context.call(() => {
+    signal.throwIfAborted()
+    return soc(source, selected.name, selected.args, signal, expected)
+  })
   return envelope(result, selected.write)
 }
 
@@ -223,7 +226,7 @@ async function claim(soc: Soc, input: Value, config: Value, context: Context) {
   context.signal.throwIfAborted()
   try {
     state.worker = startWorker(context.shared.workspace!.root, state, context.shared.route.model, context.signal,
-      (kind, payload, timeout) => dependency(soc, kind, payload, timeout, state, config, context))
+      (kind, payload, timeout, signal) => dependency(soc, kind, payload, timeout, state, config, context, signal))
   } catch { return unknown(state, 'claim') }
   return step('claim', routeStage(state), config, context)
 }

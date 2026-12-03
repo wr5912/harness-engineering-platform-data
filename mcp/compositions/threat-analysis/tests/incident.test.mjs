@@ -1,9 +1,13 @@
 import assert from 'node:assert/strict'
 import { createHash, randomUUID } from 'node:crypto'
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import test from 'node:test'
 import { create, incidentIds } from '../src/index.ts'
 import { fixedOperation, operations } from '../src/soc.ts'
 import { evidenceReferences, prepareEvidence, restoreEvidenceValues, submitJudgement } from '../src/split.ts'
+import { startWorker } from '../src/worker.ts'
 
 const FIRST = 'INC-20261010-000001'
 const SECOND = 'INC-20261010-000002'
@@ -234,11 +238,11 @@ test('拆分流程冻结快判，错误引用无写入，终态只回写一次�
     const input = { run_id: evidence.run_id, outcome: { kind: 'fast' } }
     await assert.rejects(submit.components.loadSnapshot(input, config, await context(submit)), /原取证会话权限/)
     let terminal
-    async function execute(request) {
+    async function execute(request, algorithm = JSON.parse(snapshot.body).algorithm) {
       const delivery = await context(submit)
       delivery.inputArtifact = (id, name) => {
         assert.deepEqual([id, name], ['threat-evidence', snapshot.id])
-        return snapshot
+        return { ...snapshot, body: JSON.stringify({ ...JSON.parse(snapshot.body), algorithm }) }
       }
       delivery.once = async (_key, call) => terminal ??= { state: 'responded', result: await call(), runId: delivery.runId }
       const loaded = await submit.components.loadSnapshot(request, config, delivery)
@@ -249,10 +253,12 @@ test('拆分流程冻结快判，错误引用无写入，终态只回写一次�
       return { result: finish(written, config, delivery), delivery }
     }
     await assert.rejects(execute({ ...input, outcome: { kind: 'result', evidence_sha256: '0'.repeat(64) } }), /证据指纹/)
+    await assert.rejects(execute(input, '0'.repeat(64)), /算法/)
     const validation = await execute({ ...input, outcome: { kind: 'failure', reason: 'NoValidJudgement' } })
     assert.equal(validation.result.status, 'validation_failed')
     assert.deepEqual(f.calls.filter(([name]) => [WRITE, FAIL].includes(name)), [])
-    const { result: receipt, delivery } = await execute(input)
+    const previousAlgorithm = '1b84c40f966994163dceb4bf8f7939ff7f133003ca5d63204da2073681fcaa32'
+    const { result: receipt, delivery } = await (lostWrite ? execute(input) : execute(input, previousAlgorithm))
     assert.equal(receipt.status, lostWrite ? 'unknown' : 'completed')
     const { result: replay } = await execute(input)
     assert.equal(replay.status, lostWrite ? 'unknown' : 'duplicate')
@@ -262,4 +268,63 @@ test('拆分流程冻结快判，错误引用无写入，终态只回写一次�
     assert.equal(writes[0][0], WRITE)
     assert.equal(submit.artifacts(receipt, delivery)[0].body, writes[0][1].body.reportHtml)
   }
+})
+
+test('只读取证共享两路并发，乱序告警回执仍按原案证据归档', async () => {
+  const { soc } = fixture()
+  const calls = [], replies = []
+  let inFlight = 0, peak = 0
+  const delayed = Object.assign(async (connection, name, args, ...rest) => {
+    if (name === 'get_correlate_incident_by_incident_id') {
+      return resource({ incidentId: FIRST, incidentType: '资产状态异常提醒', affectedAssetId: 2,
+        contributingAlertsJson: JSON.stringify(['one', 'two', 'three'].map(alertId => ({ alertId }))) })
+    }
+    if (name !== 'get_detect_alert_by_alert_id') return soc(connection, name, args, ...rest)
+    const id = args.alertId
+    calls.push(id)
+    peak = Math.max(peak, ++inFlight)
+    try {
+      await new Promise(resolve => setTimeout(resolve, id === 'one' ? 80 : 8))
+      replies.push(id)
+      return resource({ alert_id: id, source: 'EDR', affected_asset_id: 2,
+        created_at: '2026-10-10T03:00:00Z', alert_type: '例行资产盘点记录',
+        ocsf: { device: { hostname: 'inventory.example.test', asset: { uid: '2' } } } })
+    } finally { --inFlight }
+  }, soc)
+  const prepare = prepareEvidence(delayed), signal = AbortSignal.timeout(3_000)
+  const context = { shared: await prepare.prepare({}, config, signal), signal, sessionScoped: true,
+    runId: 'run-' + randomUUID(), nodeId: 'basic', call: fn => fn(), progress() {} }
+  const claimed = await prepare.components.claim({ incident_id: FIRST }, config, context)
+  const basic = await prepare.components.basic(claimed, config, context)
+  const result = await prepare.components.freeze(basic, config, context)
+  assert.equal(result.status, 'fast')
+  assert.deepEqual([...calls].sort(), ['one', 'three', 'two'])
+  assert.equal(peak, 2)
+  assert.ok(replies.indexOf('two') < replies.indexOf('one'))
+  const [snapshot] = prepare.artifacts(result, context)
+  assert.equal(JSON.parse(snapshot.body).run.incident_id, FIRST)
+})
+
+test('进程回调身份重复或帧超限时中止阶段及在途读取', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'threat-callback-test-'))
+  try {
+    for (const extra of ['print(frame, flush=True)', 'sys.stdout.write("x" * (16 * 1024 * 1024) + "\\n")']) {
+      await writeFile(join(root, 'composition_pipeline.py'), [
+        'import json, sys', 'input()', 'input()',
+        'frame = json.dumps(dict(kind="soc", value=dict(id=1, payload={}, timeout=10)))',
+        'print(frame, flush=True)', extra, 'sys.stdout.flush()', 'input()',
+      ].join('\n'))
+      const dispatched = []
+      const worker = startWorker(root, { incident_id: FIRST, run_id: 'run-test' }, '', AbortSignal.timeout(3_000),
+        (_kind, _payload, _timeout, signal) => new Promise((_, reject) => {
+          dispatched.push(signal)
+          signal.addEventListener('abort', () => reject(signal.reason), { once: true })
+        }), 2)
+      try {
+        await assert.rejects(worker.step('basic'), /案内阶段未返回/)
+        assert.equal(dispatched.length, 1)
+        assert.equal(dispatched[0].aborted, true)
+      } finally { await worker.close() }
+    }
+  } finally { await rm(root, { recursive: true, force: true }) }
 })

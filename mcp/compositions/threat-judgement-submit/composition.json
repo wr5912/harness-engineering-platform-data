@@ -100,6 +100,31 @@
         "flowDigest": "5b51f913c4e20036de60bbef73efa8aca9e50835fe8f7bd559a5b67e1331ab20"
       },
       "implementationDigest": "1b9166336e1e5dff528e555b8265fa19930854943409060e32c538f40aa2a07d"
+    },
+    {
+      "versionId": "87420dce7f06f075744aa9b7089982846cd8746ccc6a8f724b0458119578d962",
+      "publishedAt": "2026-12-03T01:10:32.232Z",
+      "config": {
+        "toolName": "submit_threat_judgement",
+        "title": "提交威胁研判",
+        "description": "校验原取证会话、证据指纹和结构化研判，归档报告并按原研判号回写 SOC。",
+        "connectionId": "platform-compositions",
+        "readonly": false,
+        "implementation": "8c0c0c4841bf90016d494a53d464f2872596bc227b0c9710cd1f5f7856a52058",
+        "workflow": "threat-judgement-submit",
+        "connections": {
+          "correlate": "ai-soc-correlate",
+          "detect": "ai-soc-detect",
+          "event": "ai-soc-event",
+          "master": "ai-soc-master",
+          "ingest": "ai-soc-ingest",
+          "graph": "ai-soc-graph"
+        },
+        "kind": "workflow",
+        "engine": "lfx",
+        "flowDigest": "99d097e36444adb4eb06a297633645ea4f5e37180bdf2aec16dd00f9fd6434ae"
+      },
+      "implementationDigest": "8c0c0c4841bf90016d494a53d464f2872596bc227b0c9710cd1f5f7856a52058"
     }
   ],
   "published": {
@@ -108,7 +133,7 @@
     "description": "校验原取证会话、证据指纹和结构化研判，归档报告并按原研判号回写 SOC。",
     "connectionId": "platform-compositions",
     "readonly": false,
-    "implementation": "1b9166336e1e5dff528e555b8265fa19930854943409060e32c538f40aa2a07d",
+    "implementation": "8c0c0c4841bf90016d494a53d464f2872596bc227b0c9710cd1f5f7856a52058",
     "workflow": "threat-judgement-submit",
     "connections": {
       "correlate": "ai-soc-correlate",
@@ -120,8 +145,8 @@
     },
     "kind": "workflow",
     "engine": "lfx",
-    "flowDigest": "5b51f913c4e20036de60bbef73efa8aca9e50835fe8f7bd559a5b67e1331ab20",
-    "publishedAt": "2026-12-02T09:35:55.145Z"
+    "flowDigest": "99d097e36444adb4eb06a297633645ea4f5e37180bdf2aec16dd00f9fd6434ae",
+    "publishedAt": "2026-12-03T01:10:32.232Z"
   },
-  "publishedVersionId": "1e31de84afcfd5dcff80995d805a5223b6a3a9eb6989f3883c5fe79f791a3515"
+  "publishedVersionId": "87420dce7f06f075744aa9b7089982846cd8746ccc6a8f724b0458119578d962"
 }
