@@ -248,66 +248,10 @@
       "members": [
         {
           "serverId": "ai-soc-correlate",
-          "names": [
-            "get_correlate_incident_judge_pending",
-            "create_incident_judgement_claim",
-            "update_incident_judgement_result",
-            "create_correlate_incident_judgement_fail",
-            "get_correlate_threat_intel",
-            "get_correlate_intel_check"
-          ],
-          "resourceUris": [],
-          "resourceTemplates": [
-            "http://172.16.138.223:18085/correlate/incident/{incidentId}",
-            "http://172.16.138.223:18085/correlate/reasoning/rules/{ruleId}"
-          ]
-        },
-        {
-          "serverId": "ai-soc-event",
-          "names": [
-            "search_event"
-          ],
-          "resourceUris": [],
-          "resourceTemplates": []
-        },
-        {
-          "serverId": "ai-soc-graph",
-          "names": [
-            "get_graph_lm_login_sequence",
-            "get_graph_flow_host_pair_ports"
-          ],
-          "resourceUris": [],
-          "resourceTemplates": [
-            "http://172.16.138.223:18088/graph/enrich/topology/{assetId}",
-            "http://172.16.138.223:18088/graph/identity/asset/{assetId}/accounts"
-          ]
-        },
-        {
-          "serverId": "ai-soc-detect",
-          "names": [],
-          "resourceUris": [
-            "http://172.16.138.223:18084/detect/whitelist/list"
-          ],
-          "resourceTemplates": [
-            "http://172.16.138.223:18084/detect/alert/{alertId}"
-          ]
-        },
-        {
-          "serverId": "ai-soc-ingest",
           "names": [],
           "resourceUris": [],
           "resourceTemplates": [
-            "http://172.16.138.223:18081/admin/ingest/devices/by-asset/{assetId}"
-          ]
-        },
-        {
-          "serverId": "ai-soc-master",
-          "names": [],
-          "resourceUris": [],
-          "resourceTemplates": [
-            "http://172.16.138.223:18087/soc/asset/{assetId}",
-            "http://172.16.138.223:18087/soc/asset/{assetId}/importance",
-            "http://172.16.138.223:18087/soc/asset/{assetId}/biz-systems"
+            "http://172.16.138.223:18085/correlate/incident/{incidentId}"
           ]
         }
       ]
