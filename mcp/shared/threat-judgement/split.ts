@@ -336,12 +336,13 @@ export function prepareEvidence(soc: Soc) {
         const body = JSON.stringify({ ...snapshot, read_failures: readFailures, contract: 1, algorithm: nativeEvidenceAlgorithm, fingerprints: shared.fingerprints })
         shared.evidence = { id: snapshotId, filename: 'threat-evidence.json', contentType: 'application/json', internal: true, body }
         receipt(snapshot.route, context, incident)
-        return { ...info(incident), status: snapshot.route, judgement_id: incident.judgement_id,
+        const result = { ...info(incident), status: snapshot.route, judgement_id: incident.judgement_id,
           ...(readFailures.length ? { soc_read_failures: readFailures } : {}),
           ...(evidence ? { evidence, evidence_references: references, target_references: snapshot.targets ?? [], evidence_sha256: snapshot.run.input_sha256,
             low_confidence_threshold: snapshot.threshold } : {}),
           ...(snapshot.route === 'fast' ? { verdict: snapshot.run.result.verdict } : {}),
           ...(snapshot.route === 'failure' ? { error_code: snapshot.run.error_type ?? 'EvidenceUnavailable' } : {}) }
+        return evidence ? limitModelEvidence(result) : result
       },
     },
     artifacts(_result: Value, context?: { shared: SplitState }) {
@@ -419,6 +420,37 @@ export function evidenceReferences(evidence: Value | undefined) {
     collect(evidence?.[source], '', 0)
   }
   return references
+}
+
+function clipText(value: string, length: number) {
+  return value.length > length ? [...value].slice(0, length).join('') + '…' : value
+}
+
+function sampleEvidence(value: unknown, items: number, chars: number): unknown {
+  if (typeof value === 'string') return clipText(value, chars)
+  if (Array.isArray(value)) return value.slice(0, items).map(item => sampleEvidence(item, items, chars))
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, sampleEvidence(item, items, chars)]))
+  }
+  return value
+}
+
+export function limitModelEvidence(result: Value) {
+  // Leave room for the MCP envelope below DSH's 50 KB tool-result spill threshold.
+  const fits = (value: Value) => Buffer.byteLength(JSON.stringify(value, null, 2)) <= 38_000
+  if (fits(result)) return result
+  const compact = { ...result, evidence_sampled: true }
+  for (const [items, chars] of [[16, 384], [12, 384], [8, 256], [4, 192], [2, 128], [1, 96]]) {
+    const candidate = { ...compact, evidence: sampleEvidence(result.evidence, items, chars) }
+    if (fits(candidate)) return candidate
+  }
+  const evidence = result.evidence
+  return { ...compact, evidence: {
+    unified_event_id: evidence.unified_event_id, data_completeness: evidence.data_completeness,
+    event_snapshot: { judgement_target: { claim_type: clipText(evidence.event_snapshot.judgement_target.claim_type, 192) } },
+  }, evidence_references: result.evidence_references.map(({ ref, source, preview }: Value) =>
+    ({ ref, source, preview: typeof preview === 'string' ? clipText(preview, 48) : preview })),
+  target_references: result.target_references.filter((item: Value) => Buffer.byteLength(JSON.stringify(item)) <= 160).slice(0, 20) }
 }
 
 export function restoreEvidenceValues(snapshot: Value, outcome: Value, frozen?: Value) {

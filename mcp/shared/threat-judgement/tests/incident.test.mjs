@@ -1,7 +1,5 @@
 import assert from 'node:assert/strict'
 import { createHash, randomUUID } from 'node:crypto'
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import test from 'node:test'
@@ -9,9 +7,8 @@ import { readCompositions } from '../../../../../../harness-engineering-platform
 import { resolveComposition } from '../../../../../../harness-engineering-platform/platform/plugin/src/mcp/composition-version.ts'
 import { fixedOperation, operations } from '../soc.ts'
 import { dependency } from '../operations.ts'
-import { evidenceReferences, prepareEvidence, restoreEvidenceValues, submitJudgement } from '../split.ts'
+import { evidenceReferences, nativeEvidenceAlgorithm, prepareEvidence, restoreEvidenceValues, submitJudgement } from '../split.ts'
 import { validateJudgement } from '../validation.ts'
-import { algorithmSource, openWorkspace, startWorker } from '../worker.ts'
 
 const FIRST = 'INC-20261010-000001'
 const SECOND = 'INC-20261010-000002'
@@ -167,7 +164,7 @@ test('LFX 按同案快照提交失败状态，业务 Worker 不可用时仍只�
     const { soc, calls } = fixture({ lostWrite })
     const execute = publishedRunner(soc)
     const run_id = `run-${randomUUID()}`
-    const algorithm = lostWrite ? '44ed0143ab6cd2259e966426c19a1823b76efa5ff787f342b9ee49ed13a9e26e' : algorithmSource.sha256
+    const algorithm = lostWrite ? '44ed0143ab6cd2259e966426c19a1823b76efa5ff787f342b9ee49ed13a9e26e' : nativeEvidenceAlgorithm
     const snapshot = { contract: 1, algorithm, route: lostWrite ? 'failure' : 'full', files: {},
       fingerprints: Object.fromEntries(Object.values(config.connections).map(source => [source, source])),
       run: { schema_version: '1.0', incident_id: FIRST, run_id, judgement_id: `judgement-${FIRST}`,
@@ -217,32 +214,6 @@ test('LFX 直接处理认领拒绝和不明确回执，无需启动业务 Worker
   assert.equal(calls.filter(([name]) => name === CLAIM).length, 1)
   const [{ body }] = accepted.artifacts
   assert.equal(JSON.parse(body).run.judgement_id, `judgement-${FIRST}`)
-})
-
-test('报告 Worker 只渲染同案制品，由编排回填 SOC 回执', lfxTest, async t => {
-  const { soc } = fixture()
-  const prepared = await publishedRunner(soc)('threat-evidence', { incident_id: FIRST })
-  const snapshot = JSON.parse(prepared.artifacts[0].body)
-  const workspace = await openWorkspace()
-  const calls = []
-  const worker = startWorker(workspace.root, snapshot.run, AbortSignal.timeout(3000), async request => {
-    calls.push(request.tool)
-    throw new Error('报告 Worker 无 SOC 权限')
-  })
-  t.after(async () => {
-    await worker.close()
-    await workspace.close()
-  })
-  const restored = await worker.step('restore', { snapshot, outcome: { kind: 'fast' } })
-  assert.equal(restored.phase, 'write')
-  const rendered = await worker.step('write')
-  assert.deepEqual(calls, [])
-  assert.equal(rendered.phase, 'finish')
-  assert.equal(rendered.writeback.runId, snapshot.run.run_id)
-  const summary = { status: 'saved', judgement_id: snapshot.run.judgement_id, attempts: 1, replayed: false }
-  const finished = await worker.step('finish', { summary })
-  assert.deepEqual(finished.result.delivery.storage.summary, summary)
-  assert.equal(finished.report_html, rendered.writeback.reportHtml)
 })
 
 test('冻结进程只可提交本案路径参数，或同一研判的对象正文', () => {
@@ -329,7 +300,7 @@ for (const field of ['actions', 'decision']) test(`现行 LFX 冻结图按回执
   const evidence = { unified_event_id: FIRST, event_snapshot: { judgement_target: { claim_type: '连接核查' } },
     enriched_context: { graph: { path_hints: [{ src_ip: '192.0.2.10', dst_ip: '198.51.100.21', dst_ports: [443] }] } } }
   const raw = JSON.stringify(evidence)
-  const snapshot = { contract: 1, algorithm: algorithmSource.sha256, route: 'full',
+  const snapshot = { contract: 1, algorithm: nativeEvidenceAlgorithm, route: 'full',
     files: { 'five-source-output.json': raw }, references: evidenceReferences(evidence.enriched_context),
     targets: [{ ref: 'T001', ip: '198.51.100.21', port: 443 }],
     fingerprints: Object.fromEntries(Object.values(config.connections).map(value => [value, value])),
@@ -475,9 +446,10 @@ test('LFX 有界批次读取本案告警，保留乱序回执和来源失败', l
   assert.equal(run.mcp_failures, 1)
 })
 
-test('LFX 只为完整取证批量读取同案资产，单项失败仍保留其余来源', lfxTest, async () => {
+test('LFX 完整取证保留同案原值，限制模型回执大小并记录单项失败', lfxTest, async () => {
   const { soc } = fixture()
   const assetReads = operations.filter(op => op.path?.includes('{assetId}')).map(op => op.name)
+  const tags = Array.from({ length: 20 }, (_, index) => `${index} ${'资产审计标签'.repeat(320)}`)
   const calls = [], progress = []
   let inFlight = 0, peak = 0
   const delayed = Object.assign(async (connection, name, args, ...rest) => {
@@ -487,7 +459,9 @@ test('LFX 只为完整取证批量读取同案资产，单项失败仍保留其�
       peak = Math.max(peak, ++inFlight)
       try {
         await new Promise(resolve => setTimeout(resolve, name === assetReads[0] ? 150 : 10))
-        if (name === 'get_soc_asset_by_asset_id') return resource({ assetId: 2, hostname: 'inventory.example.test' })
+        if (name === 'get_soc_asset_by_asset_id') {
+          return resource({ assetId: 2, hostname: 'inventory.example.test', tagsJson: JSON.stringify(tags) })
+        }
         if (name === 'get_soc_asset_importance') return jsonTool({ code: 404 }, 404)
         return resource([])
       } finally { --inFlight }
@@ -500,10 +474,18 @@ test('LFX 只为完整取证批量读取同案资产，单项失败仍保留其�
     ('threat-evidence', { incident_id: FIRST })
   assert.equal(result.status, 'full')
   assert.equal(result.evidence.unified_event_id, FIRST)
+  assert.equal(result.evidence_sampled, true)
+  assert.ok(Buffer.byteLength(JSON.stringify(result, null, 2)) <= 38_000)
+  const frozen = JSON.parse(snapshot.body)
+  const evidence = frozen.files['five-source-output.json']
+  assert.deepEqual(JSON.parse(evidence).enriched_context.asset.entities[0].tags, tags)
+  assert.equal(result.evidence_sha256, createHash('sha256').update(evidence).digest('hex'))
+  assert.deepEqual(result.evidence_references.map(({ ref, source, field }) => ({ ref, source, field })), frozen.references)
+  assert.equal(result.evidence.enriched_context.asset.entities[0].hostname, 'inventory.example.test')
   assert.deepEqual(calls.toSorted(([a], [b]) => a.localeCompare(b)), assetReads.toSorted().map(name => [name, { assetId: 2 }]))
   assert.ok(progress.some(event => event.id.endsWith('/asset-batch') && event.completed === 6 && event.total === 6))
   assert.equal(peak, 2)
-  assert.equal(JSON.parse(snapshot.body).run.mcp_failures, 1)
+  assert.equal(frozen.run.mcp_failures, 1)
 })
 
 test('LFX 批次并发读取名单首页，后续分页仍逐页核对', lfxTest, async () => {
@@ -530,28 +512,4 @@ test('LFX 批次并发读取名单首页，后续分页仍逐页核对', lfxTest
   assert.equal(listCalls.filter(([name]) => name === 'list_detect_whitelist').length, 1)
   assert.ok(progress.some(event => event.id.endsWith('/alert-batch') && event.completed === 3 && event.total === 3))
   assert.equal(JSON.parse(snapshot.body).run.mcp_failures, 0)
-})
-
-test('进程回调身份重复或帧超限时中止阶段及在途读取', async () => {
-  const root = await mkdtemp(join(tmpdir(), 'threat-callback-test-'))
-  try {
-    for (const extra of ['print(frame, flush=True)', 'sys.stdout.write("x" * (16 * 1024 * 1024) + "\\n")']) {
-      await writeFile(join(root, 'composition_pipeline.py'), [
-        'import json, sys', 'input()', 'input()',
-        'frame = json.dumps(dict(kind="soc", value=dict(id=1, payload={}, timeout=10)))',
-        'print(frame, flush=True)', extra, 'sys.stdout.flush()', 'input()',
-      ].join('\n'))
-      const dispatched = []
-      const worker = startWorker(root, { incident_id: FIRST, run_id: 'run-test' }, AbortSignal.timeout(3_000),
-        (_payload, _timeout, signal) => new Promise((_, reject) => {
-          dispatched.push(signal)
-          signal.addEventListener('abort', () => reject(signal.reason), { once: true })
-        }))
-      try {
-        await assert.rejects(worker.step('basic'), /案内阶段未返回/)
-        assert.equal(dispatched.length, 1)
-        assert.equal(dispatched[0].aborted, true)
-      } finally { await worker.close() }
-    }
-  } finally { await rm(root, { recursive: true, force: true }) }
 })
