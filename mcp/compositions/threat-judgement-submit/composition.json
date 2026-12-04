@@ -46,6 +46,29 @@
         "engine": "lfx",
         "flowDigest": "efc1e7ec2214e82a4fe199ec9ad94d4ffcdf9b36dd83912d1772652d1c0938df"
       }
+    },
+    {
+      "versionId": "e306b78c7455a6caef9175ef9231dcb900aaa4f05cd72dbe4597d3cf27eb10d4",
+      "publishedAt": "2026-12-04T05:33:25.072Z",
+      "config": {
+        "toolName": "submit_threat_judgement",
+        "title": "提交威胁研判",
+        "description": "接收精简研判及冻结编号，由编排还原原始证据、渲染报告并按原研判号回写 SOC。",
+        "connectionId": "platform-compositions",
+        "readonly": false,
+        "workflow": "threat-judgement-submit",
+        "connections": {
+          "correlate": "ai-soc-correlate",
+          "detect": "ai-soc-detect",
+          "event": "ai-soc-event",
+          "master": "ai-soc-master",
+          "ingest": "ai-soc-ingest",
+          "graph": "ai-soc-graph"
+        },
+        "kind": "workflow",
+        "engine": "lfx",
+        "flowDigest": "1cc0f7688c041d8528f76e483231455b45d7e196f2703e4a6b205db398158812"
+      }
     }
   ],
   "published": {
@@ -65,8 +88,8 @@
     },
     "kind": "workflow",
     "engine": "lfx",
-    "flowDigest": "efc1e7ec2214e82a4fe199ec9ad94d4ffcdf9b36dd83912d1772652d1c0938df",
-    "publishedAt": "2026-12-04T04:41:02.062Z"
+    "flowDigest": "1cc0f7688c041d8528f76e483231455b45d7e196f2703e4a6b205db398158812",
+    "publishedAt": "2026-12-04T05:33:25.072Z"
   },
-  "publishedVersionId": "675a1e26beb664bf0da92474986da35e574771890382b2a131d9ed64ba0d4217"
+  "publishedVersionId": "e306b78c7455a6caef9175ef9231dcb900aaa4f05cd72dbe4597d3cf27eb10d4"
 }

@@ -470,15 +470,23 @@ export function restoreEvidenceValues(snapshot: Value, outcome: Value, frozen?: 
       return { source, field: path }
     }
     const ids = new Map<string, string>()
-    const facts = (decision.facts ?? []).map(({ ref, text }: Value, offset: number) => {
+    const facts: Array<{ id: string; fact: string; source: string }> = (decision.facts ?? []).map(({ ref, text }: Value, offset: number) => {
       if (ids.has(ref)) throw new Error(`事实重复引用 ${ref}`)
       const id = `F${String(offset + 1).padStart(2, '0')}`
       ids.set(ref, id)
       return { id, fact: text, source: factRef(ref, 'verified_facts').source }
     })
     const path = (decision.path ?? []).map(({ description, refs }: Value) => ({ description, fact_refs: refs.map((ref: string) => {
-      if (!ids.has(ref)) throw new Error(`已观察路径引用的 ${ref} 未列入 facts`)
-      return ids.get(ref)
+      const existing = ids.get(ref)
+      if (existing) return existing
+      const { source, field } = reference(ref, '已观察路径')
+      const value = resolveEvidence(evidence?.[source], field)
+      if (!['string', 'number', 'boolean'].includes(typeof value)) throw new Error(`已观察路径引用的 ${ref} 无法核对冻结原值`)
+      if (facts.length >= 8) throw new Error('已观察路径与事实合计最多引用八个不同的证据编号')
+      const id = `F${String(facts.length + 1).padStart(2, '0')}`
+      facts.push({ id, fact: `${field} = ${value}`, source })
+      ids.set(ref, id)
+      return id
     }) }))
     outcome.judgement = {
       verdict: decision.verdict, primary_claim: { result: decision.primary_result }, confidence_score: decision.confidence_score,
@@ -492,7 +500,8 @@ export function restoreEvidenceValues(snapshot: Value, outcome: Value, frozen?: 
         claim, fact, ...reference(ref, 'counter_evidence'),
       })),
       attack_chain_speculation: { current_stage: decision.attack_stage ?? null, observed_path: path,
-        possible_next_steps: decision.next_steps ?? [], supporting_evidence: [...new Set(path.flatMap((node: Value) => node.fact_refs))] },
+        possible_next_steps: decision.verdict === '真实告警' ? decision.next_steps ?? [] : [],
+        supporting_evidence: [...new Set(path.flatMap((node: Value) => node.fact_refs))] },
       rule_optimization_suggestions: [],
       recommended_actions: (decision.actions ?? []).map(({ target_ref, ...action }: Value) => {
         const row = snapshot.targets?.find((target: Value) => target.ref === target_ref)

@@ -966,8 +966,16 @@ function restoreEvidenceValues(snapshot, outcome, frozen) {
       return { id, fact: text2, source: factRef(ref, "verified_facts").source };
     });
     const path = (decision.path ?? []).map(({ description, refs: refs2 }) => ({ description, fact_refs: refs2.map((ref) => {
-      if (!ids.has(ref)) throw new Error(`\u5DF2\u89C2\u5BDF\u8DEF\u5F84\u5F15\u7528\u7684 ${ref} \u672A\u5217\u5165 facts`);
-      return ids.get(ref);
+      const existing = ids.get(ref);
+      if (existing) return existing;
+      const { source, field } = reference(ref, "\u5DF2\u89C2\u5BDF\u8DEF\u5F84");
+      const value = resolveEvidence(evidence?.[source], field);
+      if (!["string", "number", "boolean"].includes(typeof value)) throw new Error(`\u5DF2\u89C2\u5BDF\u8DEF\u5F84\u5F15\u7528\u7684 ${ref} \u65E0\u6CD5\u6838\u5BF9\u51BB\u7ED3\u539F\u503C`);
+      if (facts.length >= 8) throw new Error("\u5DF2\u89C2\u5BDF\u8DEF\u5F84\u4E0E\u4E8B\u5B9E\u5408\u8BA1\u6700\u591A\u5F15\u7528\u516B\u4E2A\u4E0D\u540C\u7684\u8BC1\u636E\u7F16\u53F7");
+      const id = `F${String(facts.length + 1).padStart(2, "0")}`;
+      facts.push({ id, fact: `${field} = ${value}`, source });
+      ids.set(ref, id);
+      return id;
     }) }));
     outcome.judgement = {
       verdict: decision.verdict,
@@ -994,7 +1002,7 @@ function restoreEvidenceValues(snapshot, outcome, frozen) {
       attack_chain_speculation: {
         current_stage: decision.attack_stage ?? null,
         observed_path: path,
-        possible_next_steps: decision.next_steps ?? [],
+        possible_next_steps: decision.verdict === "\u771F\u5B9E\u544A\u8B66" ? decision.next_steps ?? [] : [],
         supporting_evidence: [...new Set(path.flatMap((node) => node.fact_refs))]
       },
       rule_optimization_suggestions: [],

@@ -267,13 +267,24 @@ test('精简研判从同案冻结证据还原事实和目标，拒绝不存在�
     references: evidenceReferences(frozen.enriched_context), files: { 'five-source-output.json': JSON.stringify(frozen) } }
   const decision = { verdict: '可疑', primary_result: '证据不足', confidence_score: 0.5, summary: '存在连接。归因仍缺乏证据。',
     facts: [{ ref: 'R002', text: '已观察到目标连接' }],
+    path: [{ description: '发现目标连接', refs: ['R002', 'R003'] }],
+    next_steps: [{ technique: 'T1078', technique_name: '有效账户', description: '核查是否继续使用账号' }],
     actions: [{ target_ref: 'T001', action: '核查目标连接', priority: 'P2', reason: '已观察到目标连接' }] }
   const invalid = { kind: 'result_v2', decision: { ...decision, actions: [{ ...decision.actions[0], target_ref: 'T002' }] } }
   assert.throws(() => restoreEvidenceValues(snapshot, invalid), /T002/u)
+  assert.throws(() => restoreEvidenceValues(snapshot, { kind: 'result_v2', decision: {
+    ...decision, path: [{ description: '发现目标连接', refs: ['R999'] }],
+  } }), /R999.*未在本次取证登记/u)
   const outcome = { kind: 'result_v2', decision }
   restoreEvidenceValues(snapshot, outcome)
   assert.deepEqual(outcome.judgement.primary_claim, { type: '连接核查', result: '证据不足' })
-  assert.deepEqual(outcome.judgement.verified_facts, [{ id: 'F01', fact: '已观察到目标连接', source: 'graph' }])
+  assert.deepEqual(outcome.judgement.verified_facts, [
+    { id: 'F01', fact: '已观察到目标连接', source: 'graph' },
+    { id: 'F02', fact: 'path_hints[0].dst_ports[0] = 443', source: 'graph' },
+  ])
+  assert.deepEqual(outcome.judgement.attack_chain_speculation.observed_path[0].fact_refs, ['F01', 'F02'])
+  assert.deepEqual(outcome.judgement.attack_chain_speculation.possible_next_steps, [])
+  assert.deepEqual(validateJudgement(outcome.judgement, frozen).result.verified_facts, outcome.judgement.verified_facts)
   assert.deepEqual(outcome.judgement.recommended_actions[0].target, destination)
   assert.deepEqual(outcome.judgement.rule_optimization_suggestions, [])
 })
@@ -322,7 +333,9 @@ for (const field of ['actions', 'decision']) test(`现行 LFX 冻结图按回执
   const action = { target_ref: 'T999', action: '核查目标连接', priority: 'P2', reason: '已观察到目标连接' }
   const decision = { verdict: '可疑', primary_result: '证据不足',
     confidence_score: 0.5, summary: '存在连接。归因仍缺乏证据。', facts: [{ ref: 'R002', text: '已观察到目标连接' }],
-    path: [{ description: '观察到目标连接', refs: ['R002'] }], actions: [{ ...action, target_ref: 'T001' }] }
+    path: [{ description: '观察到目标连接', refs: ['R002', 'R003'] }],
+    next_steps: [{ technique: 'T1078', technique_name: '有效账户', description: '核查是否继续使用账号' }],
+    actions: [{ ...action, target_ref: 'T001' }] }
   const invalid = field === 'actions' ? { ...decision, actions: [action] } : { ...decision, verdict: '真实告警' }
   const failed = await execute({ kind: 'result_v2', decision: invalid })
   assert.equal(failed.result.status, 'validation_failed')
@@ -338,6 +351,8 @@ for (const field of ['actions', 'decision']) test(`现行 LFX 冻结图按回执
   assert.equal(writes.length, 1)
   assert.equal(writes[0][0], WRITE)
   assert.equal(writes[0][1].body.reportHtml, completed.artifacts.find(item => item.id === `report-${run_id}`).body)
+  assert.match(writes[0][1].body.reportHtml, /path_hints\[0\]\.dst_ports\[0\] = 443/u)
+  assert.doesNotMatch(writes[0][1].body.reportHtml, /核查是否继续使用账号/u)
 })
 
 test('旧快判快照无需 Python 即可交付，错误引用无写入，终态只回写一次并保留回执未知', async t => {
