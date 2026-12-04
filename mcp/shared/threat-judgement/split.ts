@@ -14,9 +14,10 @@ const alertTool = 'ai_soc_detect__get_detect_alert_by_alert_id'
 const whitelistTool = 'ai_soc_detect__list_detect_whitelist'
 const intelTool = 'ai_soc_correlate__get_correlate_threat_intel'
 const incidentTool = 'ai_soc_correlate__get_correlate_incident_by_incident_id'
-export const nativeEvidenceAlgorithm = createHash('sha256').update('threat-evidence/typescript-v1').digest('hex')
+export const nativeEvidenceAlgorithm = createHash('sha256').update('threat-evidence/typescript-v2').digest('hex')
 // 允许先前发布的取证版本完成已认领案件。
 const previousEvidenceAlgorithms = [
+  createHash('sha256').update('threat-evidence/typescript-v1').digest('hex'),
   '5fd59554f3aa33c3bdb04223ae6ce0f63cc7952e2f8adef1b09579991dfa6168',
   '1b84c40f966994163dceb4bf8f7939ff7f133003ca5d63204da2073681fcaa32',
   '63d0ef8adfa2911ea7dad98bbfdd650b458653f325ed075e191d2a5f3015fd38',
@@ -35,6 +36,7 @@ const outputSchema = {
 type Value = Record<string, any>
 type SplitContext = Context & {
   sessionScoped?: true
+  callerModel?: string
   inputArtifact?(compositionId: string, artifactId: string, runId?: string): { body: string }
   once?(key: string, call: () => Promise<unknown>): Promise<{ runId?: string; state: string; result?: unknown }>
 }
@@ -330,19 +332,23 @@ export function prepareEvidence(soc: Soc) {
         const evidence = frozen && JSON.parse(frozen)
         if (evidence && evidence.unified_event_id !== incident.incident_id) throw new Error('冻结五源的事件身份不符')
         const references = evidence ? evidenceReferences(evidence.enriched_context) : []
-        if (references.length) snapshot.references = references.map(({ ref, source, field }) => ({ ref, source, field }))
         const shared = context.shared as SplitState
         const readFailures = [...(incident.readFailures?.values() ?? [])]
-        const body = JSON.stringify({ ...snapshot, read_failures: readFailures, contract: 1, algorithm: nativeEvidenceAlgorithm, fingerprints: shared.fingerprints })
-        shared.evidence = { id: snapshotId, filename: 'threat-evidence.json', contentType: 'application/json', internal: true, body }
-        receipt(snapshot.route, context, incident)
         const result = { ...info(incident), status: snapshot.route, judgement_id: incident.judgement_id,
           ...(readFailures.length ? { soc_read_failures: readFailures } : {}),
           ...(evidence ? { evidence, evidence_references: references, target_references: snapshot.targets ?? [], evidence_sha256: snapshot.run.input_sha256,
             low_confidence_threshold: snapshot.threshold } : {}),
           ...(snapshot.route === 'fast' ? { verdict: snapshot.run.result.verdict } : {}),
           ...(snapshot.route === 'failure' ? { error_code: snapshot.run.error_type ?? 'EvidenceUnavailable' } : {}) }
-        return evidence ? limitModelEvidence(result) : result
+        const visible = evidence ? limitModelEvidence(result) : result
+        if (evidence) {
+          snapshot.references = visible.evidence_references.map(({ ref, source, field }: Value) => ({ ref, source, field }))
+          snapshot.targets = visible.target_references
+        }
+        const body = JSON.stringify({ ...snapshot, read_failures: readFailures, contract: 1, algorithm: nativeEvidenceAlgorithm, fingerprints: shared.fingerprints })
+        shared.evidence = { id: snapshotId, filename: 'threat-evidence.json', contentType: 'application/json', internal: true, body }
+        receipt(snapshot.route, context, incident)
+        return visible
       },
     },
     artifacts(_result: Value, context?: { shared: SplitState }) {
@@ -368,6 +374,8 @@ const detail = {
   claims: list(shape({ claim: text, refs: { ...list(evidenceRef, 6), minItems: 1 }, weight: score }), 8),
   counter: list(shape({ claim: text, fact: text, ref: evidenceRef }), 8),
   path: list(shape({ description: text, refs: { ...list(evidenceRef, 8), minItems: 1 } }), 8),
+  chain_stage: { anyOf: [text, { type: 'null' }] },
+  chain_support_refs: { ...list(evidenceRef, 8), uniqueItems: true },
   next_steps: list(shape({ technique: text, technique_name: text, description: text }), 3),
   actions: list(shape({ action: text, target_ref: { type: 'string', pattern: '^T[0-9]{3}$' },
     priority: { type: 'string', enum: ['P1', 'P2', 'P3'] }, reason: text }), 2),
@@ -393,6 +401,7 @@ const outcomes = [
   choice('repair_v2', ['failed_run_id', 'patch'], {
     failed_run_id: runId, patch: { ...shape({
       facts: detail.facts, claims: detail.claims, counter: detail.counter, path: detail.path,
+      chain_stage: detail.chain_stage, chain_support_refs: detail.chain_support_refs,
       actions: detail.actions, next_steps: detail.next_steps, decision: decisionSchema,
     }, []), minProperties: 1, maxProperties: 1 },
   }),
@@ -402,22 +411,27 @@ const outcomes = [
 export function evidenceReferences(evidence: Value | undefined) {
   const references: Array<{ ref: string; source: string; field: string; preview: string | number | boolean }> = []
   for (const source of factSources) {
-    const first = references.length
+    const candidates: Array<{ field: string; preview: string | number | boolean; rank: number }> = []
+    let visited = 0
     function collect(value: unknown, path: string, depth: number) {
-      if (references.length - first >= 10 || depth > 12 || path.length > 240) return
+      if (++visited > 4096 || depth > 12 || path.length > 240) return
       if (typeof value === 'boolean' || typeof value === 'number' || (typeof value === 'string' && value.trim())) {
-        if (path) references.push({ ref: `R${String(references.length + 1).padStart(3, '0')}`, source,
-          field: path, preview: typeof value === 'string' && value.length > 120 ? value.slice(0, 120) + '…' : value })
+        if (path) candidates.push({ field: path, preview: typeof value === 'string' ? clipText(value, 120) : value,
+          rank: /(?:^|\.)(?:cmdline|command_line|commandLine|image|src_ip|dst_ip|dst_ports?|srcPort|dstPort|pass_count|denied_count|session_id|process_guid|parent_guid|observed_at|action|outcome|result|status)(?:\[\d+\])?$/i.test(path) ? 1 : 0 })
       } else if (value && typeof value === 'object') {
         for (const [key, item] of Object.entries(value)) {
-          if (references.length - first >= 10) break
-          if (!key || /[.\[\]]/.test(key) || /^(?:entity_ref|node_id|activity_id|event_type|rule_id|rule_name)$/i.test(key)) continue
+          if (visited >= 4096) break
+          if (!key || /[.\[\]]/.test(key) || /^(?:ref|entity_ref|node_id|activity_id|segment_id|parent_ref|event_type|rule_id|rule_name)$/i.test(key)) continue
           if (Array.isArray(value) && !path) continue
           collect(item, Array.isArray(value) ? `${path}[${key}]` : path ? `${path}.${key}` : key, depth + 1)
         }
       }
     }
     collect(evidence?.[source], '', 0)
+    const selected = new Set([...candidates].sort((a, b) => b.rank - a.rank).slice(0, 10))
+    for (const { field, preview } of candidates.filter(candidate => selected.has(candidate))) {
+      references.push({ ref: `R${String(references.length + 1).padStart(3, '0')}`, source, field, preview })
+    }
   }
   return references
 }
@@ -445,12 +459,29 @@ export function limitModelEvidence(result: Value) {
     if (fits(candidate)) return candidate
   }
   const evidence = result.evidence
-  return { ...compact, evidence: {
-    unified_event_id: evidence.unified_event_id, data_completeness: evidence.data_completeness,
-    event_snapshot: { judgement_target: { claim_type: clipText(evidence.event_snapshot.judgement_target.claim_type, 192) } },
-  }, evidence_references: result.evidence_references.map(({ ref, source, preview }: Value) =>
-    ({ ref, source, preview: typeof preview === 'string' ? clipText(preview, 48) : preview })),
-  target_references: result.target_references.filter((item: Value) => Buffer.byteLength(JSON.stringify(item)) <= 160).slice(0, 20) }
+  const references = result.evidence_references.map(({ ref, source, field, preview }: Value) =>
+    ({ ref, source, field, preview: typeof preview === 'string' ? clipText(preview, 48) : preview }))
+  const targets = result.target_references.filter((item: Value) => Buffer.byteLength(JSON.stringify(item)) <= 320)
+  const { enriched_context, ...metadata } = evidence
+  for (const count of [50, 25, 10, 0]) {
+    const candidate = { ...compact, evidence: {
+      ...sampleEvidence(metadata, 8, 160) as Value,
+      enriched_context: Object.fromEntries(factSources.map(source => [source, sampleEvidence(enriched_context?.[source], 1, 64) ?? null])),
+    }, evidence_references: references.slice(0, count), target_references: targets.slice(0, Math.min(count, 20)) }
+    if (fits(candidate)) return candidate
+    const { claim_type } = evidence.event_snapshot.judgement_target
+    const minimum = { ...candidate, evidence: {
+      unified_event_id: evidence.unified_event_id, data_completeness: sampleEvidence(evidence.data_completeness, 2, 64),
+      event_snapshot: { judgement_target: { claim_type: clipText(claim_type, 192) } },
+      enriched_context: Object.fromEntries(factSources.map(source => [source, null])),
+    } }
+    if (fits(minimum)) return minimum
+  }
+  return { ...compact, soc_read_failures: [], evidence: {
+    unified_event_id: evidence.unified_event_id, event_snapshot: {
+      judgement_target: { claim_type: clipText(evidence.event_snapshot.judgement_target.claim_type, 192) },
+    }, enriched_context: Object.fromEntries(factSources.map(source => [source, null])),
+  }, evidence_references: [], target_references: [] }
 }
 
 export function restoreEvidenceValues(snapshot: Value, outcome: Value, frozen?: Value) {
@@ -472,22 +503,30 @@ export function restoreEvidenceValues(snapshot: Value, outcome: Value, frozen?: 
     const ids = new Map<string, string>()
     const facts: Array<{ id: string; fact: string; source: string }> = (decision.facts ?? []).map(({ ref, text }: Value, offset: number) => {
       if (ids.has(ref)) throw new Error(`事实重复引用 ${ref}`)
+      const { source, field } = reference(ref, 'verified_facts')
+      const value = resolveEvidence(evidence?.[source], field)
+      if (value === undefined || value === null || value === '') throw new Error(`verified_facts[${offset}] 的证据原值无法核对`)
       const id = `F${String(offset + 1).padStart(2, '0')}`
       ids.set(ref, id)
-      return { id, fact: text, source: factRef(ref, 'verified_facts').source }
+      return { id, fact: text, source }
     })
-    const path = (decision.path ?? []).map(({ description, refs }: Value) => ({ description, fact_refs: refs.map((ref: string) => {
+    function asFact(ref: string, label: string) {
       const existing = ids.get(ref)
       if (existing) return existing
-      const { source, field } = reference(ref, '已观察路径')
+      const { source, field } = reference(ref, label)
       const value = resolveEvidence(evidence?.[source], field)
-      if (!['string', 'number', 'boolean'].includes(typeof value)) throw new Error(`已观察路径引用的 ${ref} 无法核对冻结原值`)
-      if (facts.length >= 8) throw new Error('已观察路径与事实合计最多引用八个不同的证据编号')
+      if (!['string', 'number', 'boolean'].includes(typeof value)) throw new Error(`${label}引用的 ${ref} 无法核对冻结原值`)
+      if (facts.length >= 8) throw new Error(`${label}、事实与攻击链支持证据合计最多引用八个不同的证据编号`)
       const id = `F${String(facts.length + 1).padStart(2, '0')}`
       facts.push({ id, fact: `${field} = ${value}`, source })
       ids.set(ref, id)
       return id
-    }) }))
+    }
+    const path = (decision.path ?? []).map(({ description, refs }: Value) =>
+      ({ description, fact_refs: refs.map((ref: string) => asFact(ref, '已观察路径')) }))
+    const support = Object.hasOwn(decision, 'chain_support_refs')
+      ? decision.chain_support_refs.map((ref: string) => asFact(ref, '攻击链支持证据'))
+      : path.flatMap((node: Value) => node.fact_refs)
     outcome.judgement = {
       verdict: decision.verdict, primary_claim: { result: decision.primary_result }, confidence_score: decision.confidence_score,
       reasoning_summary: decision.summary, verified_facts: facts, uncertainty_notes: decision.uncertainty ?? null,
@@ -499,9 +538,9 @@ export function restoreEvidenceValues(snapshot: Value, outcome: Value, frozen?: 
       counter_evidence: (decision.counter ?? []).map(({ claim, fact, ref }: Value) => ({
         claim, fact, ...reference(ref, 'counter_evidence'),
       })),
-      attack_chain_speculation: { current_stage: decision.attack_stage ?? null, observed_path: path,
+      attack_chain_speculation: { current_stage: Object.hasOwn(decision, 'chain_stage') ? decision.chain_stage : decision.attack_stage ?? null, observed_path: path,
         possible_next_steps: decision.verdict === '真实告警' ? decision.next_steps ?? [] : [],
-        supporting_evidence: [...new Set(path.flatMap((node: Value) => node.fact_refs))] },
+        supporting_evidence: [...new Set(support)] },
       rule_optimization_suggestions: [],
       recommended_actions: (decision.actions ?? []).map(({ target_ref, ...action }: Value) => {
         const row = snapshot.targets?.find((target: Value) => target.ref === target_ref)
@@ -651,20 +690,10 @@ export function submitJudgement(soc: Soc) {
           restoreEvidenceValues(snapshot!, outcome!, frozen)
           const { result, validation } = validateJudgement(outcome!.judgement, frozen)
           const suggestions = ruleSuggestions(snapshot!, outcome!, frozen, result)
-          const registry = new Map<string, Value>((snapshot!.references ?? []).map((row: Value) => [row.ref, row]))
-          const factEvidence = (outcome!.decision?.facts ?? []).map(({ ref }: Value, offset: number) => {
-            const { source, field } = registry.get(ref)!
-            const value = resolveEvidence(frozen.enriched_context[source], field)
-            if (value === undefined || value === null || value === '') throw new Error(`verified_facts[${offset}] 的证据原值无法核对`)
-            return { id: result.verified_facts[offset].id, ref, source, field, value }
-          })
-          const gaps = (snapshot!.read_failures ?? []).map((row: Value) => ({
-            ...row, reason: socFailureReason(row.error_type, row.status_code),
-          }))
           state.terminal = fullTerminal({ ...snapshot!.run, status: 'completed', route: 'five_source',
+            model: context.callerModel ?? snapshot!.run.model,
             llm_invoked: true, reasoning: 'business_agent', result, validation,
-            ...(suggestions ? { rule_suggestions: suggestions } : {}),
-            ...(factEvidence.length ? { fact_evidence: factEvidence } : {}), ...(gaps.length ? { evidence_gaps: gaps } : {}) })
+            ...(suggestions ? { rule_suggestions: suggestions } : {}) })
         } catch (error) {
           return { ...receipt('invalid', context, incident), error: error instanceof Error ? error.message : '请核对本案证据引用' }
         }
@@ -753,6 +782,7 @@ function repairField(error: string) {
   if (/^处置目标编号|^recommended_actions/u.test(error)) return 'actions'
   if (/^事实重复引用|^verified_facts/u.test(error)) return 'facts'
   if (/^已观察路径|^observed_path|^attack chain contains/u.test(error)) return 'path'
+  if (/^攻击链支持证据/u.test(error)) return 'chain_support_refs'
   if (/^possible_next_steps/u.test(error)) return 'next_steps'
   if (/^key_claims|^claim evidence/u.test(error)) return 'claims'
   if (/^counter_evidence/u.test(error)) return 'counter'

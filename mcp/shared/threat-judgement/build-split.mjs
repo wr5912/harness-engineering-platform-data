@@ -15,7 +15,7 @@ const factories = { 'threat-evidence': 'prepareEvidence', 'threat-judgement-subm
 if (mode === '--freeze') {
   const skillPath = 'agents/security-operations-expert/dsh/workspace/.agents/skills/threat-analysis/SKILL.md'
   const skill = execFileSync('git', ['-C', business, 'show', `${commit}:${skillPath}`], { encoding: 'utf8' })
-  for (const entry of ['kind:"result_v2"', 'kind:"repair_v2"', 'prepare_threat_evidence({next_pending:true})']) {
+  for (const entry of ['kind:"result_v2"', 'kind:"repair_v2"', '"chain_stage"', '"chain_support_refs"', 'prepare_threat_evidence({next_pending:true})']) {
     if (!skill.includes(entry)) throw new Error(`业务提交的 Skill 缺少 ${entry}`)
   }
 }
@@ -39,10 +39,14 @@ if (mode === '--freeze') {
     const { flowDigest, implementation, publishedAt, ...config } = entry.published
     const candidate = await resolveComposition(root, config, catalog, extension, { candidate: true })
     const schema = candidate.contract.inputSchema
+    const hasChain = fields => fields?.chain_stage && fields?.chain_support_refs
+    const branches = schema.properties?.outcome?.oneOf
     const matched = id === 'threat-evidence'
       ? schema.properties?.next_pending?.const === true && !!schema.properties?.incident_id
       : ['result_v2', 'repair_v2', 'fast', 'failure'].every(kind => schema.properties?.outcome?.properties?.kind?.enum?.includes(kind))
-    if (!matched || !candidate.bundle?.typescript?.includes('threat-evidence/typescript-v1')) {
+        && hasChain(branches?.find(branch => branch.properties?.kind?.const === 'result_v2')?.properties?.decision?.properties)
+        && hasChain(branches?.find(branch => branch.properties?.kind?.const === 'repair_v2')?.properties?.patch?.properties)
+    if (!matched || !candidate.bundle?.typescript?.includes('threat-evidence/typescript-v2')) {
       throw new Error(`${id} 的原生实现或入口合同不符，冻结中止`)
     }
     return { entry, candidate }

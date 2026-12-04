@@ -92,7 +92,7 @@ function fixture(options = {}) {
 
 const lfxTest = { skip: !process.env.HEP_LFX_PYTHON, timeout: 90_000 }
 
-function publishedRunner(soc, progress = () => {}) {
+function publishedRunner(soc, progress = () => {}, callerModel) {
   const root = fileURLToPath(new URL('../../../..', import.meta.url))
   const { catalog } = readCompositions(join(root, 'mcp/compositions.json'))
   const terminal = new Map()
@@ -103,7 +103,7 @@ function publishedRunner(soc, progress = () => {}) {
     const { config, workflow } = await resolveComposition(root, published, catalog, { lfxAdapter: soc }, candidate ? { candidate } : { published: true })
     const runId = 'run-' + randomUUID()
     const context = {
-      runId, signal, sessionScoped: true, nodeId: 'root', call: fn => fn(), inputArtifact,
+      runId, signal, sessionScoped: true, nodeId: 'root', call: fn => fn(), inputArtifact, callerModel,
       progress(event) { progress(event, this.nodeId) },
       shared: await workflow.prepare(input, config, signal),
       async once(key, call) {
@@ -287,6 +287,15 @@ test('精简研判从同案冻结证据还原事实和目标，拒绝不存在�
   assert.deepEqual(validateJudgement(outcome.judgement, frozen).result.verified_facts, outcome.judgement.verified_facts)
   assert.deepEqual(outcome.judgement.recommended_actions[0].target, destination)
   assert.deepEqual(outcome.judgement.rule_optimization_suggestions, [])
+  const independent = { kind: 'result_v2', decision: { ...decision, chain_stage: '侦察', chain_support_refs: ['R001'] } }
+  restoreEvidenceValues(snapshot, independent)
+  const chain = independent.judgement.attack_chain_speculation
+  assert.equal(chain.current_stage, '侦察')
+  assert.deepEqual(chain.supporting_evidence, ['F03'])
+  assert.deepEqual(chain.observed_path[0].fact_refs, ['F01', 'F02'])
+  assert.throws(() => restoreEvidenceValues(snapshot, { kind: 'result_v2', decision: {
+    ...decision, chain_support_refs: ['R999'],
+  } }), /R999.*未在本次取证登记/u)
 })
 
 test('真实 EDR GUID 留在事实中，未解析的内部实体编号仍会被拒绝', () => {
@@ -306,7 +315,7 @@ test('真实 EDR GUID 留在事实中，未解析的内部实体编号仍会被�
 
 for (const field of ['actions', 'decision']) test(`现行 LFX 冻结图按回执修正 ${field}，同案报告与 SOC 回写一致`, lfxTest, async () => {
   const { soc, calls } = fixture()
-  const submit = publishedRunner(soc)
+  const submit = publishedRunner(soc, undefined, 'test-model')
   const run_id = `run-${randomUUID()}`
   const evidence = { unified_event_id: FIRST, event_snapshot: { judgement_target: { claim_type: '连接核查' } },
     enriched_context: { graph: { path_hints: [{ src_ip: '192.0.2.10', dst_ip: '198.51.100.21', dst_ports: [443] }] } } }
@@ -350,6 +359,8 @@ for (const field of ['actions', 'decision']) test(`现行 LFX 冻结图按回执
   const writes = calls.filter(([name]) => [WRITE, FAIL].includes(name))
   assert.equal(writes.length, 1)
   assert.equal(writes[0][0], WRITE)
+  assert.equal(writes[0][1].body.model, 'test-model')
+  assert.equal(writes[0][1].body.resultJson.model, 'test-model')
   assert.equal(writes[0][1].body.reportHtml, completed.artifacts.find(item => item.id === `report-${run_id}`).body)
   assert.match(writes[0][1].body.reportHtml, /path_hints\[0\]\.dst_ports\[0\] = 443/u)
   assert.doesNotMatch(writes[0][1].body.reportHtml, /核查是否继续使用账号/u)
