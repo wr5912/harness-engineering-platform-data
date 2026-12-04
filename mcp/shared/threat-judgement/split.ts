@@ -392,7 +392,7 @@ const outcomes = [
   choice('repair_v2', ['failed_run_id', 'patch'], {
     failed_run_id: runId, patch: { ...shape({
       facts: detail.facts, claims: detail.claims, counter: detail.counter, path: detail.path,
-      actions: detail.actions, next_steps: detail.next_steps,
+      actions: detail.actions, next_steps: detail.next_steps, decision: decisionSchema,
     }, []), minProperties: 1, maxProperties: 1 },
   }),
   choice('failure', ['reason'], { reason: failureReason }),
@@ -580,7 +580,7 @@ export function submitJudgement(soc: Soc) {
           const repair = await context.once(`repair:${outcome.failed_run_id}`, async () => true)
           if (repair.state !== 'responded' || repair.runId !== context.runId)
             throw new Error('这次校验失败已受理修正，请回查原提交运行')
-          outcome.decision = { ...saved.decision, ...outcome.patch }
+          outcome.decision = saved.field === 'decision' ? outcome.patch.decision : { ...saved.decision, ...outcome.patch }
           outcome.suggestions = saved.suggestions
         }
         if (outcome.suggestions) outcome.suggestions.incident_id = snapshot.run.incident_id
@@ -708,11 +708,11 @@ export function submitJudgement(soc: Soc) {
 }
 
 function repairField(error: string) {
+  if (/^真实告警需要支持|^primary_claim 与|^secondary_findings|^置信度偏低或取证不全|^研判摘要或不确定性/u.test(error)) return 'decision'
   if (/^处置目标编号|^recommended_actions/u.test(error)) return 'actions'
   if (/^事实重复引用|^verified_facts/u.test(error)) return 'facts'
   if (/^已观察路径|^observed_path|^attack chain contains/u.test(error)) return 'path'
   if (/^possible_next_steps/u.test(error)) return 'next_steps'
   if (/^key_claims|^claim evidence/u.test(error)) return 'claims'
   if (/^counter_evidence/u.test(error)) return 'counter'
-  if (/^(?:real alert requires 1 to 3 )?possible_next_steps/u.test(error)) return 'next_steps'
 }

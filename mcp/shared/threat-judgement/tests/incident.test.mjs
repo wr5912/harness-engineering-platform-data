@@ -10,6 +10,7 @@ import { resolveComposition } from '../../../../../../harness-engineering-platfo
 import { fixedOperation, operations } from '../soc.ts'
 import { dependency } from '../operations.ts'
 import { evidenceReferences, prepareEvidence, restoreEvidenceValues, submitJudgement } from '../split.ts'
+import { validateJudgement } from '../validation.ts'
 import { algorithmSource, openWorkspace, startWorker } from '../worker.ts'
 
 const FIRST = 'INC-20261010-000001'
@@ -306,7 +307,22 @@ test('精简研判从同案冻结证据还原事实和目标，拒绝不存在�
   assert.deepEqual(outcome.judgement.rule_optimization_suggestions, [])
 })
 
-test('现行 LFX 冻结图只修正原校验回执指定字段，同案报告与 SOC 回写一致', lfxTest, async () => {
+test('真实 EDR GUID 留在事实中，未解析的内部实体编号仍会被拒绝', () => {
+  const guid = '{8DDE3387-BE61-6AFB-E703-000000000000}'
+  const frozen = { unified_event_id: FIRST, event_snapshot: { judgement_target: { claim_type: '连接核查' } },
+    enriched_context: { edr_detail: { session_guid: guid } } }
+  const snapshot = { route: 'full', references: evidenceReferences(frozen.enriched_context),
+    files: { 'five-source-output.json': JSON.stringify(frozen) } }
+  const fact = `EDR 会话编号为 ${guid}。`
+  const outcome = { kind: 'result_v2', decision: { verdict: '误报', primary_result: '证据不足',
+    confidence_score: 0.7, summary: '未观察到足以支持主张的行为。', facts: [{ ref: 'R001', text: fact }] } }
+  restoreEvidenceValues(snapshot, outcome)
+  assert.equal(validateJudgement(outcome.judgement, frozen).result.verified_facts[0].fact, fact)
+  outcome.judgement.verified_facts[0].fact += '涉及 E1。'
+  assert.throws(() => validateJudgement(outcome.judgement, frozen), /内部实体引用/)
+})
+
+for (const field of ['actions', 'decision']) test(`现行 LFX 冻结图按回执修正 ${field}，同案报告与 SOC 回写一致`, lfxTest, async () => {
   const { soc, calls } = fixture()
   const submit = publishedRunner(soc)
   const run_id = `run-${randomUUID()}`
@@ -333,14 +349,16 @@ test('现行 LFX 冻结图只修正原校验回执指定字段，同案报告与
     return delivery
   }
   const action = { target_ref: 'T999', action: '核查目标连接', priority: 'P2', reason: '已观察到目标连接' }
-  const failed = await execute({ kind: 'result_v2', decision: { verdict: '可疑', primary_result: '证据不足',
+  const decision = { verdict: '可疑', primary_result: '证据不足',
     confidence_score: 0.5, summary: '存在连接。归因仍缺乏证据。', facts: [{ ref: 'R002', text: '已观察到目标连接' }],
-    path: [{ description: '观察到目标连接', refs: ['R002'] }], actions: [action] } })
+    path: [{ description: '观察到目标连接', refs: ['R002'] }], actions: [{ ...action, target_ref: 'T001' }] }
+  const invalid = field === 'actions' ? { ...decision, actions: [action] } : { ...decision, verdict: '真实告警' }
+  const failed = await execute({ kind: 'result_v2', decision: invalid })
   assert.equal(failed.result.status, 'validation_failed')
-  assert.equal(failed.result.repair_field, 'actions')
+  assert.equal(failed.result.repair_field, field)
   assert.equal(calls.length, 0)
   const repair = { kind: 'repair_v2', failed_run_id: failed.result.run_id,
-    patch: { actions: [{ ...action, target_ref: 'T001' }] } }
+    patch: { [field]: field === 'actions' ? decision.actions : decision } }
   await assert.rejects(execute({ ...repair, patch: { facts: [] } }), /校验回执/u)
   const completed = await execute(repair)
   assert.equal(completed.result.status, 'completed', JSON.stringify(completed.result))

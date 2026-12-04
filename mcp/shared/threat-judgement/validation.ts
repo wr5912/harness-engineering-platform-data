@@ -9,13 +9,15 @@ const fields = ('unified_event_id verdict primary_claim secondary_findings confi
 const forbidden = /172\.16\.138\.232|:18060|渗透攻击平台|penetration platform/i
 const declaration = /研判目标|原始主张|事件主张|威胁事件声明|锚定规则|推理规则|规则命中|规则名称|规则描述|事件类型为/u
 const internal = /(?<![A-Za-z0-9_])E\d+(?![A-Za-z0-9_]|-SEG-\d{3}(?![A-Za-z0-9_-]))/u
+const guid = /(?<![\w-])[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}(?![\w-])/giu
 const literal = /[`"'“”‘’/\\]|命令|脚本|文件|路径|参数|进程|注册表|哈希|标识|编号|\b(?:cmdline|command|path|file|hash|id|url|uri)\b/iu
 const explicit = new RegExp(`(?:内部实体|实体)\\s*[:：]?\\s*(${internal.source}(?:(?:\\s*[、,，]\\s*|\\s*(?:和|与|及)\\s*)${internal.source})*)`, 'dgu')
 const nativeJoin = /[A-Za-z0-9_./\\:@-]/u
 const object = (value: unknown): value is Value => !!value && typeof value === 'object' && !Array.isArray(value)
 const rows = (value: unknown): Value[] => Array.isArray(value) ? value.filter(object) : []
 const list = (value: unknown): any[] => Array.isArray(value) ? value : []
-const readable = (value: unknown): value is string => typeof value === 'string' && !!value.trim() && !internal.test(value)
+const withoutGuids = (value: string) => value.replace(guid, match => ' '.repeat(match.length))
+const readable = (value: unknown): value is string => typeof value === 'string' && !!value.trim() && !internal.test(withoutGuids(value))
 const unit = (value: unknown): value is number => typeof value === 'number' && value >= 0 && value <= 1
 const exact = (value: unknown, keys: string[]): value is Value =>
   object(value) && Object.keys(value).length === keys.length && keys.every(key => Object.hasOwn(value, key))
@@ -157,11 +159,14 @@ function normalizeEntities(output: Value, evidence: Value) {
   const token = () => new RegExp(internal.source, 'gu')
   const expand = (parent: Value, key: string, field = key) => {
     const value = parent[key]
-    if (typeof value !== 'string' || !internal.test(value)) return
-    const allowed = new Set([...value.matchAll(explicit)].flatMap(item =>
+    if (typeof value !== 'string') return
+    const text = withoutGuids(value)
+    if (!internal.test(text)) return
+    const allowed = new Set([...text.matchAll(explicit)].flatMap(item =>
       [...item[1].matchAll(token())].map(ref => item.indices![1]![0] + ref.index)))
     requireRule(!literal.test(value), `${field} 包含无法确定的内部实体引用`)
     parent[key] = value.replace(token(), (ref, offset) => {
+      if (text[offset] !== 'E') return ref
       requireRule(allowed.has(offset) && !nativeJoin.test(value[offset - 1] ?? '') && !nativeJoin.test(value[offset + ref.length] ?? '') && displays.get(ref),
         `${field} 包含无法确定的内部实体引用`)
       return displays.get(ref)!
