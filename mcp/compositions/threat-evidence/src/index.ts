@@ -66,10 +66,13 @@ function socErrorType(status, write) {
   if ([429, 500, 502, 503].includes(status)) return write ? "SocWriteUnavailable" : "SocReadUnavailable";
 }
 function failure(status, body, write) {
+  const msg = body?.msg ?? body?.message;
+  if (status === 503 && msg === "API Key \u8BA4\u8BC1\u670D\u52A1\u6682\u4E0D\u53EF\u7528") {
+    return { status: "error", status_code: status, error_type: "SocAuthServiceUnavailable" };
+  }
   const error_type = socErrorType(status, write);
   if (error_type === void 0) return unknown;
   if (error_type !== "SocRejected") return { status: "error", status_code: status, error_type };
-  const msg = body?.msg ?? body?.message;
   const time = typeof msg === "string" ? /最早可领取时间\s*[=:：]\s*([0-9-]{10}T[0-9:]{5})/.exec(msg)?.[1] : void 0;
   const locked = typeof msg === "string" && /COVERED|不可领取/i.test(msg);
   return { status: "error", status_code: status, result: { code: status, ...locked ? { msg: `\u4E0D\u53EF\u9886\u53D6${time ? `\uFF1B\u6700\u65E9\u53EF\u9886\u53D6\u65F6\u95F4\uFF1A${time}` : ""}` } : {} } };
@@ -214,7 +217,7 @@ function socFailureReason(type, code2) {
     SocWriteTimeout: `\u7B49\u5F85 SOC \u5E94\u7B54\u8D85\u8FC7\u5355\u6B21 ${socTimeoutSeconds} \u79D2`,
     RuntimeError: "\u7814\u5224\u7F16\u6392\u672A\u80FD\u53D6\u5F97\u53EF\u6838\u5B9E\u7684\u5199\u5165\u56DE\u6267"
   };
-  const reason = code2 && reasons[code2] || transport[type ?? ""] || "\u672A\u6536\u5230\u53EF\u6838\u5B9E\u7684 SOC \u5E94\u7B54";
+  const reason = type === "SocAuthServiceUnavailable" && code2 === 503 ? "SOC API Key \u8BA4\u8BC1\u670D\u52A1\u6682\u4E0D\u53EF\u7528" : code2 && reasons[code2] || transport[type ?? ""] || "\u672A\u6536\u5230\u53EF\u6838\u5B9E\u7684 SOC \u5E94\u7B54";
   return code2 ? `${reason}\uFF08\u9519\u8BEF\u7801 ${code2}\uFF09` : reason;
 }
 function assertAdapter(soc) {
@@ -1333,7 +1336,8 @@ function prepareEvidence(soc) {
           const data = responseData(reply);
           const rows3 = Array.isArray(data) ? data : data?.records ?? data?.items ?? data?.list ?? data?.content ?? data?.rows;
           if (Number(reply.result?.code) !== 200 || !Array.isArray(rows3) || !rows3.length && Number(data?.total) > 0 || rows3.some((row) => typeof row?.incidentId !== "string" || !new RegExp(incidentId.pattern).test(row.incidentId))) {
-            state.selection = { status: "select_failed", reason: `${socFailureReason(reply.error_type, reply.status_code === 200 ? null : reply.status_code)}\uFF0C\u6216\u56DE\u6267\u7F3A\u5C11\u53EF\u6838\u5B9E\u7684\u4E8B\u4EF6\u6E05\u5355\u3002\u672C\u8F6E\u672A\u8BA4\u9886\u4E8B\u4EF6\u3002` };
+            const reason = reply.status === "error" ? socFailureReason(reply.error_type, reply.status_code) : "SOC \u56DE\u6267\u7F3A\u5C11\u53EF\u6838\u5B9E\u7684\u4E8B\u4EF6\u6E05\u5355";
+            state.selection = { status: "select_failed", reason: `SOC \u5F85\u7814\u5224\u5217\u8868\u67E5\u8BE2\u5931\u8D25\uFF1A${reason}\u3002\u672C\u8F6E\u672A\u8BA4\u9886\u4E8B\u4EF6\u3002` };
             return receipt("finish", context);
           }
           candidates = [...new Set(rows3.filter((row) => row.judgeStatus == null || ["NONE", "NEW"].includes(row.judgeStatus)).map((row) => row.incidentId))].slice(0, pendingPage.pageSize);

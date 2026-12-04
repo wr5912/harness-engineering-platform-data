@@ -132,7 +132,8 @@ export function socFailureReason(type?: string, code?: number | null) {
     SocWriteTimeout: `等待 SOC 应答超过单次 ${socTimeoutSeconds} 秒`,
     RuntimeError: '研判编排未能取得可核实的写入回执',
   }
-  const reason = (code && reasons[code]) || transport[type ?? ''] || '未收到可核实的 SOC 应答'
+  const reason = type === 'SocAuthServiceUnavailable' && code === 503 ? 'SOC API Key 认证服务暂不可用'
+    : (code && reasons[code]) || transport[type ?? ''] || '未收到可核实的 SOC 应答'
   return code ? `${reason}（错误码 ${code}）` : reason
 }
 

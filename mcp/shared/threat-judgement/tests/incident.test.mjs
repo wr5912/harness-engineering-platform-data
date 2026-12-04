@@ -129,6 +129,11 @@ test('LFX 待研判选案仅跳过已明确冲突的认领，歧义回执停止�
   const truncated = fixture({ queue: resource({ _truncated: true, rows: [] }) })
   assert.equal((await publishedRunner(truncated.soc)('threat-evidence', { next_pending: true })).result.status, 'select_failed')
   assert.deepEqual(truncated.calls.map(([name]) => name), ['get_correlate_incident'])
+  const unavailable = fixture({ queue: jsonTool({ code: 503, msg: 'API Key 认证服务暂不可用' }, 503) })
+  const rejected = await publishedRunner(unavailable.soc)('threat-evidence', { next_pending: true })
+  assert.equal(rejected.result.status, 'select_failed')
+  assert.equal(rejected.result.delivery.markdown, 'SOC 待研判列表查询失败：SOC API Key 认证服务暂不可用（错误码 503）。本轮未认领事件。')
+  assert.deepEqual(unavailable.calls.map(([name]) => name), ['get_correlate_incident'])
 })
 
 test('现行 LFX 冻结图交接同案快照，重复提交只回写一次', lfxTest, async () => {

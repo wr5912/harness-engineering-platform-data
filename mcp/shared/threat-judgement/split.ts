@@ -156,7 +156,8 @@ export function prepareEvidence(soc: Soc) {
           const rows = Array.isArray(data) ? data : data?.records ?? data?.items ?? data?.list ?? data?.content ?? data?.rows
           if (Number(reply.result?.code) !== 200 || !Array.isArray(rows) || (!rows.length && Number(data?.total) > 0)
             || rows.some(row => typeof row?.incidentId !== 'string' || !new RegExp(incidentId.pattern).test(row.incidentId))) {
-            state.selection = { status: 'select_failed', reason: `${socFailureReason(reply.error_type, reply.status_code === 200 ? null : reply.status_code)}，或回执缺少可核实的事件清单。本轮未认领事件。` }
+            const reason = reply.status === 'error' ? socFailureReason(reply.error_type, reply.status_code) : 'SOC 回执缺少可核实的事件清单'
+            state.selection = { status: 'select_failed', reason: `SOC 待研判列表查询失败：${reason}。本轮未认领事件。` }
             return receipt('finish', context)
           }
           candidates = [...new Set<string>(rows.filter(row => row.judgeStatus == null || ['NONE', 'NEW'].includes(row.judgeStatus))

@@ -68,10 +68,13 @@ export function socErrorType(status: number, write: boolean) {
   if ([429, 500, 502, 503].includes(status)) return write ? 'SocWriteUnavailable' : 'SocReadUnavailable'
 }
 function failure(status: number, body: any, write: boolean) {
+  const msg = body?.msg ?? body?.message
+  if (status === 503 && msg === 'API Key 认证服务暂不可用') {
+    return { status: 'error', status_code: status, error_type: 'SocAuthServiceUnavailable' }
+  }
   const error_type = socErrorType(status, write)
   if (error_type === undefined) return unknown
   if (error_type !== 'SocRejected') return { status: 'error', status_code: status, error_type }
-  const msg = body?.msg ?? body?.message
   // 只允许原锁定提示所需的业务信息跨出适配器，不透传异常、配置或凭据。
   const time = typeof msg === 'string' ? /最早可领取时间\s*[=:：]\s*([0-9-]{10}T[0-9:]{5})/.exec(msg)?.[1] : undefined
   const locked = typeof msg === 'string' && /COVERED|不可领取/i.test(msg)

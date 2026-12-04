@@ -69,10 +69,13 @@ function socErrorType(status, write) {
   if ([429, 500, 502, 503].includes(status)) return write ? "SocWriteUnavailable" : "SocReadUnavailable";
 }
 function failure(status, body, write) {
+  const msg = body?.msg ?? body?.message;
+  if (status === 503 && msg === "API Key \u8BA4\u8BC1\u670D\u52A1\u6682\u4E0D\u53EF\u7528") {
+    return { status: "error", status_code: status, error_type: "SocAuthServiceUnavailable" };
+  }
   const error_type = socErrorType(status, write);
   if (error_type === void 0) return unknown;
   if (error_type !== "SocRejected") return { status: "error", status_code: status, error_type };
-  const msg = body?.msg ?? body?.message;
   const time = typeof msg === "string" ? /最早可领取时间\s*[=:：]\s*([0-9-]{10}T[0-9:]{5})/.exec(msg)?.[1] : void 0;
   const locked = typeof msg === "string" && /COVERED|不可领取/i.test(msg);
   return { status: "error", status_code: status, result: { code: status, ...locked ? { msg: `\u4E0D\u53EF\u9886\u53D6${time ? `\uFF1B\u6700\u65E9\u53EF\u9886\u53D6\u65F6\u95F4\uFF1A${time}` : ""}` } : {} } };
@@ -244,7 +247,7 @@ function socFailureReason(type, code2) {
     SocWriteTimeout: `\u7B49\u5F85 SOC \u5E94\u7B54\u8D85\u8FC7\u5355\u6B21 ${socTimeoutSeconds} \u79D2`,
     RuntimeError: "\u7814\u5224\u7F16\u6392\u672A\u80FD\u53D6\u5F97\u53EF\u6838\u5B9E\u7684\u5199\u5165\u56DE\u6267"
   };
-  const reason = code2 && reasons[code2] || transport[type ?? ""] || "\u672A\u6536\u5230\u53EF\u6838\u5B9E\u7684 SOC \u5E94\u7B54";
+  const reason = type === "SocAuthServiceUnavailable" && code2 === 503 ? "SOC API Key \u8BA4\u8BC1\u670D\u52A1\u6682\u4E0D\u53EF\u7528" : code2 && reasons[code2] || transport[type ?? ""] || "\u672A\u6536\u5230\u53EF\u6838\u5B9E\u7684 SOC \u5E94\u7B54";
   return code2 ? `${reason}\uFF08\u9519\u8BEF\u7801 ${code2}\uFF09` : reason;
 }
 function assertAdapter(soc) {
