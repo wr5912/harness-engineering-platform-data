@@ -8,6 +8,7 @@ const bindings: Binding[] = [
   ['correlate', 'POST', 'create_incident_judgement_claim', '/correlate/incident/{incidentId}/judgement/claim', { incidentId: 'string' }],
   ['correlate', 'PUT', 'update_incident_judgement_result', '/correlate/incident/judgement/{judgementId}/result', terminalFields],
   ['correlate', 'POST', 'create_correlate_incident_judgement_fail', '/correlate/incident/judgement/{judgementId}/fail', terminalFields],
+  ['correlate', 'GET', 'get_correlate_incident', '/correlate/incident'],
   ['correlate', 'GET', 'get_correlate_incident_by_incident_id', '/correlate/incident/{incidentId}'],
   ['correlate', 'GET', 'get_correlate_reasoning_rules_by_rule_id', '/correlate/reasoning/rules/{ruleId}'],
   ['correlate', 'GET', 'get_correlate_threat_intel'],
@@ -26,6 +27,8 @@ const bindings: Binding[] = [
 ]
 export const operations: Operation[] = bindings.map(([alias, method, name, path, fields]) => ({ alias, method, name, path, fields }))
 export const claimOperation = bindings[0][2]
+export const pendingOperation = 'get_correlate_incident'
+export const pendingPage = { judgeStatus: 'NONE', pageNum: 1, pageSize: 10 } as const
 export const aliases = [...new Set(operations.map(item => item.alias))]
 export function verifyOperation(entry: ObjectValue, operation: Operation) {
   if (entry?.name !== operation.name || entry.httpOperation?.method !== operation.method
@@ -58,8 +61,16 @@ function code(value: unknown) {
   return Number(value)
 }
 const unknown = { status: 'error', status_code: null, error_type: 'SocReceiptUnknown' }
-function failure(status: number | undefined, body: any) {
-  if (status === undefined || !refusal.includes(status)) return unknown
+const truncated = (write: boolean) => write ? unknown : { ...unknown, error_type: 'SocReadTruncated' }
+export function socErrorType(status: number, write: boolean) {
+  if (refusal.includes(status)) return 'SocRejected'
+  if (status === 408 || status === 504) return write ? 'SocWriteTimeout' : 'SocReadTimeout'
+  if ([429, 500, 502, 503].includes(status)) return write ? 'SocWriteUnavailable' : 'SocReadUnavailable'
+}
+function failure(status: number, body: any, write: boolean) {
+  const error_type = socErrorType(status, write)
+  if (error_type === undefined) return unknown
+  if (error_type !== 'SocRejected') return { status: 'error', status_code: status, error_type }
   const msg = body?.msg ?? body?.message
   // 只允许原锁定提示所需的业务信息跨出适配器，不透传异常、配置或凭据。
   const time = typeof msg === 'string' ? /最早可领取时间\s*[=:：]\s*([0-9-]{10}T[0-9:]{5})/.exec(msg)?.[1] : undefined
@@ -67,22 +78,23 @@ function failure(status: number | undefined, body: any) {
   return { status: 'error', status_code: status, result: { code: status, ...(locked ? { msg: `不可领取${time ? `；最早可领取时间：${time}` : ''}` } : {}) } }
 }
 function businessReceipt(body: any, transport: number | undefined, isError: boolean, write: boolean) {
-  if (body?._truncated === true || body?.data?._truncated === true) return unknown
+  if (body?._truncated === true || body?.data?._truncated === true) return truncated(write)
   const business = code(body?.code)
   if (transport !== undefined && (transport < 200 || transport >= 300)) {
     // 只在原生上游返回明确的业务 409 时允许改领，HTTP 409 或自相矛盾的成功不算。
     if ((transport === 409 && business !== 409) || business === 200) return unknown
-    return failure(transport, body)
+    return failure(transport, body, write)
   }
   if (isError) return unknown
-  if (business !== undefined && business !== 200) return failure(business, body)
+  if (business !== undefined && business !== 200) return failure(business, body, write)
   const success = { status: 'success', status_code: 200, result: body }
   if (!write) return business === 200 || !object(body) || !('code' in body) ? success : unknown
   const confirmed = business === 200 && body.ok !== false && body.success !== false && !body.error
   return confirmed ? success : unknown
 }
 export function envelope(reply: unknown, write: boolean) {
-  if (!object(reply) || reply._truncated === true) return unknown
+  if (!object(reply)) return unknown
+  if (reply._truncated === true) return truncated(write)
   try {
     const rawStatus = reply._meta?.[meta]?.status
     const transport = code(rawStatus)
@@ -95,6 +107,8 @@ export function fixedOperation(value: ObjectValue, incident: string, judgement?:
   const selected = table.get(value.tool)
   if (!selected || value.resource !== `ai_soc_${selected.alias}` || !object(value.args)) throw new Error('操作不属于本研判流程')
   const args = value.args
+  if (selected.name === pendingOperation && (Object.keys(args).length !== Object.keys(pendingPage).length
+    || !Object.entries(pendingPage).every(([key, expected]) => args[key] === expected))) throw new Error('待研判列表参数与固定合同不一致')
   if (selected.fields && (Object.keys(args).length !== Object.keys(selected.fields).length
     || !Object.entries(selected.fields).every(([key, type]) => Object.hasOwn(args, key)
       && (type === 'object' ? object(args[key]) : typeof args[key] === type)))) throw new Error('研判请求的路径参数或正文与固定合同不一致')

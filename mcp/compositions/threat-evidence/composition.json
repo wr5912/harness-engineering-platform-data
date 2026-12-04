@@ -286,6 +286,52 @@
         "engine": "lfx",
         "flowDigest": "bb7ede6ad8297f1958e10a17c8feb16e57b218e4a6c29364a5c67fe0fe3e11f8"
       }
+    },
+    {
+      "versionId": "fc9f4ab5ce126267f486825fc2ced4ef1ed2ccf64364a4923e34ffa4e7661a7d",
+      "publishedAt": "2026-12-04T02:15:48.844Z",
+      "config": {
+        "toolName": "prepare_threat_evidence",
+        "title": "准备威胁研判证据",
+        "description": "认领并冻结单个事件的证据，返回同案研判所需的证据编号和处置目标编号。",
+        "connectionId": "platform-compositions",
+        "readonly": false,
+        "workflow": "threat-evidence",
+        "connections": {
+          "correlate": "ai-soc-correlate",
+          "detect": "ai-soc-detect",
+          "event": "ai-soc-event",
+          "master": "ai-soc-master",
+          "ingest": "ai-soc-ingest",
+          "graph": "ai-soc-graph"
+        },
+        "kind": "workflow",
+        "engine": "lfx",
+        "flowDigest": "e239f5fe951cd9be4ec54e9e2560a689bd469d755d86fee8e86d81cc8fb79209"
+      }
+    },
+    {
+      "versionId": "015162a3b25a436ec10e60c91c8f5ad9f847f7e1e316f2a6dbfea7c06c75fe7e",
+      "publishedAt": "2026-12-04T03:23:10.202Z",
+      "config": {
+        "toolName": "prepare_threat_evidence",
+        "title": "准备威胁研判证据",
+        "description": "认领并冻结单个事件的证据，返回同案研判所需的证据编号和处置目标编号。",
+        "connectionId": "platform-compositions",
+        "readonly": false,
+        "workflow": "threat-evidence",
+        "connections": {
+          "correlate": "ai-soc-correlate",
+          "detect": "ai-soc-detect",
+          "event": "ai-soc-event",
+          "master": "ai-soc-master",
+          "ingest": "ai-soc-ingest",
+          "graph": "ai-soc-graph"
+        },
+        "kind": "workflow",
+        "engine": "lfx",
+        "flowDigest": "e0e6ccf855cac37afcded356c665823213376f0878013a30ec143878ae0917b8"
+      }
     }
   ],
   "published": {
@@ -305,8 +351,8 @@
     },
     "kind": "workflow",
     "engine": "lfx",
-    "flowDigest": "bb7ede6ad8297f1958e10a17c8feb16e57b218e4a6c29364a5c67fe0fe3e11f8",
-    "publishedAt": "2026-12-03T09:57:02.667Z"
+    "flowDigest": "e0e6ccf855cac37afcded356c665823213376f0878013a30ec143878ae0917b8",
+    "publishedAt": "2026-12-04T03:23:10.202Z"
   },
-  "publishedVersionId": "ce022a458e3214c93b8a44b2690722a92cdc7365db1ccde323898d70d5ed4123"
+  "publishedVersionId": "015162a3b25a436ec10e60c91c8f5ad9f847f7e1e316f2a6dbfea7c06c75fe7e"
 }

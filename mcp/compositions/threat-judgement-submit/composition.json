@@ -311,6 +311,52 @@
         "engine": "lfx",
         "flowDigest": "19641a10485ace7f63fb5ede296b94c0a3bc96b8e7255444662eed304c04a03e"
       }
+    },
+    {
+      "versionId": "b2d92d03cb2c58b96b037d9e539b6a294cca5a602a8cd219c3ea54e3cdd40c85",
+      "publishedAt": "2026-12-04T02:15:48.866Z",
+      "config": {
+        "toolName": "submit_threat_judgement",
+        "title": "提交威胁研判",
+        "description": "接收精简研判及冻结编号，由编排还原原始证据、渲染报告并按原研判号回写 SOC。",
+        "connectionId": "platform-compositions",
+        "readonly": false,
+        "workflow": "threat-judgement-submit",
+        "connections": {
+          "correlate": "ai-soc-correlate",
+          "detect": "ai-soc-detect",
+          "event": "ai-soc-event",
+          "master": "ai-soc-master",
+          "ingest": "ai-soc-ingest",
+          "graph": "ai-soc-graph"
+        },
+        "kind": "workflow",
+        "engine": "lfx",
+        "flowDigest": "83fef6fc9a3a4e8031c502c84ef43e6b54115034a35452536a46c1694eceade6"
+      }
+    },
+    {
+      "versionId": "f64cd3dc6b1957ee272d233b940c1fbcef9987ccb7c39e72898f77f2c9ef1eea",
+      "publishedAt": "2026-12-04T03:23:10.209Z",
+      "config": {
+        "toolName": "submit_threat_judgement",
+        "title": "提交威胁研判",
+        "description": "接收精简研判及冻结编号，由编排还原原始证据、渲染报告并按原研判号回写 SOC。",
+        "connectionId": "platform-compositions",
+        "readonly": false,
+        "workflow": "threat-judgement-submit",
+        "connections": {
+          "correlate": "ai-soc-correlate",
+          "detect": "ai-soc-detect",
+          "event": "ai-soc-event",
+          "master": "ai-soc-master",
+          "ingest": "ai-soc-ingest",
+          "graph": "ai-soc-graph"
+        },
+        "kind": "workflow",
+        "engine": "lfx",
+        "flowDigest": "410c540f057d182f687e50bda525870cd7db6ce009a054b726b747692d14fde2"
+      }
     }
   ],
   "published": {
@@ -330,8 +376,8 @@
     },
     "kind": "workflow",
     "engine": "lfx",
-    "flowDigest": "19641a10485ace7f63fb5ede296b94c0a3bc96b8e7255444662eed304c04a03e",
-    "publishedAt": "2026-12-03T09:57:02.689Z"
+    "flowDigest": "410c540f057d182f687e50bda525870cd7db6ce009a054b726b747692d14fde2",
+    "publishedAt": "2026-12-04T03:23:10.209Z"
   },
-  "publishedVersionId": "14122891059131ad699de6ef1be5c8b0ff82f40ed63869be59416ab40d9df90f"
+  "publishedVersionId": "f64cd3dc6b1957ee272d233b940c1fbcef9987ccb7c39e72898f77f2c9ef1eea"
 }

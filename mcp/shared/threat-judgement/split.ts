@@ -1,18 +1,23 @@
 import { createHash } from 'node:crypto'
-import { admitReport, assertAdapter, connection, dependency, freezeOperations, incidentId, projectResult, runId } from './operations.ts'
+import { admitReport, assertAdapter, connection, dependency, freezeOperations, incidentId, projectResult, runId, socFailureReason, socTimeoutSeconds } from './operations.ts'
 import type { Context, Incident, Soc } from './operations.ts'
-import { aliases, claimOperation, operations } from './soc.ts'
-import { algorithmSource, openWorkspace, startWorker } from './worker.ts'
+import { aliases, claimOperation, pendingOperation, pendingPage } from './soc.ts'
+import { assembleEvidence, beginEvidence, eventTool, object, planBehavior, planCorroboration, readEventPages, responseData } from './evidence.ts'
+import type { Request } from './evidence.ts'
+import { alertIds, classifyFast, completeIntel, intelPageSize } from './fast-classification.ts'
+import { fastTerminal, fullTerminal } from './terminal.ts'
+import { factSources, observedTargetReferences, resolveEvidence, ruleSuggestions, validateJudgement, verifyFrozen } from './validation.ts'
 
 const evidenceSource = 'threat-evidence'
 const snapshotId = 'threat-evidence-snapshot'
 const alertTool = 'ai_soc_detect__get_detect_alert_by_alert_id'
 const whitelistTool = 'ai_soc_detect__list_detect_whitelist'
 const intelTool = 'ai_soc_correlate__get_correlate_threat_intel'
-const assetOperations = operations.filter(op => op.method === 'GET' && op.path?.includes('{assetId}'))
-const batchTools = new Set([alertTool, whitelistTool, ...assetOperations.map(op => `ai_soc_${op.alias}__${op.name}`)])
+const incidentTool = 'ai_soc_correlate__get_correlate_incident_by_incident_id'
+export const nativeEvidenceAlgorithm = createHash('sha256').update('threat-evidence/typescript-v1').digest('hex')
 // 允许先前发布的取证版本完成已认领案件。
 const previousEvidenceAlgorithms = [
+  '5fd59554f3aa33c3bdb04223ae6ce0f63cc7952e2f8adef1b09579991dfa6168',
   '1b84c40f966994163dceb4bf8f7939ff7f133003ca5d63204da2073681fcaa32',
   '63d0ef8adfa2911ea7dad98bbfdd650b458653f325ed075e191d2a5f3015fd38',
   '403c3920fb3a14e1ad8ad87cf23e1862a6e690b3af28cb409b35a24beae124a6',
@@ -23,7 +28,6 @@ const previousEvidenceAlgorithms = [
   'd217ea4a482a331d13816b4f383bc325c6013fd44d799cd18f9c3554cd493499',
   '4a441f1d790397f17d503414d271086c5aa5ac4be1e88c15acce2a030d433fcc',
 ]
-const factSources = ['graph', 'edr_detail', 'asset', 'threat_intel', 'history']
 const outputSchema = {
   type: 'object', required: ['run_id', 'status'],
   properties: { run_id: runId, status: { type: 'string' } }, additionalProperties: true,
@@ -40,20 +44,38 @@ type Case = {
   snapshot?: Value
   outcome?: Value
   finished?: Value
+  terminal?: ReturnType<typeof fastTerminal>
   refusal?: { code: number; message?: string }
-  batch?: Map<string, { payload: Value; reply?: Value | null }>
-  worker?: ReturnType<typeof startWorker>
-  close?: () => Promise<void>
-  stageContext: SplitContext
+  claimError?: string
+  selection?: { status: 'empty' | 'select_failed'; reason: string }
+  evidenceError?: string
+  incidentData?: Value
+  cached: Map<string, Value>
+  batch?: Map<string, { payload: Request; reply?: Value | null }>
+  collection?: ReturnType<typeof beginEvidence>['data']
+  corroboration?: Request[]
+  alertCount?: number
 }
 
 function readKey(payload: Value) {
   return JSON.stringify([payload.resource, payload.tool, payload.args])
 }
 
-function planReads(state: Case, requests: Value[]) {
+function planReads(state: Case, requests: Request[]) {
   state.batch = new Map(requests.map(payload => [readKey(payload), { payload }]))
   return [...state.batch.keys()]
+}
+
+function evidenceSnapshot(state: Case, result?: Value): Value {
+  const { incident, evidenceError, cached } = state
+  return { route: result ? 'fast' : 'failure', files: {}, targets: [], run: {
+    incident_id: incident.incident_id, run_id: incident.run_id, judgement_id: incident.judgement_id,
+    schema_version: '1.0', model: null, llm_invoked: false, report_revision: 1,
+    mcp_calls: cached?.size ?? 0, mcp_failures: [...cached?.values() ?? []].filter(row => row.status === 'error').length,
+    ...(result ? { status: 'completed', route: 'fast_classification', result,
+      validation: { status: 'not_applicable_fast_classification' } }
+      : { status: 'evidence_failed', error_type: evidenceError ?? 'FrozenEvidenceUnavailable' }),
+  } }
 }
 
 function common(soc: Soc) {
@@ -68,47 +90,18 @@ function common(soc: Soc) {
   }
 }
 
-function caseStore(soc: Soc) {
+function caseStore() {
   const cases = new WeakMap<SplitState, Case>()
   return {
     open(incident: Incident, context: SplitContext, details: Pick<Case, 'snapshot' | 'outcome'> = {}) {
       if (cases.has(context.shared)) throw new Error('本次运行已装载案内状态')
-      const state: Case = { ...details, incident, stageContext: context }
+      const state: Case = { ...details, incident, cached: new Map() }
       cases.set(context.shared, state)
       return state
-    },
-    async start(state: Case, config: Value) {
-      const { incident, stageContext: context } = state
-      assertAdapter(soc)
-      const workspace = await openWorkspace()
-      let closing: Promise<void> | undefined
-      const onAbort = () => { void close().catch(() => undefined) }
-      const dispose = async () => {
-        context.signal.removeEventListener('abort', onAbort)
-        try { await state.worker?.close() } finally { await workspace.close() }
-      }
-      const close = () => closing ??= dispose()
-      state.close = close
-      context.signal.addEventListener('abort', onAbort, { once: true })
-      try {
-        state.worker = startWorker(workspace.root, incident, context.signal, async (payload, timeout, signal) => {
-          if (!['basic', 'enrich'].includes(incident.phase)) throw new Error('仅在本案取证阶段允许读取 SOC')
-          if (batchTools.has(payload.tool) || (payload.tool === intelTool && payload.args?.pageNum === 1)) {
-            const reply = state.batch?.get(readKey(payload))?.reply
-            if (!reply) throw new Error('本案批次没有可核对的读取回执')
-            return reply
-          }
-          return dependency(soc, payload, timeout, incident, config, state.stageContext, signal)
-        })
-      } catch (error) {
-        await close()
-        throw error
-      }
     },
     get(context: SplitContext) {
       const state = cases.get(context.shared)
       if (!state) throw new Error('缺少本次运行的案内状态')
-      state.stageContext = context
       return state
     },
   }
@@ -120,137 +113,217 @@ function receipt(phase: string, context: SplitContext, incident?: Incident) {
 }
 
 export function prepareEvidence(soc: Soc) {
-  const cases = caseStore(soc)
+  const cases = caseStore()
   function info(incident: Incident) {
     return { run_id: incident.run_id, incident_id: incident.incident_id, claim_status: incident.claim_status ?? 'unknown' }
   }
 
-  async function collectStage(state: Case, phase: string, config: Value, context: SplitContext) {
-    const { incident } = state
-    try {
-      if (phase === 'plan_alerts') {
-        await cases.start(state, config)
-        const bound = await state.worker!.step('bind', { judgement_id: incident.judgement_id })
-        if (bound.phase !== 'plan_alerts' || bound.identity?.judgement_id !== incident.judgement_id) throw new Error('案内认领身份不符')
-        incident.phase = 'basic'
-      }
-      const step = await state.worker!.step(phase)
-      if (step.identity?.incident_id !== incident.incident_id || step.identity?.run_id !== incident.run_id
-          || (incident.judgement_id && step.identity.judgement_id !== incident.judgement_id)) {
-        throw new Error('案内回执身份不符')
-      }
-      incident.phase = step.phase
-      if (phase === 'plan_alerts') {
-        if (step.phase !== 'basic') return { ...receipt('freeze', context, incident), items: [] }
-        const ids: unknown = step.alert_ids
-        if (!Array.isArray(ids) || !ids.length || ids.some(id => typeof id !== 'string' || !id) ||
-            new Set(ids).size !== ids.length) throw new Error('告警批次与本案引用不符')
-        const pageSize = step.intel_page_size
-        if (!Number.isSafeInteger(pageSize) || pageSize <= 0) throw new Error('情报名单分页大小无效')
-        const items = planReads(state, [
-          ...ids.map(alertId => ({ resource: 'ai_soc_detect', tool: alertTool, args: { alertId } })),
-          { resource: 'ai_soc_detect', tool: whitelistTool, args: {} },
-          { resource: 'ai_soc_correlate', tool: intelTool, args: { pageNum: 1, pageSize } },
-        ])
-        return { ...receipt('basic', context, incident), items }
-      }
-      if (phase === 'basic' && step.phase === 'enrich') {
-        const ids: unknown = step.asset_ids
-        if (!Array.isArray(ids) || ids.some(id => !Number.isSafeInteger(id))) throw new Error('资产批次与本案引用不符')
-        const items = planReads(state, ids.flatMap(assetId => assetOperations.map(({ alias, name }) => ({
-          resource: `ai_soc_${alias}`, tool: `ai_soc_${alias}__${name}`, args: { assetId },
-        }))))
-        return { ...receipt('enrich', context, incident), items }
-      }
-      return receipt(phase === 'basic' && step.phase === 'write' ? 'freeze' : step.phase, context, incident)
-    } catch {
-      context.signal.throwIfAborted()
-      incident.phase = incident.judgement_id ? 'evidence_failed' : 'claim_unknown'
-      return { ...receipt(incident.judgement_id ? 'freeze' : 'finish', context, incident),
-        ...(phase === 'plan_alerts' ? { items: [] } : {}) }
-    }
+  async function read(state: Case, payload: Value, config: Value, context: SplitContext) {
+    const started = performance.now()
+    assertAdapter(soc)
+    const reply = await dependency(soc, payload, socTimeoutSeconds, state.incident, config, context)
+    const timed = { ...reply, _host_latency_ms: Math.round(performance.now() - started) }
+    state.cached.set(readKey(payload), timed)
+    return timed
+  }
+
+  const lookup = (state: Case) => (payload: Request) => state.cached.get(readKey(payload))
+
+  function failEvidence(state: Case, context: SplitContext, reason: string) {
+    state.evidenceError = reason
+    state.incident.phase = 'evidence_failed'
+    return { ...receipt('freeze', context, state.incident), items: [] }
   }
 
   return {
     ...common(soc),
-    inputSchema: { type: 'object', required: ['incident_id'], additionalProperties: false, properties: { incident_id: incidentId } },
+    inputSchema: { type: 'object', additionalProperties: false,
+      properties: { incident_id: incidentId, next_pending: { type: 'boolean', const: true } },
+      oneOf: [{ required: ['incident_id'] }, { required: ['next_pending'] }] },
     components: {
       async claim(input: Value, config: Value, context: SplitContext) {
         if (!context.sessionScoped) throw new Error('准备研判证据需要实例原生会话')
-        const incident: Incident = { incident_id: input.incident_id, run_id: context.runId, phase: 'claim', writes: new Set() }
+        const ordered = input.next_pending === true
+        const incident: Incident = { incident_id: input.incident_id ?? '', run_id: context.runId, phase: ordered ? 'select' : 'claim', writes: new Set() }
         const state = cases.open(incident, context)
         assertAdapter(soc)
-        try {
-          const reply = await dependency(soc, { resource: 'ai_soc_correlate', tool: `ai_soc_correlate__${claimOperation}`,
-            args: { incidentId: incident.incident_id } }, 30, incident, config, context)
-          const body = reply.status === 'success' ? reply.result?.data : undefined
-          const judgement = body?.judgementId
-          if (typeof judgement === 'string' && judgement.trim() && [...judgement].length <= 160
-            && ![...judgement].some(char => char.charCodeAt(0) < 32 || char === '/' || char === '\\')
-            && (!Object.hasOwn(body, 'incidentId') || body.incidentId === incident.incident_id)) {
-            incident.judgement_id = judgement
-            incident.claim_status = 'claimed'
-            return receipt('basic', context, incident)
+        let candidates: string[] = [incident.incident_id]
+        if (ordered) {
+          const reply = await read(state, { resource: 'ai_soc_correlate', tool: `ai_soc_correlate__${pendingOperation}`, args: pendingPage }, config, context)
+          const data = responseData(reply)
+          const rows = Array.isArray(data) ? data : data?.records ?? data?.items ?? data?.list ?? data?.content ?? data?.rows
+          if (Number(reply.result?.code) !== 200 || !Array.isArray(rows) || (!rows.length && Number(data?.total) > 0)
+            || rows.some(row => typeof row?.incidentId !== 'string' || !new RegExp(incidentId.pattern).test(row.incidentId))) {
+            state.selection = { status: 'select_failed', reason: `${socFailureReason(reply.error_type, reply.status_code === 200 ? null : reply.status_code)}，或回执缺少可核实的事件清单。本轮未认领事件。` }
+            return receipt('finish', context)
           }
-          if (reply.status === 'error' && reply.result?.code) {
-            state.refusal = { code: reply.result.code, message: reply.result.msg }
-            incident.claim_status = 'rejected'
+          candidates = [...new Set<string>(rows.filter(row => row.judgeStatus == null || ['NONE', 'NEW'].includes(row.judgeStatus))
+            .map(row => row.incidentId))].slice(0, pendingPage.pageSize)
+        }
+        incident.phase = 'claim'
+        for (const id of candidates) {
+          incident.incident_id = id
+          incident.writes.delete('claim')
+          try {
+            const reply = await dependency(soc, { resource: 'ai_soc_correlate', tool: `ai_soc_correlate__${claimOperation}`,
+              args: { incidentId: incident.incident_id } }, socTimeoutSeconds, incident, config, context)
+            const body = reply.status === 'success' ? reply.result?.data : undefined
+            const judgement = body?.judgementId
+            if (typeof judgement === 'string' && judgement.trim() && [...judgement].length <= 160
+              && ![...judgement].some(char => char.charCodeAt(0) < 32 || char === '/' || char === '\\')
+              && (!Object.hasOwn(body, 'incidentId') || body.incidentId === incident.incident_id)) {
+              incident.judgement_id = judgement
+              incident.claim_status = 'claimed'
+              return receipt('basic', context, incident)
+            }
+            if (reply.status === 'error' && reply.result?.code) {
+              state.refusal = { code: reply.result.code, message: reply.result.msg }
+              incident.claim_status = 'rejected'
+            } else if (reply.status === 'error') {
+              state.claimError = socFailureReason(reply.error_type, reply.status_code)
+            }
+            if (ordered && state.refusal?.code === 409) {
+              state.refusal = undefined
+              incident.claim_status = undefined
+              continue
+            }
+          } catch { context.signal.throwIfAborted() }
+          incident.phase = 'finish'
+          return receipt('finish', context, incident)
+        }
+        state.selection = { status: 'empty', reason: candidates.length ? '当前页的待研判事件均存在明确认领冲突，本轮未取得认领。' : '当前页没有待研判事件。' }
+        incident.phase = 'finish'
+        return receipt('finish', context)
+      },
+      async planAlerts(_input: Value, config: Value, context: SplitContext) {
+        const state = cases.get(context), { incident } = state
+        incident.phase = 'basic'
+        try {
+          const reply = await read(state, { resource: 'ai_soc_correlate', tool: incidentTool,
+            args: { incidentId: incident.incident_id } }, config, context)
+          const data = responseData(reply)
+          if (data && typeof data === 'object' && !Array.isArray(data) &&
+            (!Object.hasOwn(data, 'incidentId') || data.incidentId === incident.incident_id)) {
+            const ids = alertIds(data)
+            if (ids.length) {
+              state.incidentData = data
+              state.alertCount = ids.length
+              return { ...receipt('basic', context, incident), items: planReads(state, [
+                ...ids.map(alertId => ({ resource: 'ai_soc_detect', tool: alertTool, args: { alertId } })),
+                { resource: 'ai_soc_detect', tool: whitelistTool, args: {} },
+                { resource: 'ai_soc_correlate', tool: intelTool, args: { pageNum: 1, pageSize: intelPageSize } },
+              ]) }
+            }
+            state.evidenceError = 'NoContributingAlerts'
           }
         } catch { context.signal.throwIfAborted() }
-        incident.phase = 'finish'
-        return receipt('finish', context, incident)
-      },
-      planAlerts(_input: Value, config: Value, context: SplitContext) {
-        return collectStage(cases.get(context), 'plan_alerts', config, context)
+        state.evidenceError ??= 'IncidentReadUnconfirmed'
+        incident.phase = 'evidence_failed'
+        return { ...receipt('freeze', context, incident), items: [] }
       },
       async readBatch(input: Value, config: Value, context: SplitContext) {
-        const { incident, batch } = cases.get(context)
-        const read = batch?.get(input.item)
-        if (!['basic', 'enrich'].includes(incident.phase) || !read || read.reply !== undefined) {
+        const state = cases.get(context), { incident, batch } = state
+        const item = batch?.get(input.item)
+        if (!['basic', 'enrich'].includes(incident.phase) || !item || item.reply !== undefined) {
           throw new Error('读取不属于本案批次')
         }
-        read.reply = null
-        const started = performance.now()
-        assertAdapter(soc)
-        const reply = await dependency(soc, read.payload, 120, incident, config, context)
-        read.reply = { ...reply, _host_latency_ms: Math.round(performance.now() - started) }
+        item.reply = null
+        const reply = item.payload.tool === eventTool
+          ? await readEventPages(item.payload, payload => read(state, payload, config, context),
+            Math.min(30, Math.max(10, Math.floor(1200 / state.collection!.behavior.length))))
+          : await read(state, item.payload, config, context)
+        state.cached.set(readKey(item.payload), reply)
+        item.reply = reply
         return { status: reply.status }
       },
-      basic(_input: Value, config: Value, context: SplitContext) {
-        const state = cases.get(context)
-        if (state.incident.phase !== 'basic') return receipt('freeze', context, state.incident)
-        return collectStage(state, 'basic', config, context)
+      async basic(_input: Value, config: Value, context: SplitContext) {
+        const state = cases.get(context), { incident } = state
+        if (incident.phase !== 'basic') return receipt('freeze', context, incident)
+        try {
+          const entries = [...state.batch!.values()]
+          const alerts = entries.filter(entry => entry.payload.tool === alertTool).flatMap(entry => {
+            const alert = responseData(entry.reply ?? undefined)
+            if (!object(alert)) return []
+            const expected = entry.payload.args.alertId
+            const returned = alert.alert_id ?? alert.alertId ?? alert.id
+            return returned != null && String(returned) !== expected ? [] : [{ ...alert, alert_id: expected }]
+          })
+          if (!alerts.length) return failEvidence(state, context, 'NoResolvedAlerts')
+          const white = responseData(entries.find(entry => entry.payload.tool === whitelistTool)?.reply ?? undefined)
+          const queriedAt = new Date().toISOString()
+          const intel = await completeIntel(async pageNum => {
+            const payload = { resource: 'ai_soc_correlate', tool: intelTool, args: { pageNum, pageSize: intelPageSize } }
+            return responseData(state.cached.get(readKey(payload)) ?? (pageNum === 1 ? undefined : await read(state, payload, config, context)))
+          })
+          const fast = Array.isArray(white) && intel && classifyFast(state.incidentData!, alerts, white, intel, queriedAt)
+          if (fast) {
+            state.snapshot = evidenceSnapshot(state, fast)
+            incident.phase = 'write'
+            return receipt('freeze', context, incident)
+          }
+          const planned = beginEvidence(state.incidentData!, alerts)
+          state.collection = planned.data
+          incident.phase = 'enrich'
+          return { ...receipt('enrich', context, incident), items: planReads(state, planned.requests) }
+        } catch (error) {
+          context.signal.throwIfAborted()
+          const reason = error instanceof Error && ['InvalidEvidenceTime', 'MissingThreatType', 'TooManyAnchorEntities'].includes(error.message)
+            ? error.message : 'BasicEvidenceUnavailable'
+          return failEvidence(state, context, reason)
+        }
       },
-      enrich(_input: Value, config: Value, context: SplitContext) {
-        return collectStage(cases.get(context), 'enrich', config, context)
+      enrich(_input: Value, _config: Value, context: SplitContext) {
+        const state = cases.get(context)
+        if (!state.collection) return { ...receipt('freeze', context, state.incident), items: [] }
+        return { ...receipt('behavior', context, state.incident), items: planReads(state, planBehavior(state.collection, lookup(state))) }
+      },
+      planCorroboration(_input: Value, _config: Value, context: SplitContext) {
+        const state = cases.get(context)
+        if (!state.collection) return { ...receipt('freeze', context, state.incident), items: [] }
+        state.corroboration = planCorroboration(state.collection, lookup(state))
+        return { ...receipt('corroboration', context, state.incident), items: planReads(state, state.corroboration) }
+      },
+      assemble(_input: Value, _config: Value, context: SplitContext) {
+        const state = cases.get(context), { collection, incident } = state
+        if (!collection) return receipt('freeze', context, incident)
+        try {
+          const { evidence, audit } = assembleEvidence(collection, lookup(state), incident.incident_id, state.alertCount!, state.corroboration!)
+          const body = JSON.stringify(evidence)
+          if (Buffer.byteLength(body) > 512 * 1024) return failEvidence(state, context, 'FrozenEvidenceTooLarge')
+          const { run } = evidenceSnapshot(state)
+          delete run.error_type
+          state.snapshot = { route: 'full', threshold: 0.75, targets: observedTargetReferences(evidence),
+            files: { 'five-source-output.json': body, 'five-source-audit.json': JSON.stringify(audit),
+              'call-ledger.audit.json': JSON.stringify([...state.cached].map(([key, reply]) =>
+                ({ scope: JSON.parse(key), status: reply.status, latency_ms: reply._host_latency_ms, error_type: reply.error_type }))) },
+            run: { ...run, status: 'awaiting_judgement', route: 'five_source',
+              input_sha256: createHash('sha256').update(body).digest('hex') } }
+          incident.phase = 'write'
+          return receipt('freeze', context, incident)
+        } catch {
+          context.signal.throwIfAborted()
+          return failEvidence(state, context, 'FrozenEvidenceUnavailable')
+        }
       },
       finishUnclaimed(_input: Value, _config: Value, context: SplitContext) {
-        const { incident, refusal } = cases.get(context)
+        const { incident, refusal, claimError, selection } = cases.get(context)
+        if (selection) return { run_id: incident.run_id, status: selection.status, claim_status: 'unclaimed',
+          delivery: { status: 'not_generated', markdown: selection.reason } }
         const status = refusal ? 'rejected' : 'unknown'
         receipt(status, context, incident)
-        let markdown = '认领结果未知，未继续取证或回写。请按本次运行核验，不重新认领。\n'
+        let markdown = `SOC 事件认领${claimError ? `：${claimError}。` : '未返回可核验回执。'}认领结果未知，本轮未继续取证或回写。请在 SOC 按事件编号 ${incident.incident_id} 核验。\n`
         if (refusal) {
           const reason = refusal.message?.includes('不可领取')
             ? '该威胁事件的已有研判仍在锁定期，请查看历史研判。' + refusal.message.replace('不可领取', '').replace('T', ' ')
-            : [401, 403].includes(refusal.code)
-              ? '当前没有该事件的研判权限，请联系管理员核对 SOC 账号。'
-              : `该威胁事件无法领取，SOC 错误码 ${refusal.code}。本次未开始取证。`
-          markdown = `### 研判未完成\n\n${reason}\n\n运行 ID：${incident.run_id.replaceAll('-', '\\-')}\n`
+            : `${socFailureReason('SocRejected', refusal.code)}。本次认领被拒，未开始取证。`
+          markdown = `### 研判未完成\n\n${reason}\n\n事件编号：${incident.incident_id}\n`
         }
-        return { ...info(incident), status, ...(refusal ? { error_code: refusal.code, skip_pending_candidate: refusal.code === 409 } : {}),
+        return { ...info(incident), status, ...(refusal ? { error_code: refusal.code } : {}),
           delivery: { status: 'not_generated', markdown } }
       },
       async freeze(_input: Value, _config: Value, context: SplitContext) {
         const state = cases.get(context), { incident } = state
-        let snapshot: Value
-        try {
-          snapshot = await state.worker!.step('freeze')
-        } catch {
-          context.signal.throwIfAborted()
-          snapshot = { route: 'failure', files: {}, run: { incident_id: incident.incident_id, run_id: incident.run_id,
-            judgement_id: incident.judgement_id, schema_version: '1.0', model: null, llm_invoked: false,
-            report_revision: 1, status: 'evidence_failed', error_type: 'FrozenEvidenceUnavailable' } }
-        } finally { await state.close?.() }
+        const snapshot = state.snapshot ?? evidenceSnapshot(state)
         if (snapshot.run?.incident_id !== incident.incident_id || snapshot.run?.run_id !== incident.run_id
             || snapshot.run?.judgement_id !== incident.judgement_id) throw new Error('冻结记录与本案身份不符')
         const frozen = snapshot.files['five-source-output.json']
@@ -259,10 +332,12 @@ export function prepareEvidence(soc: Soc) {
         const references = evidence ? evidenceReferences(evidence.enriched_context) : []
         if (references.length) snapshot.references = references.map(({ ref, source, field }) => ({ ref, source, field }))
         const shared = context.shared as SplitState
-        const body = JSON.stringify({ ...snapshot, contract: 1, algorithm: algorithmSource.sha256, fingerprints: shared.fingerprints })
+        const readFailures = [...(incident.readFailures?.values() ?? [])]
+        const body = JSON.stringify({ ...snapshot, read_failures: readFailures, contract: 1, algorithm: nativeEvidenceAlgorithm, fingerprints: shared.fingerprints })
         shared.evidence = { id: snapshotId, filename: 'threat-evidence.json', contentType: 'application/json', internal: true, body }
         receipt(snapshot.route, context, incident)
         return { ...info(incident), status: snapshot.route, judgement_id: incident.judgement_id,
+          ...(readFailures.length ? { soc_read_failures: readFailures } : {}),
           ...(evidence ? { evidence, evidence_references: references, target_references: snapshot.targets ?? [], evidence_sha256: snapshot.run.input_sha256,
             low_confidence_threshold: snapshot.threshold } : {}),
           ...(snapshot.route === 'fast' ? { verdict: snapshot.run.result.verdict } : {}),
@@ -346,9 +421,9 @@ export function evidenceReferences(evidence: Value | undefined) {
   return references
 }
 
-export function restoreEvidenceValues(snapshot: Value, outcome: Value) {
+export function restoreEvidenceValues(snapshot: Value, outcome: Value, frozen?: Value) {
   if (snapshot.route !== 'full' || !['result', 'result_v2', 'repair_v2'].includes(outcome.kind)) return
-  const frozen = JSON.parse(snapshot.files['five-source-output.json'])
+  frozen ??= JSON.parse(snapshot.files['five-source-output.json']) as Value
   const evidence = frozen.enriched_context
   const index = new Map<string, Value>(snapshot.references?.map((row: Value) => [row.ref, row]) ?? [])
   if (outcome.kind !== 'result') {
@@ -416,24 +491,13 @@ export function restoreEvidenceValues(snapshot: Value, outcome: Value) {
     }
     if (Object.hasOwn(ref, 'value')) continue
     const { source, field } = ref
-    if (!factSources.includes(source) ||
-        typeof field !== 'string' || !/^[^.\[\]]+(?:\.[^.\[\]]+|\[\d+\])*$/.test(field)) continue
-    let value = evidence?.[source]
-    for (const [, key, index] of field.matchAll(/([^.\[\]]+)|\[(\d+)\]/g)) {
-      const part = index ?? key
-      if (!value || typeof value !== 'object' || (Array.isArray(value) ? !/^\d+$/.test(part) : index !== undefined)) {
-        value = undefined
-        break
-      }
-      const property = Array.isArray(value) ? Number(part) : part
-      value = Object.hasOwn(value, property) ? value[property] : undefined
-    }
+    const value = factSources.includes(source) ? resolveEvidence(evidence?.[source], field) : undefined
     if (value !== undefined) ref.value = value
   }
 }
 
 export function submitJudgement(soc: Soc) {
-  const cases = caseStore(soc)
+  const cases = caseStore()
   function info(context: SplitContext, state: Case) {
     return { run_id: context.runId, incident_id: state.incident.incident_id, prepare_run_id: state.incident.run_id }
   }
@@ -443,12 +507,12 @@ export function submitJudgement(soc: Soc) {
     const judgementId = incident.judgement_id
     const response: Value = await dependency(soc, {
       resource: 'ai_soc_correlate', tool, args: { judgementId, body },
-    }, 30, incident, config, context)
+    }, socTimeoutSeconds, incident, config, context)
       .catch(() => {
         context.signal.throwIfAborted()
         return { status: 'error', status_code: null, error_type: 'RuntimeError' }
       })
-    const status = response.status === 'success' ? 'saved' : response.status_code ? 'failed' : 'unknown'
+    const status = response.status === 'success' ? 'saved' : response.result?.code ? 'failed' : 'unknown'
     return { judgement_id: judgementId, attempts: 1, status, ...(status === 'saved'
       ? { replayed: (response.result?.data ?? response.result)?.replayed === true }
       : { error_type: response.error_type ?? 'SocWriteError', ...(response.status_code ? { code: response.status_code } : {}) }) }
@@ -457,15 +521,27 @@ export function submitJudgement(soc: Soc) {
   async function finishFailure(state: Case, config: Value, context: SplitContext) {
     const { incident, snapshot, outcome } = state
     const status = snapshot!.route === 'full' ? 'model_failed' : 'evidence_failed'
-    const reason = outcome!.reason
+    const reason = status === 'evidence_failed' ? snapshot!.run.error_type ?? outcome!.reason : outcome!.reason
     const run: Value = { ...snapshot!.run, status, error_type: reason }
     const summary = await storeTerminal(incident, config, context, 'ai_soc_correlate__create_correlate_incident_judgement_fail', {
       runId: incident.run_id, errorType: reason, error: `${status}: ${reason}`, resultJson: run,
       agentName: 'threat-analysis', ...(run.model ? { model: run.model } : {}),
     })
     const message = { saved: '已保存', failed: '保存失败', unknown: '结果未知，待核验' }[summary.status]
-    const label = status === 'model_failed' ? '模型调用失败' : '取证失败'
-    const markdown = `### 研判未完成\n\n${label}。当前没有可发布的正式结论，未生成正式摘要与报告。\n\n运行 ID：${incident.run_id.replaceAll('-', '\\-')}\n\nSOC 失败状态回写：${message}\n`
+    const explanations: Record<string, string> = {
+      NoContributingAlerts: 'SOC 事件详情缺少贡献告警编号',
+      NoResolvedAlerts: 'SOC 未返回与本案贡献告警编号匹配的告警详情',
+      IncidentReadUnconfirmed: 'SOC 未返回可核实的本案事件详情',
+      InvalidEvidenceTime: 'SOC 告警与事件缺少可用于检索的有效时间',
+      MissingThreatType: 'SOC 告警与事件均缺少威胁分类',
+      TooManyAnchorEntities: '事件实体超出本次可核验的取证范围',
+      BasicEvidenceUnavailable: '无法从已取得的 SOC 数据建立本案基础取证',
+      FrozenEvidenceUnavailable: '取证编排无法生成满足同案校验的冻结快照',
+      NoValidJudgement: '未形成通过校验的研判结论',
+      ModelUnavailable: '模型未返回可提交的研判结论',
+    }
+    const label = explanations[reason] ?? (status === 'model_failed' ? '模型研判失败' : '取证数据不可用')
+    const markdown = `### 研判未完成\n\n${label}。当前没有可发布的正式结论，未生成正式摘要与报告。\n\n事件编号：${incident.incident_id}\n\nSOC 失败状态回写：${message}\n`
     state.finished = { result: { ...run, claim_status: 'claimed', delivery: { status: 'not_generated', markdown, storage: { summary } } } }
     return summary.status
   }
@@ -488,7 +564,7 @@ export function submitJudgement(soc: Soc) {
       async loadSnapshot(input: Value, config: Value, context: SplitContext) {
         if (!context.inputArtifact || !context.once) throw new Error('提交研判需要原取证会话权限')
         const snapshot = JSON.parse(context.inputArtifact(evidenceSource, snapshotId).body)
-        if (snapshot.contract !== 1 || ![algorithmSource.sha256, ...previousEvidenceAlgorithms].includes(snapshot.algorithm) ||
+        if (snapshot.contract !== 1 || ![nativeEvidenceAlgorithm, ...previousEvidenceAlgorithms].includes(snapshot.algorithm) ||
           snapshot.run?.run_id !== input.run_id ||
           !snapshot.run.judgement_id || aliases.some(alias => {
             const id = connection(config, alias)
@@ -509,26 +585,47 @@ export function submitJudgement(soc: Soc) {
         }
         if (outcome.suggestions) outcome.suggestions.incident_id = snapshot.run.incident_id
         const incident: Incident = { ...snapshot.run, phase: 'write', claim_status: 'claimed', writes: new Set() }
-        const state = cases.open(incident, context, { snapshot, outcome })
-        if (outcome.kind !== 'failure') await cases.start(state, config)
+        cases.open(incident, context, { snapshot, outcome })
         return receipt('snapshot_loaded', context, incident)
       },
       async validate(_input: Value, _config: Value, context: SplitContext) {
         const state = cases.get(context), { incident, snapshot, outcome } = state
         if (outcome?.kind === 'failure') {
           if (snapshot?.route === 'full' || snapshot?.route === 'failure') return receipt('write', context, incident)
-          return { ...receipt('invalid', context, incident), error: 'snapshot already has a deterministic verdict' }
+          return { ...receipt('invalid', context, incident), error: '本案已有冻结名单结论' }
+        }
+        if (outcome?.kind === 'fast') {
+          try {
+            state.terminal = fastTerminal(snapshot!)
+            return receipt('write', context, incident)
+          } catch (error) {
+            return { ...receipt('invalid', context, incident), error: error instanceof Error ? error.message : '冻结名单结论无效' }
+          }
+        }
+        if (snapshot?.route !== 'full') {
+          return { ...receipt('invalid', context, incident), error: '提交类型与本案冻结取证路径不符' }
         }
         try {
-          restoreEvidenceValues(snapshot!, outcome!)
+          const frozen = verifyFrozen(snapshot!)
+          restoreEvidenceValues(snapshot!, outcome!, frozen)
+          const { result, validation } = validateJudgement(outcome!.judgement, frozen)
+          const suggestions = ruleSuggestions(snapshot!, outcome!, frozen, result)
+          const registry = new Map<string, Value>((snapshot!.references ?? []).map((row: Value) => [row.ref, row]))
+          const factEvidence = (outcome!.decision?.facts ?? []).map(({ ref }: Value, offset: number) => {
+            const { source, field } = registry.get(ref)!
+            const value = resolveEvidence(frozen.enriched_context[source], field)
+            if (value === undefined || value === null || value === '') throw new Error(`verified_facts[${offset}] 的证据原值无法核对`)
+            return { id: result.verified_facts[offset].id, ref, source, field, value }
+          })
+          const gaps = (snapshot!.read_failures ?? []).map((row: Value) => ({
+            ...row, reason: socFailureReason(row.error_type, row.status_code),
+          }))
+          state.terminal = fullTerminal({ ...snapshot!.run, status: 'completed', route: 'five_source',
+            llm_invoked: true, reasoning: 'business_agent', result, validation,
+            ...(suggestions ? { rule_suggestions: suggestions } : {}),
+            ...(factEvidence.length ? { fact_evidence: factEvidence } : {}), ...(gaps.length ? { evidence_gaps: gaps } : {}) })
         } catch (error) {
-          await state.close?.()
           return { ...receipt('invalid', context, incident), error: error instanceof Error ? error.message : '请核对本案证据引用' }
-        }
-        const validation = await state.worker!.step('restore', { snapshot, outcome })
-        if (validation.error || validation.phase !== 'write') {
-          await state.close?.()
-          return { ...receipt('invalid', context, incident), error: validation.error ?? '请核对本案输出' }
         }
         return receipt('write', context, incident)
       },
@@ -550,24 +647,23 @@ export function submitJudgement(soc: Soc) {
         const key = createHash('sha256').update(JSON.stringify([snapshot!.fingerprints[connection(config, 'correlate')], incident.judgement_id])).digest('hex')
         const once = await context.once!(key, async () => {
           if (state.outcome?.kind === 'failure') return finishFailure(state, config, context)
-          const wrote = await state.worker!.step('write')
-          if (wrote.phase !== 'finish' || wrote.identity?.judgement_id !== incident.judgement_id) throw new Error('终态回执身份不符')
-          const body = wrote.writeback
-          const result = body?.resultJson
-          if (body && (body.runId !== incident.run_id || result?.incident_id !== incident.incident_id || result.run_id !== incident.run_id ||
+          const terminal = state.terminal
+          if (!terminal) throw new Error('缺少已校验的研判正文')
+          const body = terminal.body
+          const result = body.resultJson
+          if (body.runId !== incident.run_id || result?.incident_id !== incident.incident_id || result.run_id !== incident.run_id ||
             result.judgement_id !== incident.judgement_id || result.status !== 'completed' ||
-            typeof body.reportHtml !== 'string' || !body.reportHtml || Buffer.byteLength(body.reportHtml) > 1024 * 1024)) {
+            typeof body.reportHtml !== 'string' || !body.reportHtml || Buffer.byteLength(body.reportHtml) > 1024 * 1024) {
             throw new Error('回写正文与本案冻结身份或报告合同不符')
           }
-          const summary = body && await storeTerminal(incident, config, context, 'ai_soc_correlate__update_incident_judgement_result', body)
-          const done = await state.worker!.step('finish', { summary })
+          const summary = await storeTerminal(incident, config, context, 'ai_soc_correlate__update_incident_judgement_result', body)
+          const done = terminal.finish(summary)
           if (done.phase !== 'done' || done.result?.run_id !== incident.run_id || done.result?.incident_id !== incident.incident_id) {
             throw new Error('交付回执身份不符')
           }
           state.finished = done
           return done.result.delivery?.storage?.summary?.status
         })
-        await state.close?.()
         if (state.finished) {
           const storage = state.finished.result.delivery?.storage?.summary?.status
           return { ...receipt('deliver', context, incident), storage }
@@ -582,17 +678,27 @@ export function submitJudgement(soc: Soc) {
           ...(input.original_run_id ? { original_run_id: input.original_run_id } : {}) }
       },
       deliver(_input: Value, _config: Value, context: SplitContext) {
-        const state = cases.get(context), { incident, finished } = state
+        const state = cases.get(context), { incident, finished, snapshot } = state
         const verdict = finished!.result
         admitReport(incident, verdict, finished!.report_html, context.shared)
-        const write = verdict.delivery?.storage?.summary?.status
+        const writeback = verdict.delivery?.storage?.summary
+        const write = writeback?.status
+        const failures = snapshot?.read_failures ?? []
+        const diagnostics = failures.map(({ source, operation, error_type, status_code }: Value) =>
+          `- ${source} / ${operation}：${socFailureReason(error_type, status_code)}。`)
+        if (diagnostics.length) diagnostics.unshift(verdict.status === 'completed'
+          ? '**SOC 取证缺口**（结论以已核实来源为限）' : '**SOC 取证缺口**（本案未形成正式结论）')
+        if (write === 'failed' || write === 'unknown') diagnostics.push(
+          `**SOC ${verdict.status === 'completed' ? '研判结果' : '失败状态'}回写**：${socFailureReason(writeback.error_type, writeback.code)}。${write === 'unknown'
+            ? 'SOC 是否已保存待核验，请按事件编号查看 SOC 记录。' : '本次回写被拒，请按事件编号查看 SOC 记录。'}`)
+        if (diagnostics.length) verdict.delivery.markdown = [verdict.delivery.markdown, diagnostics.join('\n')].filter(Boolean).join('\n\n')
         const complete = verdict.status === 'completed' && verdict.validation?.status !== 'failed' && write === 'saved' && !!verdict.report
         const status = complete ? 'completed' : write === 'unknown' ? 'unknown' : verdict.status === 'completed' ? 'partial' : 'failed'
         receipt(status, context, incident)
         return { ...info(context, state), status, complete,
           counts: { total: 1, completed: Number(complete), unknown: Number(status === 'unknown') },
           summary: { text: '以本案校验、SOC 回写状态及报告为准。' },
-          results: [projectResult(verdict)], source: algorithmSource }
+          results: [projectResult(verdict)], source: { sha256: snapshot?.algorithm ?? nativeEvidenceAlgorithm } }
       },
     },
     artifacts(_result: Value, context?: { shared: SplitState }) {
@@ -605,6 +711,7 @@ function repairField(error: string) {
   if (/^处置目标编号|^recommended_actions/u.test(error)) return 'actions'
   if (/^事实重复引用|^verified_facts/u.test(error)) return 'facts'
   if (/^已观察路径|^observed_path|^attack chain contains/u.test(error)) return 'path'
+  if (/^possible_next_steps/u.test(error)) return 'next_steps'
   if (/^key_claims|^claim evidence/u.test(error)) return 'claims'
   if (/^counter_evidence/u.test(error)) return 'counter'
   if (/^(?:real alert requires 1 to 3 )?possible_next_steps/u.test(error)) return 'next_steps'

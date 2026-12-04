@@ -849,8 +849,8 @@
           "id": "enrich",
           "type": "ThreatStep",
           "node": {
-            "display_name": "补齐五源证据",
-            "description": "执行并归一化补充查询，保留证据来源。",
+            "display_name": "规划锚点行为与账户",
+            "description": "根据已核对的资产别名、关联账户和告警时间窗规划读取。",
             "template": {
               "_type": "Component",
               "value": {
@@ -869,7 +869,7 @@
                 "type": "code",
                 "name": "code",
                 "show": true,
-                "value": "from hep_lfx import HepComponent, component, payload\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\n\n\nclass ThreatStep(HepComponent):\n    display_name = '补齐五源证据'\n    inputs = [DataInput(name='value', required=True)]\n    outputs = [Output(name='result', method='build', cache=False)]\n\n    async def build(self) -> Data:\n        return Data(data=await component('enrich', payload(self.value), self._id))\n"
+                "value": "from hep_lfx import HepComponent, component, payload\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\n\n\nclass ThreatStep(HepComponent):\n    display_name = '规划锚点行为与账户'\n    inputs = [DataInput(name='value', required=True)]\n    outputs = [Output(name='result', method='build', cache=False)]\n\n    async def build(self) -> Data:\n        return Data(data=await component('enrich', payload(self.value), self._id))\n"
               }
             },
             "base_classes": [
@@ -951,10 +951,548 @@
         }
       },
       {
-        "id": "freeze-full",
+        "id": "behavior-batch",
         "type": "genericNode",
         "position": {
           "x": 2790,
+          "y": 0
+        },
+        "data": {
+          "id": "behavior-batch",
+          "type": "HepBatch",
+          "node": {
+            "display_name": "并行读取行为和登录记录",
+            "description": "每项仅在确认锚点与时间窗后，执行相关行为分页或登录查询。",
+            "template": {
+              "_type": "Component",
+              "value": {
+                "type": "other",
+                "_input_type": "DataInput",
+                "show": true,
+                "name": "value",
+                "display_name": "输入",
+                "input_types": [
+                  "Data"
+                ],
+                "required": true,
+                "list": false
+              },
+              "body": {
+                "type": "NestedDict",
+                "_input_type": "NestedDictInput",
+                "name": "body",
+                "show": true,
+                "required": true,
+                "display_name": "原生流程体",
+                "value": {
+                  "data": {
+                    "nodes": [
+                      {
+                        "id": "input",
+                        "type": "genericNode",
+                        "position": {
+                          "x": 0,
+                          "y": 0
+                        },
+                        "data": {
+                          "id": "input",
+                          "type": "HepInput",
+                          "node": {
+                            "display_name": "研判输入",
+                            "description": "使用已确认的 incident_id。",
+                            "template": {
+                              "_type": "Component",
+                              "code": {
+                                "type": "code",
+                                "name": "code",
+                                "show": true,
+                                "value": "from hep_lfx import HepInput as BaseComponent\n\n\nclass HepInput(BaseComponent):\n    display_name = '研判输入'\n"
+                              }
+                            },
+                            "base_classes": [
+                              "Data"
+                            ],
+                            "outputs": [
+                              {
+                                "name": "result",
+                                "display_name": "输入",
+                                "method": "build",
+                                "types": [
+                                  "Data"
+                                ],
+                                "selected": "Data",
+                                "cache": false
+                              }
+                            ],
+                            "is_output": false,
+                            "metadata": {
+                              "kind": "input"
+                            }
+                          }
+                        }
+                      },
+                      {
+                        "id": "read-asset",
+                        "type": "genericNode",
+                        "position": {
+                          "x": 310,
+                          "y": 0
+                        },
+                        "data": {
+                          "id": "read-asset",
+                          "type": "ThreatStep",
+                          "node": {
+                            "display_name": "读取批次的一项",
+                            "description": "每项仅在确认锚点与时间窗后，执行相关行为分页或登录查询。",
+                            "template": {
+                              "_type": "Component",
+                              "value": {
+                                "type": "other",
+                                "_input_type": "DataInput",
+                                "show": true,
+                                "name": "value",
+                                "display_name": "输入",
+                                "input_types": [
+                                  "Data"
+                                ],
+                                "required": true,
+                                "list": false
+                              },
+                              "code": {
+                                "type": "code",
+                                "name": "code",
+                                "show": true,
+                                "value": "from hep_lfx import HepComponent, component, payload\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\n\n\nclass ThreatStep(HepComponent):\n    display_name = '读取批次的一项'\n    inputs = [DataInput(name='value', required=True)]\n    outputs = [Output(name='result', method='build', cache=False)]\n\n    async def build(self) -> Data:\n        return Data(data=await component('readBatch', payload(self.value), self._id))\n"
+                              }
+                            },
+                            "base_classes": [
+                              "Data"
+                            ],
+                            "outputs": [
+                              {
+                                "name": "result",
+                                "display_name": "阶段回执",
+                                "method": "build",
+                                "types": [
+                                  "Data"
+                                ],
+                                "selected": "Data",
+                                "cache": false
+                              }
+                            ],
+                            "is_output": true,
+                            "metadata": {
+                              "kind": "action"
+                            }
+                          }
+                        }
+                      }
+                    ],
+                    "edges": [
+                      {
+                        "id": "input-result-read-asset",
+                        "source": "input",
+                        "target": "read-asset",
+                        "sourceHandle": "result",
+                        "targetHandle": "value",
+                        "data": {
+                          "sourceHandle": {
+                            "id": "input",
+                            "name": "result",
+                            "dataType": "Data",
+                            "output_types": [
+                              "Data"
+                            ]
+                          },
+                          "targetHandle": {
+                            "id": "read-asset",
+                            "fieldName": "value",
+                            "inputTypes": [
+                              "Data"
+                            ],
+                            "type": "DataInput"
+                          }
+                        }
+                      }
+                    ]
+                  }
+                }
+              },
+              "code": {
+                "type": "code",
+                "name": "code",
+                "show": true,
+                "value": "from hep_lfx import HepBatch as BaseComponent\n\n\nclass HepBatch(BaseComponent):\n    display_name = '并行读取行为和登录记录'\n"
+              },
+              "concurrency": {
+                "type": "int",
+                "_input_type": "IntInput",
+                "name": "concurrency",
+                "show": true,
+                "display_name": "并发数",
+                "value": 2
+              },
+              "items_key": {
+                "type": "str",
+                "_input_type": "StrInput",
+                "name": "items_key",
+                "show": true,
+                "display_name": "列表字段",
+                "value": "items"
+              }
+            },
+            "base_classes": [
+              "Data"
+            ],
+            "outputs": [
+              {
+                "name": "result",
+                "display_name": "阶段回执",
+                "method": "build",
+                "types": [
+                  "Data"
+                ],
+                "selected": "Data",
+                "cache": false
+              }
+            ],
+            "is_output": false,
+            "metadata": {
+              "kind": "batch"
+            }
+          }
+        }
+      },
+      {
+        "id": "plan-corroboration",
+        "type": "genericNode",
+        "position": {
+          "x": 3100,
+          "y": 0
+        },
+        "data": {
+          "id": "plan-corroboration",
+          "type": "ThreatStep",
+          "node": {
+            "display_name": "核对行为并规划交叉取证",
+            "description": "按事件范围核对返回记录，基于已见端点与指标规划防火墙和情报查询。",
+            "template": {
+              "_type": "Component",
+              "value": {
+                "type": "other",
+                "_input_type": "DataInput",
+                "show": true,
+                "name": "value",
+                "display_name": "输入",
+                "input_types": [
+                  "Data"
+                ],
+                "required": true,
+                "list": false
+              },
+              "code": {
+                "type": "code",
+                "name": "code",
+                "show": true,
+                "value": "from hep_lfx import HepComponent, component, payload\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\n\n\nclass ThreatStep(HepComponent):\n    display_name = '核对行为并规划交叉取证'\n    inputs = [DataInput(name='value', required=True)]\n    outputs = [Output(name='result', method='build', cache=False)]\n\n    async def build(self) -> Data:\n        return Data(data=await component('planCorroboration', payload(self.value), self._id))\n"
+              }
+            },
+            "base_classes": [
+              "Data"
+            ],
+            "outputs": [
+              {
+                "name": "result",
+                "display_name": "阶段回执",
+                "method": "build",
+                "types": [
+                  "Data"
+                ],
+                "selected": "Data",
+                "cache": false
+              }
+            ],
+            "is_output": false,
+            "metadata": {
+              "kind": "action"
+            }
+          }
+        }
+      },
+      {
+        "id": "corroboration-batch",
+        "type": "genericNode",
+        "position": {
+          "x": 3410,
+          "y": 0
+        },
+        "data": {
+          "id": "corroboration-batch",
+          "type": "HepBatch",
+          "node": {
+            "display_name": "并行读取流量与情报",
+            "description": "对已观察到的端点对和指标执行有界并行读取。",
+            "template": {
+              "_type": "Component",
+              "value": {
+                "type": "other",
+                "_input_type": "DataInput",
+                "show": true,
+                "name": "value",
+                "display_name": "输入",
+                "input_types": [
+                  "Data"
+                ],
+                "required": true,
+                "list": false
+              },
+              "body": {
+                "type": "NestedDict",
+                "_input_type": "NestedDictInput",
+                "name": "body",
+                "show": true,
+                "required": true,
+                "display_name": "原生流程体",
+                "value": {
+                  "data": {
+                    "nodes": [
+                      {
+                        "id": "input",
+                        "type": "genericNode",
+                        "position": {
+                          "x": 0,
+                          "y": 0
+                        },
+                        "data": {
+                          "id": "input",
+                          "type": "HepInput",
+                          "node": {
+                            "display_name": "研判输入",
+                            "description": "使用已确认的 incident_id。",
+                            "template": {
+                              "_type": "Component",
+                              "code": {
+                                "type": "code",
+                                "name": "code",
+                                "show": true,
+                                "value": "from hep_lfx import HepInput as BaseComponent\n\n\nclass HepInput(BaseComponent):\n    display_name = '研判输入'\n"
+                              }
+                            },
+                            "base_classes": [
+                              "Data"
+                            ],
+                            "outputs": [
+                              {
+                                "name": "result",
+                                "display_name": "输入",
+                                "method": "build",
+                                "types": [
+                                  "Data"
+                                ],
+                                "selected": "Data",
+                                "cache": false
+                              }
+                            ],
+                            "is_output": false,
+                            "metadata": {
+                              "kind": "input"
+                            }
+                          }
+                        }
+                      },
+                      {
+                        "id": "read-asset",
+                        "type": "genericNode",
+                        "position": {
+                          "x": 310,
+                          "y": 0
+                        },
+                        "data": {
+                          "id": "read-asset",
+                          "type": "ThreatStep",
+                          "node": {
+                            "display_name": "读取批次的一项",
+                            "description": "对已观察到的端点对和指标执行有界并行读取。",
+                            "template": {
+                              "_type": "Component",
+                              "value": {
+                                "type": "other",
+                                "_input_type": "DataInput",
+                                "show": true,
+                                "name": "value",
+                                "display_name": "输入",
+                                "input_types": [
+                                  "Data"
+                                ],
+                                "required": true,
+                                "list": false
+                              },
+                              "code": {
+                                "type": "code",
+                                "name": "code",
+                                "show": true,
+                                "value": "from hep_lfx import HepComponent, component, payload\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\n\n\nclass ThreatStep(HepComponent):\n    display_name = '读取批次的一项'\n    inputs = [DataInput(name='value', required=True)]\n    outputs = [Output(name='result', method='build', cache=False)]\n\n    async def build(self) -> Data:\n        return Data(data=await component('readBatch', payload(self.value), self._id))\n"
+                              }
+                            },
+                            "base_classes": [
+                              "Data"
+                            ],
+                            "outputs": [
+                              {
+                                "name": "result",
+                                "display_name": "阶段回执",
+                                "method": "build",
+                                "types": [
+                                  "Data"
+                                ],
+                                "selected": "Data",
+                                "cache": false
+                              }
+                            ],
+                            "is_output": true,
+                            "metadata": {
+                              "kind": "action"
+                            }
+                          }
+                        }
+                      }
+                    ],
+                    "edges": [
+                      {
+                        "id": "input-result-read-asset",
+                        "source": "input",
+                        "target": "read-asset",
+                        "sourceHandle": "result",
+                        "targetHandle": "value",
+                        "data": {
+                          "sourceHandle": {
+                            "id": "input",
+                            "name": "result",
+                            "dataType": "Data",
+                            "output_types": [
+                              "Data"
+                            ]
+                          },
+                          "targetHandle": {
+                            "id": "read-asset",
+                            "fieldName": "value",
+                            "inputTypes": [
+                              "Data"
+                            ],
+                            "type": "DataInput"
+                          }
+                        }
+                      }
+                    ]
+                  }
+                }
+              },
+              "code": {
+                "type": "code",
+                "name": "code",
+                "show": true,
+                "value": "from hep_lfx import HepBatch as BaseComponent\n\n\nclass HepBatch(BaseComponent):\n    display_name = '并行读取流量与情报'\n"
+              },
+              "concurrency": {
+                "type": "int",
+                "_input_type": "IntInput",
+                "name": "concurrency",
+                "show": true,
+                "display_name": "并发数",
+                "value": 2
+              },
+              "items_key": {
+                "type": "str",
+                "_input_type": "StrInput",
+                "name": "items_key",
+                "show": true,
+                "display_name": "列表字段",
+                "value": "items"
+              }
+            },
+            "base_classes": [
+              "Data"
+            ],
+            "outputs": [
+              {
+                "name": "result",
+                "display_name": "阶段回执",
+                "method": "build",
+                "types": [
+                  "Data"
+                ],
+                "selected": "Data",
+                "cache": false
+              }
+            ],
+            "is_output": false,
+            "metadata": {
+              "kind": "batch"
+            }
+          }
+        }
+      },
+      {
+        "id": "assemble",
+        "type": "genericNode",
+        "position": {
+          "x": 3720,
+          "y": 0
+        },
+        "data": {
+          "id": "assemble",
+          "type": "ThreatStep",
+          "node": {
+            "display_name": "生成五源证据快照",
+            "description": "合并可核对的事实、来源、覆盖情况和目标引用。",
+            "template": {
+              "_type": "Component",
+              "value": {
+                "type": "other",
+                "_input_type": "DataInput",
+                "show": true,
+                "name": "value",
+                "display_name": "输入",
+                "input_types": [
+                  "Data"
+                ],
+                "required": true,
+                "list": false
+              },
+              "code": {
+                "type": "code",
+                "name": "code",
+                "show": true,
+                "value": "from hep_lfx import HepComponent, component, payload\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\n\n\nclass ThreatStep(HepComponent):\n    display_name = '生成五源证据快照'\n    inputs = [DataInput(name='value', required=True)]\n    outputs = [Output(name='result', method='build', cache=False)]\n\n    async def build(self) -> Data:\n        return Data(data=await component('assemble', payload(self.value), self._id))\n"
+              }
+            },
+            "base_classes": [
+              "Data"
+            ],
+            "outputs": [
+              {
+                "name": "result",
+                "display_name": "阶段回执",
+                "method": "build",
+                "types": [
+                  "Data"
+                ],
+                "selected": "Data",
+                "cache": false
+              }
+            ],
+            "is_output": false,
+            "metadata": {
+              "kind": "action"
+            }
+          }
+        }
+      },
+      {
+        "id": "freeze-full",
+        "type": "genericNode",
+        "position": {
+          "x": 4030,
           "y": 0
         },
         "data": {
@@ -1259,14 +1797,114 @@
         }
       },
       {
-        "id": "enrich-result-freeze-full",
+        "id": "enrich-result-behavior-batch",
         "source": "enrich",
-        "target": "freeze-full",
+        "target": "behavior-batch",
         "sourceHandle": "result",
         "targetHandle": "value",
         "data": {
           "sourceHandle": {
             "id": "enrich",
+            "name": "result",
+            "dataType": "Data",
+            "output_types": [
+              "Data"
+            ]
+          },
+          "targetHandle": {
+            "id": "behavior-batch",
+            "fieldName": "value",
+            "inputTypes": [
+              "Data"
+            ],
+            "type": "DataInput"
+          }
+        }
+      },
+      {
+        "id": "behavior-batch-result-plan-corroboration",
+        "source": "behavior-batch",
+        "target": "plan-corroboration",
+        "sourceHandle": "result",
+        "targetHandle": "value",
+        "data": {
+          "sourceHandle": {
+            "id": "behavior-batch",
+            "name": "result",
+            "dataType": "Data",
+            "output_types": [
+              "Data"
+            ]
+          },
+          "targetHandle": {
+            "id": "plan-corroboration",
+            "fieldName": "value",
+            "inputTypes": [
+              "Data"
+            ],
+            "type": "DataInput"
+          }
+        }
+      },
+      {
+        "id": "plan-corroboration-result-corroboration-batch",
+        "source": "plan-corroboration",
+        "target": "corroboration-batch",
+        "sourceHandle": "result",
+        "targetHandle": "value",
+        "data": {
+          "sourceHandle": {
+            "id": "plan-corroboration",
+            "name": "result",
+            "dataType": "Data",
+            "output_types": [
+              "Data"
+            ]
+          },
+          "targetHandle": {
+            "id": "corroboration-batch",
+            "fieldName": "value",
+            "inputTypes": [
+              "Data"
+            ],
+            "type": "DataInput"
+          }
+        }
+      },
+      {
+        "id": "corroboration-batch-result-assemble",
+        "source": "corroboration-batch",
+        "target": "assemble",
+        "sourceHandle": "result",
+        "targetHandle": "value",
+        "data": {
+          "sourceHandle": {
+            "id": "corroboration-batch",
+            "name": "result",
+            "dataType": "Data",
+            "output_types": [
+              "Data"
+            ]
+          },
+          "targetHandle": {
+            "id": "assemble",
+            "fieldName": "value",
+            "inputTypes": [
+              "Data"
+            ],
+            "type": "DataInput"
+          }
+        }
+      },
+      {
+        "id": "assemble-result-freeze-full",
+        "source": "assemble",
+        "target": "freeze-full",
+        "sourceHandle": "result",
+        "targetHandle": "value",
+        "data": {
+          "sourceHandle": {
+            "id": "assemble",
             "name": "result",
             "dataType": "Data",
             "output_types": [

@@ -1,15 +1,18 @@
 import { createHash } from 'node:crypto'
-import { aliases, claimOperation, envelope, fixedOperation, operations, verifyOperation } from './soc.ts'
+import { aliases, claimOperation, envelope, fixedOperation, operations, pendingOperation, socErrorType, verifyOperation } from './soc.ts'
 
 type Value = Record<string, any>
 type Artifact = { id: string; filename: string; contentType: string; body: string }
-export type Soc = ((connection: string, name: string, args: Value, signal: AbortSignal, fingerprint: string) => Promise<unknown>) & {
+export type Soc = ((connection: string, name: string, args: Value, signal: AbortSignal, fingerprint: string, timeoutMs?: number) => Promise<unknown>) & {
   fingerprint?: (id: string) => string
   threatCatalog?: (id: string, signal: AbortSignal, fingerprint: string) => Promise<Value[]>
 }
 export type Incident = {
   incident_id: string; run_id: string; judgement_id?: string; phase: string; claim_status?: string; writes: Set<string>
+  readFailures?: Map<string, SocFailure>
 }
+type SocFailure = { operation: string; source: string; error_type: string; status_code: number | null }
+export const socTimeoutSeconds = 120
 type Shared = { fingerprints: Record<string, string>; allow: Set<string>; threat_artifacts: Map<string, Artifact> }
 export type Context = { runId: string; nodeId: string; signal: AbortSignal; shared: Shared;
   call<T>(fn: () => Promise<T>): Promise<T>; progress(value: Value): void }
@@ -61,21 +64,76 @@ function boundWrite(incident: Incident, operation: ReturnType<typeof fixedOperat
 
 export async function dependency(soc: Required<Soc>, payload: Value, timeout: number,
   incident: Incident, config: Value, context: Context, workerSignal = context.signal) {
-  const signal = AbortSignal.any([context.signal, workerSignal, AbortSignal.timeout(timeout * 1000)])
   const selected = fixedOperation(payload, incident.incident_id, incident.judgement_id)
   const source = connection(config, selected.alias), expected = context.shared.fingerprints[source]
   if (!context.shared.allow.has(selected.name) || !expected || expected !== soc.fingerprint(source)) throw new Error('研判操作合同或连接发生变化')
   if (selected.write) {
     boundWrite(incident, selected)
     progress(context, incident, incident.phase, { dispatched_operation: selected.name })
-  } else if (!incident.judgement_id || !['basic', 'enrich'].includes(incident.phase)) {
+  } else if (selected.name === pendingOperation
+    ? incident.phase !== 'select' || !!incident.judgement_id
+    : !incident.judgement_id || !['basic', 'enrich'].includes(incident.phase)) {
     throw new Error('认领未确认或不处于本案取证阶段')
   }
-  const result = await context.call(() => {
+  return context.call(async () => {
+    const timeoutMs = timeout * 1000
+    const deadline = AbortSignal.timeout(timeoutMs)
+    const signal = AbortSignal.any([context.signal, workerSignal, deadline])
     signal.throwIfAborted()
-    return soc(source, selected.name, selected.args, signal, expected)
+    const failed = (type: string, status: number | null, definitive = false) => {
+      const failure = { operation: selected.name, source, error_type: type, status_code: status }
+      if (!selected.write) (incident.readFailures ??= new Map()).set(selected.name, failure)
+      return { status: 'error', ...failure, ...(definitive ? { result: { code: status } } : {}) }
+    }
+    try {
+      const result = await soc(source, selected.name, selected.args, signal, expected, timeoutMs + 5000)
+      signal.throwIfAborted()
+      const reply = envelope(result, selected.write)
+      if (!selected.write && reply.status === 'error') {
+        failed('error_type' in reply ? String(reply.error_type) : 'SocRejected', reply.status_code ?? null)
+      }
+      return reply
+    } catch (error) {
+      context.signal.throwIfAborted()
+      workerSignal.throwIfAborted()
+      if (deadline.aborted) return failed(selected.write ? 'SocWriteTimeout' : 'SocReadTimeout', null)
+      const fault = error as { stage?: string; serverId?: string; operationId?: string; status?: number;
+        receipt?: { details?: { stage?: string; httpStatus?: number; code?: string } } } | undefined
+      if (fault?.stage !== 'invocation' || fault.serverId !== source || fault.operationId !== selected.name) throw error
+      const upstream = fault.receipt?.details
+      if (upstream?.stage === 'operation') {
+        if (['ETIMEDOUT', 'UND_ERR_CONNECT_TIMEOUT', 'UND_ERR_HEADERS_TIMEOUT', 'UND_ERR_BODY_TIMEOUT'].includes(upstream.code ?? '')) {
+          return failed('SocTransportTimeout', null)
+        }
+        if (['ECONNREFUSED', 'ENETUNREACH', 'EHOSTUNREACH'].includes(upstream.code ?? '')) return failed('SocUnreachable', null)
+        if (['ECONNRESET', 'UND_ERR_SOCKET'].includes(upstream.code ?? '')) return failed('SocConnectionInterrupted', null)
+      }
+      const status = upstream?.httpStatus ?? fault.status
+      const type = status === undefined ? undefined : socErrorType(status, selected.write)
+      if (!type || type === 'SocRejected' && ![401, 403, 404].includes(status!)) throw error
+      return failed(type, status!, type === 'SocRejected')
+    }
   })
-  return envelope(result, selected.write)
+}
+
+export function socFailureReason(type?: string, code?: number | null) {
+  const reasons: Record<number, string> = {
+    400: 'SOC 拒绝了请求参数', 401: 'SOC 身份认证未通过', 403: 'SOC 调用账号缺少权限',
+    404: 'SOC 未找到请求的事件或记录', 408: 'SOC 处理请求超时', 409: 'SOC 当前记录状态冲突',
+    422: 'SOC 业务参数校验未通过', 429: 'SOC 限制了请求频率', 500: 'SOC 服务内部错误',
+    502: 'SOC 网关未收到有效上游响应', 503: 'SOC 上游服务暂不可用', 504: 'SOC 网关等待上游响应超时',
+  }
+  const transport: Record<string, string> = {
+    SocTransportTimeout: '连接 SOC 或读取响应时，传输层超时',
+    SocUnreachable: '无法建立到 SOC 的连接',
+    SocConnectionInterrupted: '与 SOC 的连接在收到完整回执前中断',
+    SocReadTimeout: `等待 SOC 应答超过单次 ${socTimeoutSeconds} 秒`,
+    SocReadTruncated: 'SOC 返回的数据超过响应上限，未能核实完整结果',
+    SocWriteTimeout: `等待 SOC 应答超过单次 ${socTimeoutSeconds} 秒`,
+    RuntimeError: '研判编排未能取得可核实的写入回执',
+  }
+  const reason = (code && reasons[code]) || transport[type ?? ''] || '未收到可核实的 SOC 应答'
+  return code ? `${reason}（错误码 ${code}）` : reason
 }
 
 export function assertAdapter(soc: Soc): asserts soc is Required<Soc> {

@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process'
 import { createRequire } from 'node:module'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { nativeEvidenceAlgorithm } from './split.ts'
 
 const [program, mode, business, commit, ...extra] = process.argv.slice(2)
 if (!program || (mode && (mode !== '--freeze' || !business || !/^[a-f0-9]{40}$/.test(commit ?? '') || extra.length))) {
@@ -11,15 +12,11 @@ const { buildSync } = createRequire(resolve(program, 'platform/plugin/package.js
 const source = dirname(fileURLToPath(import.meta.url))
 const compositions = resolve(source, '../../compositions')
 const factories = { 'threat-evidence': 'prepareEvidence', 'threat-judgement-submit': 'submitJudgement' }
-let algorithm
 if (mode === '--freeze') {
-  const packet = execFileSync(process.execPath, [join(source, 'sync-algorithms.mjs'), business, '--check', commit], { encoding: 'utf8' })
-  const { base_commit, sha256 } = JSON.parse(packet)
-  algorithm = `base_commit: "${base_commit}", candidate: false, sha256: "${sha256}"`
   const skillPath = 'agents/security-operations-expert/dsh/workspace/.agents/skills/threat-analysis/SKILL.md'
   const skill = execFileSync('git', ['-C', business, 'show', `${commit}:${skillPath}`], { encoding: 'utf8' })
-  for (const kind of ['result_v2', 'repair_v2']) {
-    if (!skill.includes(`kind:"${kind}"`)) throw new Error(`业务提交的 Skill 缺少 ${kind}`)
+  for (const entry of ['kind:"result_v2"', 'kind:"repair_v2"', 'prepare_threat_evidence({next_pending:true})']) {
+    if (!skill.includes(entry)) throw new Error(`业务提交的 Skill 缺少 ${entry}`)
   }
 }
 for (const [id, factory] of Object.entries(factories)) {
@@ -40,12 +37,14 @@ if (mode === '--freeze') {
     const entry = catalog.compositions.find(item => item.id === id)
     if (!entry?.published?.flowDigest) throw new Error(`${id} 缺少当前冻结制品`)
     const { flowDigest, implementation, publishedAt, ...config } = entry.published
-    const [current, candidate] = await Promise.all([
-      resolveComposition(root, entry.published, catalog, extension, { published: true }),
-      resolveComposition(root, config, catalog, extension, { candidate: true }),
-    ])
-    if (!candidate.bundle?.typescript?.includes(algorithm)) throw new Error(`${id} 未使用指定业务提交的算法`)
-    if (candidate.contractDigest !== current.contractDigest) throw new Error(`${id} 合同已变更，需按新合同成对验收`)
+    const candidate = await resolveComposition(root, config, catalog, extension, { candidate: true })
+    const schema = candidate.contract.inputSchema
+    const matched = id === 'threat-evidence'
+      ? schema.properties?.next_pending?.const === true && !!schema.properties?.incident_id
+      : ['result_v2', 'repair_v2', 'fast', 'failure'].every(kind => schema.properties?.outcome?.properties?.kind?.enum?.includes(kind))
+    if (!matched || !candidate.bundle?.typescript?.includes('threat-evidence/typescript-v1')) {
+      throw new Error(`${id} 的原生实现或入口合同不符，冻结中止`)
+    }
     return { entry, candidate }
   }))
   const changed = candidates.filter(({ entry, candidate }) => entry.published.flowDigest !== candidate.config.flowDigest)
@@ -56,5 +55,5 @@ if (mode === '--freeze') {
     if (draft) entry.draft = draft
   }
   if (changed.length) writeCompositions(filename, catalog, revision)
-  for (const { entry } of candidates) console.log(entry.id, entry.publishedVersionId)
+  for (const { entry } of candidates) console.log(entry.id, entry.publishedVersionId, commit, nativeEvidenceAlgorithm)
 }
