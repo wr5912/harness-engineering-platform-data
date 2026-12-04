@@ -164,19 +164,49 @@
   {
     "id": "C-REV-01",
     "path": "mcp/compositions/threat-evidence/src/index.ts",
-    "reason": "候选组合由同步工具生成，内嵌冻结的业务算法供隔离执行。以共享源码和生成后的冻结解析校验为准，发布复核时检查能否按生成资产归类。",
+    "reason": "候选组合从共享 TypeScript 源码生成，内联隔离执行所需逻辑。通过成对冻结及回放验证，待复核生成物的重复度量归属。",
     "expires": "2026-12-15"
   },
   {
     "id": "C-REV-01",
     "path": "mcp/compositions/threat-judgement-submit/src/index.ts",
-    "reason": "候选组合由同步工具生成，内嵌冻结的业务算法供隔离执行。以共享源码和生成后的冻结解析校验为准，发布复核时检查能否按生成资产归类。",
+    "reason": "候选组合从共享 TypeScript 源码生成，内联隔离执行所需逻辑。通过成对冻结及回放验证，待复核生成物的重复度量归属。",
     "expires": "2026-12-15"
   },
   {
     "id": "C-REV-01",
     "path": "mcp/shared/threat-judgement/split.ts",
     "reason": "精简研判提交需在同一次校验中复原证据引用与处置端点，隔离组合生成时内联同一共享源码。限期复核函数长度和生成副本的重复计数。",
+    "expires": "2026-12-15"
+  },
+  {
+    "id": "C-REV-01",
+    "path": "mcp/shared/threat-judgement/fast-classification.ts",
+    "reason": "迁移期保留名单匹配的分支及来源约束。待真实事件验证后按 IOC 解析和名单匹配拆分，收敛嵌套和复杂度。",
+    "expires": "2026-12-15"
+  },
+  {
+    "id": "C-REV-01",
+    "path": "mcp/shared/threat-judgement/evidence.ts",
+    "reason": "取证快照需兼容既有 SOC 字段。待真实事件验证后复核证据组装的函数长度和复杂度，并核对与生成物的重复计数。",
+    "expires": "2026-12-15"
+  },
+  {
+    "id": "C-REV-01",
+    "path": "mcp/shared/threat-judgement/validation.ts",
+    "reason": "迁移期保留证据引用与处置目标的逐项校验。待真实事件验证后复核函数长度、复杂度和生成物的重复计数。",
+    "expires": "2026-12-15"
+  },
+  {
+    "id": "C-REV-01",
+    "path": "mcp/shared/threat-judgement/operations.ts",
+    "reason": "暂保留单次 SOC 请求对超时、写入回执和上游故障的显式分类。待真实事件验证后拆分错误映射。",
+    "expires": "2026-12-15"
+  },
+  {
+    "id": "C-REV-01",
+    "path": "mcp/shared/threat-judgement/soc.ts",
+    "reason": "待研判选案兼容不同 SOC 分页及状态字段。待真实事件验证后按回执样本收敛输入归一化复杂度。",
     "expires": "2026-12-15"
   },
   {

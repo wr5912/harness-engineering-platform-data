@@ -17,6 +17,8 @@ test('现行发布的取证和提交包共同支持精简研判及单字段修�
     return resolveComposition(root, published, catalog, noSoc, { published: true })
   }))
   assert.doesNotThrow(() => validateCompositionValue(prepare.contract, 'input', { incident_id: 'INC-20261010-000001' }))
+  assert.doesNotThrow(() => validateCompositionValue(prepare.contract, 'input', { next_pending: true }))
+  assert.throws(() => validateCompositionValue(prepare.contract, 'input', { incident_id: 'INC-20261010-000001', next_pending: true }))
 
   const run_id = 'run-12345678-1234-4234-8234-123456789abc'
   const decision = { verdict: '可疑', primary_result: '证据不足', summary: '待核实目标连接', confidence_score: 0.5 }
@@ -32,7 +34,9 @@ test('现行发布的取证和提交包共同支持精简研判及单字段修�
 
   const skill = await readFile(new URL('../../../../../business-agents/agents/security-operations-expert/dsh/workspace/.agents/skills/threat-analysis/SKILL.md', import.meta.url), 'utf8')
   for (const kind of ['result_v2', 'repair_v2']) assert.ok(skill.includes(`kind:"${kind}"`), `业务 Skill 缺少 ${kind}`)
-  const algorithm = source => source.match(/base_commit: "[a-f0-9]{40}", candidate: false, sha256: "[a-f0-9]{64}"/)?.[0]
-  assert.ok(algorithm(prepare.bundle.typescript), '取证冻结包缺少算法来源')
-  assert.equal(algorithm(prepare.bundle.typescript), algorithm(submit.bundle.typescript), '取证和提交必须使用同一算法制品')
+  assert.ok(skill.includes('prepare_threat_evidence({next_pending:true})'))
+  for (const { bundle } of [prepare, submit]) {
+    assert.match(bundle.typescript, /threat-evidence\/typescript-v1/)
+    assert.doesNotMatch(bundle.typescript, /algorithms\.generated|threat_judgement_worker\.py/)
+  }
 })
