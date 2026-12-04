@@ -5,12 +5,12 @@ import { create } from '../src/index.ts'
 globalThis.fetch = () => { throw new Error('设备离线回归禁止网络') }
 const config = { connections: { master: 'mock-master', ingest: 'mock-ingest', detect: 'mock-detect', graph: 'mock-graph' } }
 
-function fixture() {
+function fixture(evidence) {
   const calls = [], progress = []
   const soc = async (connection, operation, args) => {
     calls.push({ connection, operation, args })
     if (operation === 'list_soc_asset') return { code: 200, rows: [{ assetId: 7, ip: '192.0.2.7', assetType: 'linux' }], total: 1 }
-    if (operation === 'get_soc_asset_by_asset_id') return { code: 200, data: { assetId: 7, ip: '192.0.2.7', online: false, stateEvidence: { signals: [{ source: 'soc-heartbeat', observedAt: '2026-11-09T10:00:00Z', validity: 'VALID', supportsOnline: false }] } } }
+    if (operation === 'get_soc_asset_by_asset_id') return { code: 200, data: { assetId: 7, ip: '192.0.2.7', online: false, evidence, stateEvidence: { signals: [{ source: 'soc-heartbeat', observedAt: '2026-11-09T10:00:00Z', validity: 'VALID', supportsOnline: false }] } } }
     throw new Error(`设备离线fixture禁止未声明操作：${operation}`)
   }
   soc.fingerprint = id => `fixture:${id}`
@@ -34,6 +34,21 @@ test('离线场景允许未知故障起点并冻结物理形态与管理对象',
   const candidate = state.shared.causes.find(item => item.id === 'device-offline')
   assert.equal(candidate.status, 'supported')
   assert.notEqual(candidate.status, 'confirmed')
+})
+
+test('复用同设备新鲜的已登记管理观测，错误设备或旧观测不释放后续采集', async () => {
+  const observation = { objectId: 'asset:7', sourceId: 'registered-observer', observedAt: new Date().toISOString(),
+    predicate: 'management-state', value: 'reachable', validity: 'VALID', applicability: 'applicable' }
+  for (const [item, expected] of [[observation, true], [{ ...observation, objectId: 'asset:8' }, false],
+    [{ ...observation, observedAt: '2020-01-01T00:00:00Z' }, false]]) {
+    const state = fixture({ items: [item] })
+    await state.workflow.components.resolve({}, state.config, state.context('resolve'))
+    await state.workflow.components.status({}, state.config, state.context('status'))
+    const management = state.workflow.components.management({}, state.config, state.context('management'))
+    assert.equal(management.response_verified, expected)
+    if (expected) assert.deepEqual(management.raw_receipt_refs.map(row => row.receipt_id), state.shared.facts.status.raw_receipt_refs.map(row => row.receipt_id))
+    assert.deepEqual(state.calls.map(row => row.operation), ['list_soc_asset', 'get_soc_asset_by_asset_id'])
+  }
 })
 
 test('无管理原子不伪造电源结论，且请求记录保持零响应区分', async () => {

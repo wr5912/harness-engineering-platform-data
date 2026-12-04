@@ -38,7 +38,7 @@ async function run(eventTime) {
     await invoke('loopExecute'); invoke('loopAppend'); invoke('loopCandidates')
     return invoke('loopDecision')
   }
-  for (const check of ['pathEvidence', 'sourceState', 'targetState', 'path', 'portEvidence']) {
+  for (const check of ['pathEvidence', 'path', 'sourceState', 'targetState', 'portEvidence']) {
     const decision = await advance()
     assert.equal(decision.route, 'rule')
     assert.equal(decision.check, check)

@@ -75,7 +75,8 @@ try {
     noRetiredAlias(bundle.typescript)
     const kind = id.slice('troubleshooting-'.length)
     const runId = `run-00000000-0000-4000-8000-${String(checks.length + 1).padStart(12, '0')}`
-    const result = { kind, run_id: runId, generated_at: '2026-01-01T00:00:00Z', status: 'incomplete', items: [], raw_receipts: [] }
+    const time = { query_window: null, initial_log_window: { from: '2025-12-31T23:50:00Z', to: '2026-01-01T00:00:00Z' } }
+    const result = { kind, run_id: runId, generated_at: '2026-01-01T00:00:00Z', status: 'incomplete', items: [], raw_receipts: [], ...(kind === 'business-access' ? { scope: { time } } : {}) }
     const fromFrozen = await render(bundle, result)
     const [report, details, chat] = fromFrozen
     assert.deepEqual(fromFrozen.map(item => item.id), ['report', 'details', 'chat'])
@@ -88,6 +89,10 @@ try {
       assert.deepEqual(artifactHashes(fromFrozen), artifactHashes(await render(loadLfxBundle(root, id, { ...config, flowDigest: undefined }, catalog), result)), `${id} 冻结制品与候选入口不一致`)
     }
     for (const { id: artifactId, body } of [report, chat]) {
+      if (kind === 'business-access') {
+        const data = body.match(/<script id="fault-presentation-data" type="application\/json">([\s\S]*?)<\/script>/u)?.[1]
+        assert.deepEqual(JSON.parse(data).report.scope.time, time, `${id}/${artifactId} 未保留近期日志初查窗口`)
+      }
       for (const [name, value] of Object.entries({
         'fault-template-source': source.commit,
         'fault-template-renderer-sha256': source.rendererSha256,

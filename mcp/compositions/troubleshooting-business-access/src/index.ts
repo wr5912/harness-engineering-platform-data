@@ -1,11 +1,11 @@
 import { isIP } from 'node:net'
-import { endpointIdentities, endpointVerificationNeeded, evidenceLoop, identityBlocker, identityBlockedChecks } from './evidence-loop.ts'
+import { alertWindow, endpointIdentities, endpointVerificationNeeded, evidenceLoop, identityBlocker, identityBlockedChecks } from './evidence-loop.ts'
 import { controlledDiagnosticProposal } from '@harness-platform/mcp/controlled-diagnostic-proposal'
 import { businessAccessCandidateRules as candidateRules, candidateStates, diagnosticTime, evaluateCandidate, normalizeDiagnosticAtoms } from '@hep-extension/diagnostic-evidence'
 import { type Soc } from '@harness-platform/mcp/action-api'
 import { unpack, rows } from '@hep-extension/soc-receipt'
 import { faultReportArtifacts } from './generated/fault-report/index.mjs'
-import { assessBusinessSupport, candidatePolicyFacts, enrichBusinessConclusion, flowFacts, latestState, pathFacts, policyFacts, portFacts, selectBusinessEvidence, socLocalTime } from './business-evidence.ts'
+import { assessBusinessSupport, candidateNetworkPath, candidatePolicyFacts, enrichBusinessConclusion, flowFacts, latestState, pathFacts, policyFacts, portFacts, selectBusinessEvidence, socLocalTime } from './business-evidence.ts'
 import { buildConclusion } from '@hep-extension/report-advice'
 import { eligiblePathTraffic, localTargetListener, pathEventRead, pathTrafficRead, policyFlowRead, sourceTcpAction, targetConnectionIdentity, targetConnectionRead, targetPortRead, toolPoolV1 } from './tool-pool-v1.ts'
 import { mergePathEventDetail, projectPathTraffic } from './path-traffic.ts'
@@ -51,15 +51,16 @@ const optionalBranchItems = Object.freeze(['source-state', 'target-state', 'sour
 const acceptedBranchItems = new Set([...branchItems, ...optionalBranchItems])
 const allowedReads = Object.freeze({ master: ['list_soc_asset', 'get_soc_asset_by_asset_id', targetPortRead.operation, 'get_soc_asset_collection_capability', 'get_soc_asset_online_transitions', targetConnectionIdentity.sources, targetConnectionIdentity.resolve], detect: ['list_detect_alert', 'get_detect_alert_group_members'], graph: ['get_reachability_path_by_ip', 'get_reachability_acl_hit', 'get_graph_path_query', 'get_reachability_route_candidates', policyFlowRead.operation, pathTrafficRead.operation], event: [pathEventRead.operation, targetConnectionRead.operation],
   response: [sourceTcpAction.discovery.definitions, sourceTcpAction.discovery.candidates] })
-function readonlyMapping(frozen: Value, targetAssetId?: number): Record<string, [string, string, Value]> {
+function readonlyMapping(frozen: Value, targetAssetId?: number, initialWindow?: Value): Record<string, [string, string, Value]> {
   const pair = { srcIp: frozen.source.ip, dstIp: frozen.target.ip }
   const connection = { ...pair, port: frozen.port, protocol: frozen.protocol }
+  const lookup = initialWindow ?? frozen
   return {
     ...(targetPortRead.phaseA ? { portEvidence: [targetPortRead.alias, targetPortRead.operation, { ip: frozen.target.ip, port: frozen.port, protocol: frozen.protocol }] as [string, string, Value] } : {}),
     routeEvidence: ['graph', 'get_reachability_route_candidates', pair],
     ...(policyFlowRead.phaseA ? { policyEvidence: [policyFlowRead.alias, policyFlowRead.operation, connection] as [string, string, Value] } : {}),
-    ...(eligiblePathTraffic(frozen) ? { pathEvidence: [pathTrafficRead.alias, pathTrafficRead.operation,
-      { ...connection, probeStartMs: Date.parse(frozen.from), probeEndMs: Date.parse(frozen.to) }] as [string, string, Value] } : {}),
+    ...(eligiblePathTraffic({ ...frozen, from: lookup.from, to: lookup.to }) ? { pathEvidence: [pathTrafficRead.alias, pathTrafficRead.operation,
+      { ...connection, probeStartMs: Date.parse(lookup.from), probeEndMs: Date.parse(lookup.to) }] as [string, string, Value] } : {}),
     collectionCapability: ['master', 'get_soc_asset_collection_capability', { assetId: targetAssetId }],
   }
 }
@@ -138,7 +139,7 @@ function reassess(context: Context, fact: Value) {
   const atoms = all.flatMap(item => Array.isArray(item.atoms)
     ? item.atoms.filter((atom: Value) => atom.predicate !== 'verified-path-event') : [])
   const { input, scope, facts } = context.shared
-  const window = scope.time.query_window
+  const window = scope.time.query_window ?? scope.time.initial_log_window
   if (window) {
     const from = Math.max(Date.parse(window.from), Date.parse(scope.time.fault_started_at ?? window.from))
     const to = Date.parse(window.to)
@@ -157,6 +158,7 @@ function reassess(context: Context, fact: Value) {
       const event = traffic.observations.find(sameRef), detail = item.event_detail
       if (event?.match !== 'EXACT' || event.direction !== 'FORWARD' || event.action !== 'DENY'
         || event.srcIp !== input.source.ip || event.dstIp !== input.target.ip || event.dstPort !== input.port || event.protocol !== input.protocol.toUpperCase()
+        || input.sourcePort !== undefined && event.srcPort !== input.sourcePort
         || !event.observerIp || event.observerIp !== detail.observerIp || event.eventTimeMs !== detail.eventTimeMs
         || !Number.isSafeInteger(event.eventTimeMs) || !(event.eventTimeMs >= from && event.eventTimeMs < to)) continue
       // 仅支持候选；设备事件不是原客户端同次失败，也不产生确认原子。
@@ -247,6 +249,7 @@ export function create(soc: Soc) {
     let raw: any, attempted = false
     try {
       if (!serverId) throw new Error(`未绑定只读连接：${alias}`)
+      if (context.shared.diagnostic_loop?.denied_sources?.includes(serverId)) throw new Error('本次已收到该 SOC 来源的拒绝，保留原错误。')
       if (!(allowedReads as Value)[alias]?.includes(operation)) throw new Error('动作不在本次冻结只读能力中')
       if (operation === targetConnectionRead.operation && serverId !== targetConnectionRead.serverId
         || [targetConnectionIdentity.sources, targetConnectionIdentity.resolve].some(op => op === operation) && serverId !== targetConnectionIdentity.serverId
@@ -410,20 +413,26 @@ export function create(soc: Soc) {
       const reply = await read('master', 'get_soc_asset_by_asset_id', { assetId: asset.assetId }, config, context, receipts), current = reply.data
       if (current?.assetId !== asset.assetId || current?.ip !== asset.ip) throw new Error('状态返回对象与冻结资产不一致')
       const facts = latestState(which, current, asset)
+      const interfaceAtoms = !facts.conflicts.length && !current.error && current.success !== false && current.complete !== false
+        ? normalizeDiagnosticAtoms(current, { objectId: `asset:${asset.assetId}`, sourceId: config.connections.master, receiptId: receipts.at(-1)!.id })
+          .filter(atom => atom.predicate === `${which}-interface-state` && ['up', 'down'].includes(String(atom.value)))
+        : []
       const status = facts.atoms.some(atom => atom.id === `${which}-current-probe`) ? 'observed' : 'unknown'
-      return store(context, `${which}-soc-state`, status, { ...facts,
+      return store(context, `${which}-soc-state`, status, { ...facts, atoms: [...facts.atoms, ...interfaceAtoms],
         applicability: { status: 'applicable', reason: '既有SOC资产状态查询；不推定该形态具有心跳或终端动作能力', assetType: facts.assetType, os: facts.os },
       }, receipts)
     } catch (error: any) { if (error?.persistenceFailure) throw error; context.signal.throwIfAborted(); return store(context, `${which}-soc-state`, 'failed', { assetId: asset.assetId, ip: asset.ip, message: String(error.message) }, receipts) }
   }
   async function alerts(which: 'source' | 'target', config: Value, context: Context) {
-    if (!context.shared.scope.time.query_window) return store(context, `${which}-alerts`, 'not_checked', { executed: false, gaps: [{ status: 'not_checked', reason: '未提供历史查询窗；不猜时间或发告警请求，当前状态检查独立继续' }] })
+    const window = alertWindow(context.shared.scope.time)
+    if (!window) return store(context, `${which}-alerts`, 'not_checked', { executed: false, gaps: [{ status: 'not_checked', reason: '没有可用的告警查询时段，设备状态仍会检查' }] })
+    const { from, to } = window
     const receipts: Value[] = [], asset = context.shared.assets[which], groups: Value[] = [], members: Value[] = []
     let snapshotId: string | undefined, expected: number | undefined, expectedAlerts: number | undefined, asOf: string | undefined
     const groupKeys = new Set<string>()
     try {
       for (let pageNum = 1; ; pageNum++) {
-        const reply = await read('detect', 'list_detect_alert', { req: { assetId: String(asset.assetId), from: context.shared.input.from, to: context.shared.input.to, pageNum, pageSize: 100, ...(snapshotId ? { snapshotId } : {}) } }, config, context, receipts)
+        const reply = await read('detect', 'list_detect_alert', { req: { assetId: String(asset.assetId), from, to, pageNum, pageSize: 100, ...(snapshotId ? { snapshotId } : {}) } }, config, context, receipts)
         const page = reply.data
         if (!object(page) || !Array.isArray(page.groups) || !Number.isSafeInteger(page.totalGroups) || page.totalGroups < 0 || page.truncated !== false || typeof page.snapshotId !== 'string' || !timed(page.asOf)) throw new Error('告警缺少完整分页、快照或明确时间合同')
         if (snapshotId && snapshotId !== page.snapshotId || expected !== undefined && expected !== page.totalGroups) throw new Error('告警快照或总组数发生变化')
@@ -445,7 +454,7 @@ export function create(soc: Soc) {
         members.push(memberRecord)
         let cursor: string | undefined, total: number | undefined
         for (let pageNum = 1; ; pageNum++) {
-          const reply = await read('detect', 'get_detect_alert_group_members', { req: { assetId: String(asset.assetId), from: context.shared.input.from, to: context.shared.input.to, snapshotId, groupKey: group.groupKey, pageNum, pageSize: 100, ...(cursor ? { cursor } : {}) } }, config, context, receipts)
+          const reply = await read('detect', 'get_detect_alert_group_members', { req: { assetId: String(asset.assetId), from, to, snapshotId, groupKey: group.groupKey, pageNum, pageSize: 100, ...(cursor ? { cursor } : {}) } }, config, context, receipts)
           const page = reply.data
           if (!object(page) || page.truncated === true || page.snapshotId !== undefined && page.snapshotId !== snapshotId || page.groupKey !== undefined && page.groupKey !== group.groupKey) throw new Error('告警成员返回截断、错组或快照变化')
           // 只接受明确且不冲突的结构化列表；无法核清输出合同就保留partial，不猜成空结果。
@@ -479,7 +488,7 @@ export function create(soc: Soc) {
       }
       if (memberCount !== expectedAlerts) throw new Error('完整组成员数与快照总告警数不一致，保留覆盖缺口')
       return store(context, `${which}-alerts`, 'observed', { assetId: asset.assetId, ip: asset.ip, snapshotId, asOf, totalGroups: expected, totalAlerts: expectedAlerts, groups, groupMemberResponses: members, member_count: memberCount,
-        from: context.shared.input.from, to: context.shared.input.to, message: groups.length ? '已在同一窗口和快照下续读所有组页及可核完整的成员页；仅为告警事实，不直接判根因。' : '该对象固定窗口内无告警组且未截断；不证明无故障。' }, receipts)
+        from, to, message: groups.length ? '已查完整时段的告警。是否与本次故障有关，需结合连接证据核实。' : '所查时段内未查到该设备的告警。' }, receipts)
     } catch (error: any) { if (error?.persistenceFailure) throw error; context.signal.throwIfAborted(); return store(context, `${which}-alerts`, 'partial', { assetId: asset.assetId, ip: asset.ip, snapshotId: snapshotId ?? null, groups, groupMemberResponses: members, totalGroups: expected ?? null, totalAlerts: expectedAlerts ?? null, message: String(error.message) }, receipts) }
   }
   function summary(input: Value, _config: Value, context: Context) {
@@ -494,7 +503,7 @@ export function create(soc: Soc) {
     const asset = context.shared.assets[which]
     const applicability = { assetId: asset.assetId, ip: asset.ip, assetType: asset.assetType ?? null, os: asset.os ?? asset.osType ?? null,
       status: fact.status === 'failed' ? 'unavailable' : 'applicable', reason: '仅选择现有SOC资产告警数据，不要求终端OS动作；OS/采集绑定未知时不授权终端执行' }
-    const more = !!context.shared.scope.time.query_window && !['failed', 'partial', 'unavailable'].includes(fact.status) && context.shared.request_count < policy.request_limit
+    const more = !!alertWindow(context.shared.scope.time) && !['failed', 'partial', 'unavailable'].includes(fact.status) && context.shared.request_count < policy.request_limit
     const decision = { continue: more, branch: which, evidence_ids: [fact.id], applicability,
       next_check: more ? `${which}-alerts` : null,
       reason: more ? 'SOC状态不足以区分当前异常；读取同对象固定窗口已有告警，区分是否存在相关观测，不视为必查清单' : '状态取证失败或预算耗尽，缺少有效前置；不绕过停点另取底层证据' }
@@ -520,7 +529,13 @@ export function create(soc: Soc) {
     prepare(input: Value, config: Value) {
       if (!isIP(input.source?.ip ?? '') || !isIP(input.target?.ip ?? '') || !['tcp', 'udp'].includes(input.protocol) || !Number.isSafeInteger(input.port) || input.port < 1 || input.port > 65535) throw new Error('必须提供已确认的源/目标IP、协议和单个端口；缺DNS不猜IP')
       if (input.sourcePort !== undefined && (!Number.isSafeInteger(input.sourcePort) || input.sourcePort < 1 || input.sourcePort > 65535)) throw new Error('可选源端口须为 1–65535 的整数')
-      const time = diagnosticTime(input)
+      const requestedTime = diagnosticTime(input)
+      const time = config.options?.lookupRecent === true && input.protocol === 'tcp' && !requestedTime.query_window ? {
+        ...requestedTime, initial_log_window: {
+          from: new Date(Date.parse(requestedTime.observation_requested_at) - 10 * 60_000).toISOString(),
+          to: requestedTime.observation_requested_at,
+        },
+      } : requestedTime
       return { input: structuredClone(input), scope: { time, tool_pool_version: toolPoolV1.version, requested: structuredClone(input), frozen_at: new Date().toISOString(), source: structuredClone(input.source), target: structuredClone(input.target), protocol: input.protocol, port: input.port, from: input.from, to: input.to, playbook: 'soc-existing-business-access', policy, allowed_reads: allowedReads, candidate_states: candidateStates }, assets: {}, facts: {}, receipts: {}, evidence_sequence: 0, request_count: 0, diagnostic_loop: { round: 0, round_limit: 24, attempts: {}, pending: null, stop_reason: null }, rounds: [], causes: candidateRules.map(({ id, title }) => ({ id, title, status: 'unknown', support: { evidence_ids: [] }, refutation: { evidence_ids: [] } })), connection_fingerprints: Object.fromEntries(Object.values<string>(config.connections).map(id => [id, soc.fingerprint?.(id)])) }
     },
     artifacts,
@@ -584,34 +599,48 @@ export function create(soc: Soc) {
         const endpoints = { srcIp: input.source.ip, dstIp: input.target.ip }
         const connection = { ...endpoints, port: input.port, protocol: input.protocol }
         try {
-          const route = await read('graph', 'get_reachability_path_by_ip', endpoints, config, context, receipts)
-          const facts = pathFacts(route.data, input)
-          if (facts.business_path.complete && facts.devices.length) {
-            try {
-              const acl = await read('graph', 'get_reachability_acl_hit', { ...connection, devices: facts.devices.map(device => device.id).join(',') }, config, context, receipts)
-              const policies = policyFacts(acl.data, facts.devices, input)
-              return store(context, 'configuration-path', 'observed', { ...facts, ...policies, atoms: [...facts.atoms, ...policies.atoms], gaps: [...facts.gaps, ...policies.gaps] }, receipts)
-            } catch (error: any) {
-              if (error?.persistenceFailure) throw error
-              context.signal.throwIfAborted()
-              return store(context, 'configuration-path', 'partial', { ...facts, gaps: [...facts.gaps, { reason: `逐设备策略读取失败：${error.message}` }] }, receipts)
-            }
+          let facts: Value
+          try {
+            const route = await read('graph', 'get_reachability_path_by_ip', endpoints, config, context, receipts)
+            facts = pathFacts(route.data, input)
+          } catch (error: any) {
+            if (error?.persistenceFailure) throw error
+            context.signal.throwIfAborted()
+            facts = pathFacts({}, input)
+            facts.gaps.push({ reason: `配置路径读取失败：${error.message}` })
           }
-          if (!facts.business_path.complete) {
+          if (!facts.business_path.complete || facts.link_checks.some((row: Value) => row.status === 'unknown')) {
             try {
-              const exact = await read('graph', 'get_graph_path_query', connection, config, context, receipts)
+              const exact = await read('graph', 'get_graph_path_query', { ...connection, includeNetworkPath: true }, config, context, receipts)
               const matched = pathFacts(exact.data, input)
-              const message = facts.translated ? facts.message : matched.message
-              return store(context, 'configuration-path', 'unknown', { ...facts, business_path: { ...facts.business_path, message },
+              const candidate = candidateNetworkPath(exact.data, input)
+              const ordered = facts.business_path.complete || facts.translated ? facts : matched.business_path.complete ? matched : facts
+              const message = ordered.business_path.complete || facts.translated ? ordered.message : matched.message
+              facts = { ...ordered, business_path: { ...ordered.business_path, message },
                 translated: facts.translated || matched.translated, translation_unresolved: facts.translation_unresolved || matched.translation_unresolved,
-                atoms: [...facts.atoms, ...matched.atoms], gaps: [...facts.gaps, ...matched.gaps], message }, receipts)
+                atoms: [...facts.atoms, ...matched.atoms], gaps: [...facts.gaps, ...matched.gaps, ...(candidate?.gaps ?? [])],
+                ...(candidate && { candidate_path: candidate }), message }
             } catch (error: any) {
               if (error?.persistenceFailure) throw error
               context.signal.throwIfAborted()
               return store(context, 'configuration-path', 'partial', { ...facts, gaps: [...facts.gaps, { reason: `精确连接路径读取失败：${error.message}` }] }, receipts)
             }
           }
-          return store(context, 'configuration-path', 'observed', facts, receipts)
+          const ordered = facts.business_path.complete
+          const devices = ordered ? facts.devices : facts.candidate_path?.devices ?? []
+          if (devices.length) {
+            try {
+              const acl = await read('graph', 'get_reachability_acl_hit', { ...connection, devices: devices.map((device: Value) => device.id).join(',') }, config, context, receipts)
+              const policies = policyFacts(acl.data, devices, input)
+              facts = { ...facts, ...(ordered ? { policy_checks: policies.policy_checks, atoms: [...facts.atoms, ...policies.atoms] }
+                : { candidate_policy_checks: policies.policy_checks }), gaps: [...facts.gaps, ...policies.gaps] }
+            } catch (error: any) {
+              if (error?.persistenceFailure) throw error
+              context.signal.throwIfAborted()
+              return store(context, 'configuration-path', 'partial', { ...facts, gaps: [...facts.gaps, { reason: `逐设备策略读取失败：${error.message}` }] }, receipts)
+            }
+          }
+          return store(context, 'configuration-path', ordered || facts.candidate_path ? 'observed' : 'unknown', facts, receipts)
         } catch (error: any) {
           if (error?.persistenceFailure) throw error
           context.signal.throwIfAborted()
@@ -627,9 +656,12 @@ export function create(soc: Soc) {
         const source = { ip: request.source.ip, provider: 'SOC', action: sourceTcpAction.actionKey,
           status: 'ENDPOINT_UNVERIFIED', reason: '原客户端身份未唯一核实。' }
         const target = { ip: request.target.ip, status: 'LOCAL_BINDING_CHECK', provider: localTargetListener.source,
-          reason: '实例本机监听需先匹配实际目标地址。若目标在其他设备，当前组合没有该设备已登记的实时监听采集绑定。' }
+          reason: '按本次目标和端口查询现有 SOC 监听证据。实例承接目标地址时还可读取本机监听；其他情况下以实际取得的目标回执为准。' }
         if (!endpointVerificationNeeded(shared)) return store(context, 'endpointVerification', 'not_checked', { message: '当前证据未触发端点补证。' })
-        if (shared.assets.source?.ip === request.source.ip && assetId(shared.assets.source.assetId)) {
+        const identity = endpointIdentities(Object.values<Value>(shared.facts))?.source
+        const exactAddress = identity?.status === 'not_found' && identity.requested?.ip === request.source.ip
+          && request.source.assetId === undefined && !identity.secondary_address_conflicts?.length
+        if (shared.assets.source?.ip === request.source.ip && assetId(shared.assets.source.assetId) || exactAddress) {
           try {
             const actions = rows(await read(alias, definitions, {}, config, context, receipts))
               .filter(item => item?.actionKey === sourceTcpAction.actionKey)
@@ -693,14 +725,16 @@ export function create(soc: Soc) {
       },
       evidenceSummary: (input: Value) => evidenceSummary(input),
       controlledProposal(input: Value, config: Value, context: Context) {
-        return controlledDiagnosticProposal(soc, readonlyMapping(context.shared.input, context.shared.assets.target?.assetId), input, config, context)
+        return controlledDiagnosticProposal(soc, readonlyMapping(context.shared.input, context.shared.assets.target?.assetId,
+          context.shared.scope.time.initial_log_window), input, config, context)
       },
       async readonlyEvidence(input: Value, config: Value, context: Context) {
         // 固定 POST 只读步骤不进入受控提议的 GET 映射，参数只能由冻结范围生成。
         if (input.check === targetConnectionCheck) return observeTargetConnection(config, context)
         const receipts: Value[] = []
         const frozen = context.shared.input
-        const entry = readonlyMapping(frozen, context.shared.assets.target?.assetId)[input.check]
+        const initialWindow = context.shared.scope.time.initial_log_window
+        const entry = readonlyMapping(frozen, context.shared.assets.target?.assetId, initialWindow)[input.check]
         if (!entry && input.check === 'pathEvidence') return store(context, input.check, 'not_checked', { message: '缺少明确历史查询窗，未读取路径流量。' })
         if (!entry) throw new Error('没有已核只读取证映射')
         try {
@@ -715,13 +749,16 @@ export function create(soc: Soc) {
                 : { atoms, message: '仅保留现有 SOC 记录，不构成因果确认' }
           if (input.check === 'pathEvidence') {
              const { srcIp, dstIp, port, protocol, probeStartMs, probeEndMs } = entry[2]
-             const traffic = projectPathTraffic(reply, { sourceIp: srcIp, targetIp: dstIp, port, protocol, windowStartMs: probeStartMs, windowEndMs: probeEndMs })
+             const traffic = projectPathTraffic(reply, { sourceIp: srcIp, targetIp: dstIp, port, protocol, windowStartMs: probeStartMs,
+               windowEndMs: probeEndMs, ...(frozen.sourcePort !== undefined ? { sourcePort: frozen.sourcePort } : {}) })
              // 原文回读、策略流和配置路径分别记账，不覆盖已取得的观察。
              const fact = store(context, input.check, traffic.flowSummary.exact ? 'observed' : 'unknown', { ...facts,
                path_traffic: traffic, status_detail: traffic.trafficStatus ?? traffic.status, source_query_window: summary.source_window,
                gaps: [...facts.gaps, ...traffic.gaps.map(gap => ({ check: input.check, ...gap }))] }, receipts)
-             if (pathEventRead.phaseA && frozen.includeEventDetail === true) {
-               const selected = traffic.observations.filter(event => event.match === 'EXACT' && event.observerIp).sort((a, b) =>
+             if (pathEventRead.phaseA && (frozen.includeEventDetail === true || initialWindow)
+               && !context.shared.diagnostic_loop.denied_sources?.includes(config.connections?.[pathEventRead.alias])) {
+               const selected = traffic.observations.filter(event => event.match === 'EXACT' && event.observerIp
+                 && (frozen.includeEventDetail === true || event.action === 'DENY')).sort((a, b) =>
                  Number(b.action === 'DENY') - Number(a.action === 'DENY') || b.eventTimeMs - a.eventTimeMs).slice(0, pathEventRead.maxReads)
                for (const { index, id } of selected) {
                  const detailReceipts: Value[] = []

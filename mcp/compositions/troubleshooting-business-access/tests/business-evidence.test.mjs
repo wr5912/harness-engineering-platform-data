@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  assessBusinessSupport, candidatePolicyFacts, enrichBusinessConclusion, flowFacts,
+  assessBusinessSupport, candidateNetworkPath, candidatePolicyFacts, enrichBusinessConclusion, flowFacts,
   latestState, pathFacts, policyFacts, portFacts, selectBusinessEvidence,
 } from '../src/business-evidence.ts'
 
@@ -154,6 +154,29 @@ test('路径模型保留首跳缺口和 NAT 边界；只有明确顺序才逐段
   ] })] }
   assert.equal(selectBusinessEvidence(partialPath).business_path.complete, true)
   assert.equal(assessBusinessSupport(partialPath)[0].status, 'unknown')
+})
+
+test('单对分析候选分段保留相邻接口与来源，互不串接，也不能确认故障段', () => {
+  const upstream = { diagnosis: { ...tuple, verdict: 'UNKNOWN' }, networkPath: {
+    deviceLabels: { 'asset:1': '客户端', swA: '接入交换机A', swB: '接入交换机B', 'asset:2': '服务器' },
+    candidates: [{ complete: false, sections: [
+      { steps: [{ from: 'asset:1', to: 'swA', fromPort: 'Ethernet1', toPort: 'GE1/0/2', evidence: 'MAC_LEARNING' }] },
+      { steps: [{ from: 'swB', to: 'asset:2', fromPort: 'GE1/0/7', evidence: 'MAC_LEARNING' }] },
+    ], firewallVids: ['swA', 'unrelated'] }], gaps: ['缺少可核实的三层转发链'],
+  } }
+  const candidatePath = candidateNetworkPath(upstream, input)
+  assert.equal(candidatePath.candidates[0].complete, false)
+  assert.deepEqual(candidatePath.candidates[0].sections.map(section => section.steps.map(step => [step.from.name, step.to.name])),
+    [[['客户端', '接入交换机A']], [['接入交换机B', '服务器']]])
+  assert.equal(candidatePath.candidates[0].sections[0].steps[0].fromPort, 'Ethernet1')
+  assert.equal(candidatePath.candidates[0].sections[0].steps[0].evidence, 'MAC_LEARNING')
+  assert.deepEqual(candidatePath.devices.map(device => device.id), ['swA'])
+  assert.equal(candidateNetworkPath({ ...upstream, diagnosis: { ...upstream.diagnosis, port: 443 } }, input), undefined)
+  const item = check('configuration-path', { ...pathFacts({}, input), candidate_path: candidatePath })
+  const report = { run_id, input, items: [item], causes: [candidate('link-abnormal')] }
+  assert.equal(assessBusinessSupport(report)[0].status, 'unknown')
+  assert.equal(selectBusinessEvidence(report).candidate_path.candidates.length, 1)
+  assert.match(enrichBusinessConclusion(report, previous).primaryRecommendation.title, /首跳.*三层/u)
 })
 
 test('候选配置不确认设备顺序或生效；逐设备策略缺口保持未知', () => {

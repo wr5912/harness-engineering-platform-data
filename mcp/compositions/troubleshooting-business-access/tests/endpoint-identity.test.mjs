@@ -34,6 +34,7 @@ function fixture({ assets = [waf, source, target], request = input, list = mockL
       return list(args, assets.filter(asset => asset.ip === args.ip))
     }
     if (operation === 'get_soc_asset_by_asset_id') return { code: 200, data: assets.find(asset => args.assetId === asset.assetId) }
+    if (operation === 'get_reachability_path_by_ip' || operation === 'get_graph_path_query') return { code: 200, data: { verdict: 'UNKNOWN' } }
     assert.fail(`身份回归不应调用其余接口：${operation}`)
   })
   const shared = workflow.prepare(request, config)
@@ -65,12 +66,14 @@ test('移交证据的源资产与 WAF 归属跨页核实后归一，目标仍是
   assert.deepEqual(identity.endpoint_identities.source.candidates.map(item => item.assetId), [source.assetId])
   assert.deepEqual(identity.endpoint_identities.source.ownership, [{ componentAssetId: waf.assetId, hostAssetId: source.assetId }])
   assert.equal(identity.raw_receipt_refs.length, 3)
+  assert.equal(choice.check, 'path')
+  choice = await advance(f, choice)
   assert.equal(choice.check, 'sourceState')
   choice = await advance(f, choice)
   assert.equal(choice.check, 'targetState')
   choice = await advance(f, choice)
   assert.deepEqual(f.requests.filter(({ operation }) => operation === 'get_soc_asset_by_asset_id').map(({ args }) => args.assetId), [source.assetId, target.assetId])
-  assert.ok(['availability', 'collectionCapability', 'path'].includes(choice.check), '身份消歧后允许进入下一项实际只读取证')
+  assert.ok(['availability', 'collectionCapability', 'portEvidence'].includes(choice.check), '身份消歧后允许进入下一项实际只读取证')
   f.shared.causes = [{ id: 'source-abnormal', status: 'supported' }]
   await f.invoke('availability')
   assert.deepEqual(f.childRequests[0].childInput.asset, { ip: source.ip, assetId: source.assetId }, '固定子诊断只接已核实的资产选择')

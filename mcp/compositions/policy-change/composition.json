@@ -145,15 +145,65 @@
         "flowDigest": "97f16091e36ffd94fec26ad20627be2e68543e8969db3ef036a940dcf1901b8c"
       },
       "implementationDigest": "594a7b20bed72ed08dbc3d1abd0c3a992afbd33c58ec4c49a155259415df977b"
+    },
+    {
+      "versionId": "46be1749614a1963a3127564b6ad6bb0c3eb77993c824987b71bce02ca1a65ad",
+      "publishedAt": "2026-12-01T07:33:02.672Z",
+      "config": {
+        "toolName": "policy_change",
+        "title": "策略变更",
+        "description": "策略变更：支持只读预览和保存草稿；在原生面板确认后，按同一预览送审、批准原待办、单次下发和回读。单条点到点全局 IPv4 ACL 新增用 changes 业务对象，复杂或批量变更用完整数组；aclAdd 仅供旧调用兼容，原草稿用 taskId。",
+        "connectionId": "platform-compositions",
+        "readonly": false,
+        "implementation": "6a79a02ff6bdbd3dccae9d4a9f79383b2e066d522fef0617ac6c182788a777fb",
+        "workflow": "policy-change",
+        "connections": {
+          "ingest": "ai-soc-ingest",
+          "workflow": "ai-soc-framework"
+        },
+        "options": {
+          "autoApproveAndDispatch": true,
+          "workflowServiceAccount": "svc_mcp_ro"
+        },
+        "kind": "workflow",
+        "engine": "lfx",
+        "flowDigest": "12a0c87aa979bcba877fb3e0cf941b9d871a4f11cc3632fe4d56a4b7f0600322"
+      },
+      "implementationDigest": "6a79a02ff6bdbd3dccae9d4a9f79383b2e066d522fef0617ac6c182788a777fb"
+    },
+    {
+      "versionId": "6ce7aa06b312168f53a5480fac63a64dafee6e7d1f73d2ee8ffebeda67fe1829",
+      "publishedAt": "2026-12-03T05:58:57.649Z",
+      "config": {
+        "toolName": "policy_change",
+        "title": "策略变更",
+        "description": "策略变更：支持只读预览和保存草稿；在原生面板确认后，按同一预览送审、批准原待办、单次下发和回读。单条全局 IPv4 ACL 新增的 changes 业务对象支持两端非空地址数组（IPv4 或 CIDR），也兼容完整的旧单 IP 字段对，不能混传；复杂或批量使用完整变更数组。aclAdd 仅供旧调用兼容，原草稿用 taskId。",
+        "connectionId": "platform-compositions",
+        "readonly": false,
+        "implementation": "c44515aa01cc2657b70640c09e8a4645a1fd7fc6e9d2450d8f1344388a0a8dd1",
+        "workflow": "policy-change",
+        "connections": {
+          "ingest": "ai-soc-ingest",
+          "workflow": "ai-soc-framework"
+        },
+        "options": {
+          "autoApproveAndDispatch": true,
+          "workflowServiceAccount": "svc_mcp_ro"
+        },
+        "kind": "workflow",
+        "engine": "lfx",
+        "flowDigest": "2b412cfe8bb8169d04d5ece5725082f3735159cb68fe36b6154023522382f2b3"
+      },
+      "implementationDigest": "c44515aa01cc2657b70640c09e8a4645a1fd7fc6e9d2450d8f1344388a0a8dd1"
     }
   ],
   "published": {
     "toolName": "policy_change",
     "title": "策略变更",
-    "description": "策略变更：支持只读预览和保存草稿；业务调用方在原生面板确认后，可按同一预览执行，由编排通过现有 SOC 连接送审、批准原待办、单次下发和回读。简单 IPv4 ACL 使用 aclAdd，复杂或批量变更使用 changes，原草稿使用 taskId。",
+    "description": "策略变更：支持只读预览和保存草稿；在原生面板确认后，按同一预览送审、批准原待办、单次下发和回读。单条全局 IPv4 ACL 新增的 changes 业务对象支持两端非空地址数组（IPv4 或 CIDR），也兼容完整的旧单 IP 字段对，不能混传；复杂或批量使用完整变更数组。aclAdd 仅供旧调用兼容，原草稿用 taskId。",
     "connectionId": "platform-compositions",
     "readonly": false,
-    "implementation": "594a7b20bed72ed08dbc3d1abd0c3a992afbd33c58ec4c49a155259415df977b",
+    "implementation": "c44515aa01cc2657b70640c09e8a4645a1fd7fc6e9d2450d8f1344388a0a8dd1",
     "workflow": "policy-change",
     "connections": {
       "ingest": "ai-soc-ingest",
@@ -165,8 +215,8 @@
     },
     "kind": "workflow",
     "engine": "lfx",
-    "flowDigest": "97f16091e36ffd94fec26ad20627be2e68543e8969db3ef036a940dcf1901b8c",
-    "publishedAt": "2026-11-26T08:38:31.108Z"
+    "flowDigest": "2b412cfe8bb8169d04d5ece5725082f3735159cb68fe36b6154023522382f2b3",
+    "publishedAt": "2026-12-03T05:58:57.649Z"
   },
-  "publishedVersionId": "1c7210ace6aa1a1732df0eecf7a44654bfcc4d716be16fa25c94e22867ecb990"
+  "publishedVersionId": "6ce7aa06b312168f53a5480fac63a64dafee6e7d1f73d2ee8ffebeda67fe1829"
 }
