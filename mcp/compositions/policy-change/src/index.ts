@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { isIPv4 } from 'node:net'
 import { api, prepare, type Soc } from '@harness-platform/mcp/action-api'
-import { data, rows } from '@hep-extension/soc-receipt'
+import { data, rows, unpack } from '@hep-extension/soc-receipt'
 import { opnsenseAclReadback } from './approval-evidence.ts'
 import { confirmPolicyApproval, policyApprovalReceipt } from './confirmed-approval.ts'
 
@@ -219,6 +219,11 @@ function validateAclFields(fields: any[], payload: Record<string, unknown>) {
 }
 
 export function create(soc: Soc) {
+  // 通过原生连接时业务回执可以位于 MCP 文本内，读取 data 前先核对业务码。
+  function policyApi(config: any, context: any) {
+    const call = api(soc, config, context)
+    return async (...args: Parameters<typeof call>) => unpack(await call(...args))
+  }
   // 预览指纹只比对变更内容，不证明点击；原生交互和调用权限由调用方及既有运行环境负责。
   const checkApply = (value: any, config: any, requested: unknown) => {
     if (!autoDispatch(config) || value.stop !== 'apply' || !value.proceed) return value
@@ -260,7 +265,7 @@ export function create(soc: Soc) {
         if (!simple) validateChangesArray(input.changes)
         const requested = simple ? [{ deviceId: acl.deviceId, configKind: 'ACL', operation: 'ADD',
           ...(acl.policyConfigKey !== undefined ? { policyConfigKey: acl.policyConfigKey } : {}) }] : input.changes
-        const call = api(soc, config, context)
+        const call = policyApi(config, context)
         const devicesByKind = Object.fromEntries(await Promise.all([...new Set<string>(requested.map((change: any) => change.configKind))].map(async configKind => [configKind, rows(await call('ingest', 'get_ingest_dispatch_dispatchable_devices', simple ? { configKind, operation: 'ADD' } : { configKind }, true))])))
         const changes = await context.map(requested, async (change: any) => {
           const matches = devicesByKind[change.configKind].filter((device: any) => device.deviceId === change.deviceId)
@@ -299,7 +304,7 @@ export function create(soc: Soc) {
         return { ...input, changes }
       },
       async preview(value: any, config: any, context: any) {
-        const call = api(soc, config, context)
+        const call = policyApi(config, context)
         const { dispatchPreviewFingerprint: requestedDispatchPreview, ...request } = value
         value = request
         if (value.taskId) {
@@ -365,7 +370,7 @@ export function create(soc: Soc) {
       },
       async draft(value: any, config: any, context: any) {
         if (!value.proceed || value.taskId) return value
-        const call = api(soc, config, context)
+        const call = policyApi(config, context)
         let taskId: string | undefined
         try {
           const created = data(await call('ingest', 'create_admin_dispatch_task', { body: { name: value.name ?? `策略变更 ${context.runId}`, changeReason: value.changeReason ?? '用户授权的策略变更', changes: value.items.map((item: any) => item.change) } }))
@@ -383,7 +388,7 @@ export function create(soc: Soc) {
       },
       async submit(value: any, config: any, context: any) {
         if (!value.proceed) return value
-        const call = api(soc, config, context), taskId = value.taskId
+        const call = policyApi(config, context), taskId = value.taskId
         let detail = value.detail, task = value.task
         try {
           if (autoDispatch(config)) {
@@ -449,7 +454,7 @@ export function create(soc: Soc) {
         const serviceAccount = workflowAccount(config)
         if (!config.connections?.workflow || !serviceAccount) return approvalUnavailable(value)
         if (value.stage !== 'submitted' || status !== 'PENDING_APPROVAL') return { ...value, stage: 'approval-not-ready', proceed: false, recovery: approvalRecovery }
-        const call = api(soc, config, context)
+        const call = policyApi(config, context)
         const verified = await confirmPolicyApproval({
           taskId: value.taskId, task: value.task, serviceAccount,
           readWorkflow: async (operation, args) => data(await call('workflow', operation, args, true)),
@@ -462,7 +467,7 @@ export function create(soc: Soc) {
         return { ...value, ...verified, recovery: approvalRecovery }
       },
       async execute(value: any, config: any, context: any) {
-        const call = api(soc, config, context)
+        const call = policyApi(config, context)
         if (!['APPROVED', 'READY'].includes(value.task?.status)) return value
         if (autoDispatch(config) && (value.stage !== 'approved' || value.approvalObserved !== true || !value.proceed
             || !value.approvalTaskId || !value.workflowInstanceId || value.task.workflowInstanceId !== value.workflowInstanceId
@@ -473,7 +478,7 @@ export function create(soc: Soc) {
         catch (error: any) { return { ...value, stage: 'execute-unknown', message: error.message, recovery: '按原 taskId 查询，禁止再次 execute 或创建任务' } }
       },
       async observe(value: any, config: any, context: any) {
-        const call = api(soc, config, context)
+        const call = policyApi(config, context)
         try {
           const detail = data(await call('ingest', 'get_admin_dispatch_task_by_id', { id: value.taskId }, true)), task = detail.task ?? detail
           if (!autoDispatch(config)) return { ...value, task, detail, stage: value.stage === 'execute-unknown' ? value.stage : 'observed', message: value.message ?? '以 AISOC 原任务及设备明细为准；提交受理和预览不能证明设备已生效' }

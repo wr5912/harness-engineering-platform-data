@@ -8,15 +8,18 @@ const [program, mode, business, commit, ...extra] = process.argv.slice(2)
 if (!program || (mode && (mode !== '--freeze' || !business || !/^[a-f0-9]{40}$/.test(commit ?? '') || extra.length))) {
   throw new Error('用法：node mcp/shared/threat-judgement/build-split.mjs <平台程序仓> [--freeze <业务仓> <完整提交>]')
 }
-const { buildSync } = createRequire(resolve(program, 'platform/plugin/package.json'))('esbuild')
+const programRequire = createRequire(resolve(program, 'platform/plugin/package.json'))
+const { buildSync } = programRequire('esbuild')
 const source = dirname(fileURLToPath(import.meta.url))
 const compositions = resolve(source, '../../compositions')
 const factories = { 'threat-evidence': 'prepareEvidence', 'threat-judgement-submit': 'submitJudgement' }
 if (mode === '--freeze') {
-  const skillPath = 'agents/security-operations-expert/dsh/workspace/.agents/skills/threat-analysis/SKILL.md'
-  const skill = execFileSync('git', ['-C', business, 'show', `${commit}:${skillPath}`], { encoding: 'utf8' })
-  for (const entry of ['kind:"result_v2"', 'kind:"repair_v2"', '"chain_stage"', '"chain_support_refs"', 'prepare_threat_evidence({next_pending:true})']) {
-    if (!skill.includes(entry)) throw new Error(`业务提交的 Skill 缺少 ${entry}`)
+  const matrixPath = 'agents/security-operations-expert/dsh/managed/role-tool-matrix.yaml'
+  const matrix = programRequire('js-yaml').load(execFileSync('git', ['-C', business, 'show', `${commit}:${matrixPath}`], { encoding: 'utf8' }))
+  const role = matrix?.roles?.['threat-analysis']
+  if (role?.tool_name !== 'delegate_threat_analysis' || !Array.isArray(role.tools)
+      || role.tools.length !== 1 || role.tools[0] !== 'analyze_threat_incident') {
+    throw new Error('业务提交中的威胁研判角色未固定为原生单工具入口')
   }
 }
 for (const [id, factory] of Object.entries(factories)) {

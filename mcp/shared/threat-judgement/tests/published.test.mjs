@@ -26,6 +26,8 @@ test('现行发布的取证和提交包共同支持精简研判及单字段修�
     assert.ok(published?.flowDigest, `${id} 缺少现行发布制品`)
     return resolveComposition(root, published, catalog, noSoc, { published: true })
   }))
+  assert.equal(prepare.config.toolName, 'prepare_threat_evidence')
+  assert.equal(submit.config.toolName, 'submit_threat_judgement')
   assert.doesNotThrow(() => validateCompositionValue(prepare.contract, 'input', { incident_id: 'INC-20261010-000001' }))
   assert.doesNotThrow(() => validateCompositionValue(prepare.contract, 'input', { next_pending: true }))
   assert.throws(() => validateCompositionValue(prepare.contract, 'input', { incident_id: 'INC-20261010-000001', next_pending: true }))
@@ -43,9 +45,6 @@ test('现行发布的取证和提交包共同支持精简研判及单字段修�
   assert.throws(() => validate({ kind: 'result', judgement: decision }))
   assert.throws(() => validate({ kind: 'repair_v2', failed_run_id: run_id, patch: { actions: [], facts: [] } }))
 
-  const skill = await readFile(new URL('../../../../../business-agents/agents/security-operations-expert/dsh/workspace/.agents/skills/threat-analysis/SKILL.md', import.meta.url), 'utf8')
-  for (const kind of ['result_v2', 'repair_v2']) assert.ok(skill.includes(`kind:"${kind}"`), `业务 Skill 缺少 ${kind}`)
-  assert.ok(skill.includes('prepare_threat_evidence({next_pending:true})'))
   for (const { bundle } of [prepare, submit]) {
     assert.match(bundle.typescript, /threat-evidence\/typescript-v1/)
     assert.doesNotMatch(bundle.typescript, /algorithms\.generated|threat_judgement_worker\.py/)

@@ -65,8 +65,12 @@ function presentation(result: RecordValue) {
   const causes = records(result.causes).map(cause => ({ ...safeProjection(cause), support: causeSide(cause.support), refutation: causeSide(cause.refutation),
     confirmation: causeSide(cause.confirmation ?? { evidence_ids: cause.confirmation_evidence_ids }) }))
   const window = result.scope?.time?.query_window
+  const initialWindow = result.scope?.time?.initial_log_window
   const report = { kind: projected.kind, run_id: projected.run_id,
-    scope: { ...projected.scope, time: { query_window: window ? safeProjection({ from: window.from, to: window.to }) : null } },
+    scope: { ...projected.scope, time: {
+      query_window: window ? safeProjection({ from: window.from, to: window.to }) : null,
+      ...(initialWindow ? { initial_log_window: safeProjection({ from: initialWindow.from, to: initialWindow.to }) } : {}),
+    } },
     input: projected.input, items, causes, unified_conclusion: projected.unified_conclusion, business_path: safeProjection(result.business_path) }
   return { report, receipts }
 }

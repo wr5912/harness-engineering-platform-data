@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { randomUUID } from 'node:crypto'
+import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { createRequire, registerHooks } from 'node:module'
 import { tmpdir } from 'node:os'
 import { resolve } from 'node:path'
@@ -71,6 +71,8 @@ const h3cFields = [
   { fieldName: 'match', required: true, allowEmpty: false, enumValuesJson: null },
 ]
 
+const mcpReceipt = value => ({ content: [{ type: 'text', text: JSON.stringify(value) }] })
+
 function fixture({ risky = true, hard = false, altered = false, noFingerprint = false, previewBlocked = false, previewError, initialStatus = 'DRAFT', fields = [], render = '规则预览', configs = [{ value: 'ACL', inputMode: 'PARAMETERS' }], devices = [{ deviceId: change.deviceId }], controlled = false, missingWorkflow = false, lostApproval = false, approvalBody = { code: 200, success: true }, lostExecute = false, wrongReadbackId = false, changedDraftAtSubmit = false } = {}) {
   const account = 'svc_mcp_ro', taskNo = 'PDTEST-0123', instanceId = 'workflow-test', approvalId = 'approval-test'
   const runConfig = controlled ? { ...config, options: { autoApproveAndDispatch: true, workflowServiceAccount: account }, connections: { ...config.connections, ...(!missingWorkflow ? { workflow: 'workflow' } : {}) } } : config
@@ -92,12 +94,12 @@ function fixture({ risky = true, hard = false, altered = false, noFingerprint = 
       writes.push({ name, args })
       if (approvalBody?.success !== false) { status = 'APPROVED'; approvalUsed = true }
       if (lostApproval) throw new Error('审批回执超时')
-      return { content: [{ type: 'text', text: JSON.stringify(approvalBody) }] }
+      return mcpReceipt(approvalBody)
     }
     if (['get_ingest_dispatch_dispatchable_devices', 'get_admin_dispatch_task_policy_configs', 'get_admin_dispatch_task_input_fields'].includes(name)) preparation.push({ name, args })
     if (name === 'preview_admin_dispatch_task') {
       previews.push(args.body)
-      if (previewError) return { code: 601, msg: previewError }
+      if (previewError) return previewError
     }
     if (name === 'get_admin_dispatch_task_by_id' || name === 'precheck_admin_dispatch_task') taskReads.push(args.id)
     if (name === 'get_admin_dispatch_task_by_id' && status === 'DRAFT') draftReads++
@@ -128,7 +130,7 @@ function fixture({ risky = true, hard = false, altered = false, noFingerprint = 
       : name === 'submit_admin_dispatch_task' ? (status = 'PENDING_APPROVAL', {})
       : name === 'execute_admin_dispatch_task' ? (status = 'EXECUTING', {})
       : assert.fail(`未预期调用 ${name}`)
-    return { code: 200, data: result }
+    return mcpReceipt({ code: 200, data: result })
   }
   const source = lfxWorkflow(root, 'policy-change', {}, invoke)
   return { writes, calls, preparation, previews, taskReads, async run(input) {
@@ -152,10 +154,21 @@ const { sourceIp, destinationIp, ...h3cCommonValues } = h3cValues
 const addressValues = { ...h3cCommonValues, sourceAddresses: [sourceIp], destinationAddresses: [destinationIp] }
 const addressPreview = { stop: 'preview', changes: addressValues }
 
-test('本地 MCP tools/list 公布 changes 对象内的两对地址及原完整数组', async () => {
-  // 只读既有索引来定位工具名，注入本地候选合同；不调用冻结发布版，不读取业务实例状态。
-  const isolated = resolve(tmpdir(), `policy-change-discovery-${randomUUID()}`)
-  const handler = platformMcp.createMcpHandler(isolated, { servers: () => [], extension, compositionsFile: resolve(root, 'mcp/compositions.json') })
+test('本地 MCP tools/list 公布已发布版本的 changes 地址形式及原完整数组', async t => {
+  const isolated = await mkdtemp(resolve(tmpdir(), 'policy-change-discovery-'))
+  t.after(() => rm(isolated, { recursive: true, force: true }))
+  const source = resolve(root, 'mcp/compositions/policy-change')
+  const entry = JSON.parse(await readFile(resolve(source, 'composition.json'), 'utf8'))
+  const target = resolve(isolated, 'mcp/compositions/policy-change')
+  const versionPath = `versions/${entry.published.flowDigest}`
+  await mkdir(resolve(target, versionPath), { recursive: true })
+  await cp(resolve(source, versionPath, 'bundle.json'), resolve(target, versionPath, 'bundle.json'))
+  await cp(resolve(source, 'composition.json'), resolve(target, 'composition.json'))
+  const compositionsFile = resolve(isolated, 'mcp/compositions.json')
+  await writeFile(compositionsFile, JSON.stringify({ schema_version: '2.0', compositions: [
+    { id: entry.id, path: 'compositions/policy-change/composition.json' },
+  ] }))
+  const handler = platformMcp.createMcpHandler(isolated, { servers: () => [], extension: { lfxAdapter: noSoc }, compositionsFile })
   const gateway = platformMcp.createMcpGatewayFetchHandler(isolated, (action, ...args) => {
     assert.equal(action, 'compositionTools')
     return handler(action, ...args)
@@ -167,7 +180,9 @@ test('本地 MCP tools/list 公布 changes 对象内的两对地址及原完整�
   const listing = await response.json()
   assert.ok(listing.result, JSON.stringify(listing.error))
   const tool = listing.result.tools.find(tool => tool.name === 'policy_change')
-  assert.deepEqual(tool?.inputSchema, entryWorkflow.inputSchema)
+  assert.ok(tool, JSON.stringify(listing.result._meta))
+  assert.equal(tool._meta.harness.versionId, entry.publishedVersionId)
+  assert.deepEqual(tool.inputSchema, entryWorkflow.inputSchema)
   const [business, full] = tool.inputSchema.properties.changes.oneOf
   assert.equal(business.type, 'object')
   assert.equal(full.type, 'array')
@@ -283,14 +298,17 @@ test('地址数组沿用实时字段校验；合同未公布 match 子项时按 
   assert.deepEqual(liveEnum.previews, [])
   assert.deepEqual(liveEnum.writes, [])
 
-  const upstream = fixture({ controlled: true, fields: h3cFields, previewError: '当前设备不支持该 CIDR 匹配项' })
-  const blocked = await upstream.run(input)
-  assert.equal(upstream.previews.length, 1)
-  assert.deepEqual(upstream.previews[0].payload.match.source_addresses, [{ kind: 'cidr', value: changes.sourceAddresses[0] }])
-  assert.equal(blocked.items[0].status, 'blocked')
-  assert.match(blocked.items[0].error, /当前设备不支持该 CIDR 匹配项/)
-  assert.equal(blocked.dispatchPreviewFingerprint, undefined)
-  assert.deepEqual(upstream.writes, [])
+  const rejection = { code: 601, msg: '当前设备不支持该 CIDR 匹配项' }
+  for (const previewError of [rejection, mcpReceipt(rejection)]) {
+    const upstream = fixture({ controlled: true, fields: h3cFields, previewError })
+    const blocked = await upstream.run(input)
+    assert.equal(upstream.previews.length, 1)
+    assert.deepEqual(upstream.previews[0].payload.match.source_addresses, [{ kind: 'cidr', value: changes.sourceAddresses[0] }])
+    assert.equal(blocked.items[0].status, 'blocked')
+    assert.match(blocked.items[0].error, /当前设备不支持该 CIDR 匹配项/)
+    assert.equal(blocked.dispatchPreviewFingerprint, undefined)
+    assert.deepEqual(upstream.writes, [])
+  }
 })
 
 test('H3C：changes 对象与 PD20261130-0684 完整数组的 SOC 预览请求逐字段等价', async () => {
