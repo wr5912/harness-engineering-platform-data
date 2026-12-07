@@ -2,7 +2,7 @@
 
 两条排故组合各用一份包内生成物，只执行、保存和提供同一 Run 的制品，不维护报告实现。报告规则、模板与辅助模块只在 `business-agents` 的 `agents/security-operations-expert/` 编辑。冻结与在线运行不读取业务工作树，也不读取另一条组合的私有文件。
 
-[派生脚本](sync-business-renderer.mjs) 从同一个固定 Git 提交校验并读取模块、依赖与 `FAULT_REPORT_TEMPLATE_PATH`，调用业务模块的 `describeFaultReportTemplate` 生成来源。`--write` 只更新两份包内生成物，`--check` 比较生成物，不改发布资产。参数可以是含该 Git 对象的业务仓或只读来源快照。
+[派生脚本](sync-business-renderer.mjs) 从同一个固定 Git 提交校验并读取模块、依赖与 `FAULT_REPORT_TEMPLATE_PATH`，调用业务模块的 `describeFaultReportTemplate` 生成来源。使用统一环境选定的程序仓和构建依赖提取报告用到的 JSON 注入入口，同时保留报告模块、模板和来源的固定字节。每条组合可独立冻结和离线执行。`--write` 更新生成物，`--check` 逐字节核对生成物，两者均保留已有发布。参数可以是含该 Git 对象的业务仓或只读来源快照。
 
 ```sh
 node mcp/shared/fault-report-v3/sync-business-renderer.mjs <业务Git仓路径> --write <完整业务提交>

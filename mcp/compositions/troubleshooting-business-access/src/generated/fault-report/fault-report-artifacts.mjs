@@ -1,5 +1,4 @@
 import { createHash } from 'node:crypto'
-import { isIP } from 'node:net'
 import { injectJsonData } from './business-html.mjs'
 
 const faultReportSource = 'business:security-operations-expert'
@@ -50,7 +49,7 @@ const fields = new Set(`
   conjunction logic field field_name fieldName operator expected actual expected_value actual_value value
   value_type valueType expected_type actual_type outcome explanation matched supported contradicted
   conflict cause status_label business_path businessPath business_paths path_nodes pathNodes nodes edges
-  links candidate_path sections steps fromPort toPort chains fault_chains faultChains correlations common_causes commonCauses topology dispositions
+  links chains fault_chains faultChains correlations common_causes commonCauses topology dispositions
   disposition recovery_records recoveryRecords verifications verification actions action action_status
   advice suggestions records environment details_count normalized_status executionPoint code sourceTime
   source_time sourceTimeZone response_time observed_time execution_time report_generated_at blocked
@@ -101,8 +100,7 @@ function safeProjection(value) {
         const authorizationText = key === "authorization" && typeof entry === "string" && !/Bearer\s|Basic\s|api[_-]?key|token|secret|password|credential|cookie/i.test(entry)
         if (secretKey.test(key) && !authorizationText) continue
         if (key === "identity" && typeof entry === "string" && /^[\s]*[\[{]/u.test(entry)) continue
-        if (!(fields.has(key) || parent === "checks" && checkNames.has(key)
-          || parent === "candidate_path" && key === "candidates")) continue
+        if (!(fields.has(key) || parent === "checks" && checkNames.has(key))) continue
         const projected = visit(entry, depth + 1, key)
         if (projected !== undefined) output[key] = projected
       }
@@ -128,25 +126,17 @@ function scrub(value, depth = 0) {
     .replace(/((?:password|passwd|token|api[_-]?key|secret|credential|cookie)\s*[:=]\s*)(?:"[^"\r\n]*"|'[^'\r\n]*'|[^\s,;&<>]+)/gi, '$1[已隐藏]')
 }
 
-export { scrub as scrubFaultReceipt }
-
-function receiptContext(receipt) {
-  const { operation, arguments: args, started_at: startedAt } = receipt
-  const from = typeof args?.srcIp === 'string' && isIP(args.srcIp) ? args.srcIp : ''
-  const host = args?.dstIp ?? args?.ip
-  const port = args?.port
-  const hasPort = Number.isInteger(port) && port > 0 && port <= 65535
-  const family = typeof host === 'string' ? isIP(host) : 0
-  const to = family && hasPort ? `${family === 6 ? '[' + host + ']' : host}:${port}` : family ? host : ''
-  const address = [from, to].filter(Boolean).join(' → ')
-  return {
-    ...(typeof operation === 'string' && /^[a-z][a-z0-9_]{0,95}$/u.test(operation) && { operation }),
-    ...(address && { address }),
-    ...(typeof startedAt === 'string' && /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|[+-]\d{2}:?\d{2})?$/u.test(startedAt) && { startedAt }),
+// HTML 只使用同次 Run 的展示字段和已引用回执，完整结构化证据保留在 details。
+function reportTime(result) {
+  const declaredTime = result.scope?.time
+  const projectWindow = window => window ? safeProjection({ from: window.from, to: window.to }) : null
+  const time = { query_window: projectWindow(declaredTime?.query_window) }
+  if (result.kind === 'business-access' && declaredTime?.initial_log_window) {
+    time.initial_log_window = projectWindow(declaredTime.initial_log_window)
   }
+  return time
 }
 
-// HTML 只使用同次 Run 的展示字段和已引用回执，完整结构化证据保留在 details。
 function presentation(result) {
   const projected = safeProjection(result)
   const facts = records(result.items).filter(item => item.run_id === result.run_id)
@@ -196,13 +186,11 @@ function presentation(result) {
       http_status: receipt.http_status ?? null, error_code: scrub(receipt.error_code ?? null),
       response: receipt.raw == null && receipt.receipt == null ? null : content,
     }
-    return { id: receipt.id, ...receiptContext(receipt), content, truncated: false }
+    return { id: receipt.id, content, truncated: false }
   })
   const causeSide = value => ({ ...safeProjection(value), evidence_ids: Array.isArray(value?.evidence_ids) ? value.evidence_ids.filter(id => typeof id === 'string').map(id => scrub(id)) : [] })
   const causes = records(result.causes).map(cause => ({ ...safeProjection(cause), support: causeSide(cause.support), refutation: causeSide(cause.refutation),
     confirmation: causeSide(cause.confirmation ?? { evidence_ids: cause.confirmation_evidence_ids }) }))
-  const window = result.scope?.time?.query_window
-  const initialWindow = result.scope?.time?.initial_log_window
   const factIndex = new Map(items.filter(item => typeof item.id === 'string' && item.id).map(item => [item.id, item]))
   const objectKinds = new Set(['policy_checks', 'candidate_policy_checks', 'link_checks'])
   const recommendation = entry => {
@@ -222,13 +210,8 @@ function presentation(result) {
   }
   const conclusion = projected.unified_conclusion, savedConclusion = result.unified_conclusion
   const report = { kind: projected.kind, run_id: projected.run_id,
-    field_checks: [],
-    generated_at: projected.generated_at,
-    scope: { ...projected.scope, time: {
-      query_window: window ? safeProjection({ from: window.from, to: window.to }) : null,
-      ...(result.kind === 'business-access' && initialWindow
-        ? { initial_log_window: safeProjection({ from: initialWindow.from, to: initialWindow.to }) } : {}),
-    } },
+    ...(result.kind === 'business-access' ? { field_checks: [] } : {}),
+    scope: { ...projected.scope, time: reportTime(result) },
     input: projected.input, items, causes, unified_conclusion: conclusion && { ...conclusion,
       primaryRecommendation: savedConclusion?.primaryRecommendation && recommendation(savedConclusion.primaryRecommendation),
       followupRecommendations: records(savedConclusion?.followupRecommendations).map(recommendation) }, business_path: safeProjection(result.business_path) }
@@ -266,8 +249,7 @@ export function createFaultReportArtifacts(template, templateSource) {
   const standaloneCsp = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src ${scriptHashes}; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">`
 
   function renderHtml(model, title, standalone) {
-    const view = standalone ? template.replace('<html ', '<html data-fault-view="report" ') : template
-    const document = view.replace('<head>', () => `<head>${templateMetadata}${standalone ? standaloneCsp : ''}`)
+    const document = template.replace('<head>', () => `<head>${templateMetadata}${standalone ? standaloneCsp : ''}`)
       .replace('{{TITLE}}', title).replace('{{EVIDENCE_DATA}}', '[]')
     return injectJsonData(document, '__FAULT_PRESENTATION_DATA__', model)
   }
@@ -277,7 +259,7 @@ export function createFaultReportArtifacts(template, templateSource) {
     for (const receiptChars of [Infinity, 16_000, 8_000, 4_000, 2_000, 900, 0]) {
       const receipts = model.receipts.map(receipt => {
         const text = JSON.stringify(receipt.content, null, 2) ?? '未记录'
-        return text.length <= receiptChars ? receipt : { ...receipt, content: undefined, text: text.slice(0, receiptChars), truncated: true }
+        return text.length <= receiptChars ? receipt : { id: receipt.id, text: text.slice(0, receiptChars), truncated: true }
       })
       const chat = renderHtml({ ...model, receipts }, title, false)
       if (Buffer.byteLength(chat) <= 256 * 1024) return chat

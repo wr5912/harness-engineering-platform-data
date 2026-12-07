@@ -20,7 +20,8 @@ const { aliases: pinned, unresolved } = reportModuleBindings(dataRoot)
 const aliases = { ...workflowImports(programRoot).aliases, ...pinned }
 const built = await build({ entryPoints: [join(root, 'src/index.ts')], bundle: true, format: 'esm', platform: 'node', write: false, metafile: true, logLevel: 'silent', alias: aliases, external: [...unresolved.keys()] })
 assertReportModuleImports(built.metafile, unresolved)
-assert.ok(Object.keys(built.metafile.inputs).some(path => path.endsWith('src/generated/fault-report/fault-report-artifacts.mjs')))
+const reportDeps = Object.keys(built.metafile.inputs).filter(path => path.includes('src/generated/fault-report/')).map(path => path.split('/').at(-1)).sort()
+assert.deepEqual(reportDeps, ['business-html.mjs', 'fault-report-artifacts.mjs', 'index.mjs'])
 const { create, inputSchema } = await import(`data:text/javascript;base64,${Buffer.from(built.outputFiles[0].text).toString('base64')}`)
 const flow = JSON.parse(await readFile(join(root, 'flow.json'), 'utf8'))
 const config = { connections: { master: 'master', detect: 'detect', ingest: 'ingest', graph: 'graph' } }

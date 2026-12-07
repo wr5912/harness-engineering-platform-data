@@ -291,9 +291,8 @@ test('入口依赖只使用包内源码和声明的公共模块', async () => {
   shared.add(await realpath(join(packageRoot, 'src/diagnostic-context.ts')))
   shared.add(await realpath(join(programRoot, 'platform/plugin/src/mcp/action-api.ts')))
   const businessSources = new Set(await Promise.all(Object.values(pinned).map(path => realpath(path))))
-  for (const name of ['index.mjs', 'fault-report-artifacts.mjs', 'business-html.mjs']) {
-    assert.ok(Object.hasOwn(compiled.metafile.inputs, `src/generated/fault-report/${name}`))
-  }
+  const reportDeps = Object.keys(compiled.metafile.inputs).filter(path => path.startsWith('src/generated/fault-report/')).sort()
+  assert.deepEqual(reportDeps, ['business-html.mjs', 'fault-report-artifacts.mjs', 'index.mjs'].map(name => `src/generated/fault-report/${name}`))
   const inside = path => { const part = relative(canonicalRoot, path); return part === '' || part !== '..' && !part.startsWith('../') && !isAbsolute(part) }
   assert.equal(flow.metadata.hep.typescript, 'src/index.ts')
   for (const dependency of Object.keys(compiled.metafile.inputs)) {
