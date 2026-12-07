@@ -3,8 +3,8 @@
 MCP 管理的数据与资料入口。
 
 - [工具组合编排](compositions/README.md)
-- 当前组合清单通过 `hep mcp catalog` 或 `python3 mcp/validate_catalog.py --json` 从组合定义生成。
-- [组合清单校验器](validate_catalog.py)
+- 当前组合清单通过 `hep mcp catalog` 或 `node mcp/validate-catalog.mts --json` 从组合定义生成。
+- [组合清单校验器](validate-catalog.mts)
 - [共用设计资料](docs/README.md)
 - [公共测试](tests/README.md)
 - [排故报告固定业务制品生成](shared/fault-report-v3/README.md)
