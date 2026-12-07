@@ -69,11 +69,14 @@ async function digest(paths) {
   return hash.digest('hex')
 }
 const { catalog } = readCompositions(join(data, 'compositions.json'))
+const { compositionProvider } = JSON.parse(await readFile(join(directory, 'package.json'), 'utf8'))
 const workflowEntry = id => join(data, 'compositions', id, 'src', 'index.ts')
 // LFX 工厂由各自的制品装载；扩展只编译仍使用非 LFX 执行入口的工厂。
 const ids = [...new Set(catalog.compositions.flatMap(entry => [entry.draft, entry.published,
   ...(entry.versions ?? []).filter(version => version.legacyContract).map(version => version.config)])
-  .filter(config => config?.workflow && config.engine !== 'lfx').map(config => config.workflow))].sort()
+  .filter(config => config?.workflow && config.engine !== 'lfx' && (config.provider
+    ? config.provider.namespace === compositionProvider.namespace && config.provider.id === compositionProvider.id
+    : compositionProvider.lfxWorkflows.includes(config.workflow))).map(config => config.workflow))].sort()
 const { build } = programRequire('esbuild')
 const workflowDigests = Object.fromEntries(await Promise.all(ids.map(async id => {
   const own = workflowSourceDirectory(data, id)
@@ -98,10 +101,12 @@ const frameworkInputs = ['pnpm-lock.yaml', 'src/mcp/source-digest.ts', 'src/mcp/
 const sourceDigest = await digest([...fixedSources.keys(), join(programRoot, 'platform/extensions/business-module.mts'), join(directory, 'src'), join(programRoot, 'platform/extensions/fixed-source.mts'), ...ids.map(id => join(data, `compositions/${id}/src`)), fileURLToPath(import.meta.url), ...workflowCompilerInputs, join(directory, 'package.json'), ...frameworkInputs.map(path => join(programRoot, 'platform/plugin', path))])
 const output = join(data, '.local/build-cache', sourceDigest)
 const pluginFile = join(output, 'plugin.js')
+const define = { __MCP_BUILD_DIGEST__: JSON.stringify(sourceDigest), __WORKFLOW_DIGESTS__: JSON.stringify(workflowDigests),
+  __COMPOSITION_PROVIDER__: JSON.stringify(compositionProvider) }
 const compiled = await build({ absWorkingDir: programRoot, entryPoints: [join(directory, 'src/index.ts')], outfile: pluginFile,
   bundle: true, write: false, metafile: true, platform: 'node', target: 'node24', format: 'esm', packages: 'external', logLevel: 'silent',
   alias: { ...aliases, ...Object.fromEntries(extensionLeaves.map(({ specifier, file }) => [specifier, file])) },
-  define: { __MCP_BUILD_DIGEST__: JSON.stringify(sourceDigest), __WORKFLOW_DIGESTS__: JSON.stringify(workflowDigests) },
+  define,
   plugins: [{ name: 'mcp-contract', setup(builder) {
     builder.onResolve({ filter: /^@mcp\/workflows$/ }, () => ({ path: 'workflows', namespace: 'registered-workflows' }))
     builder.onLoad({ filter: /.*/, namespace: 'registered-workflows' }, () => ({ contents:
@@ -120,9 +125,10 @@ for (const { path, external } of Object.values(compiled.metafile.outputs).flatMa
   if (!platformDependencies.has(packageName)) throw new Error(`安全运营扩展引用了未声明的外部依赖：${path}；组合内部模块应随制品打包`)
 }
 // esbuild 将对象常量记为虚拟导入，静态业务导出无额外模块依赖。
+const virtualDefines = new Set(Object.keys(define).map(name => `<define:${name}>`))
 for (const { file, label } of extensionLeaves) {
   const input = compiledInputs.get(file)
-  if (!input || input.imports.some(entry => entry.path !== '<define:__WORKFLOW_DIGESTS__>')) {
+  if (!input || input.imports.some(entry => !virtualDefines.has(entry.path))) {
     throw new Error(`${label}业务模块必须为无依赖的固定导出`)
   }
 }

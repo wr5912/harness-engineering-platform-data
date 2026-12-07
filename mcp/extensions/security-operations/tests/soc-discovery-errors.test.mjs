@@ -2,10 +2,11 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 import { join } from 'node:path'
-import { reportModuleBindings } from '../../../extensions/business-module.mts'
+import { pathToFileURL } from 'node:url'
 
 const program = process.env.HARNESS_PROGRAM_ROOT
 if (!program) throw new Error('需要 HARNESS_PROGRAM_ROOT')
+const { reportModuleBindings } = await import(pathToFileURL(join(program, 'platform/extensions/business-module.mts')).href)
 const { build } = createRequire(join(program, 'platform/plugin/package.json'))('esbuild')
 const { outputFiles } = await build({ entryPoints: [join(program, 'platform/plugin/src/mcp/soc.ts')], bundle: true,
   write: false, format: 'esm', platform: 'node', nodePaths: [join(program, 'platform/plugin/node_modules')],

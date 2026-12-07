@@ -1,7 +1,13 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { businessModule, DIAGNOSTIC_EVIDENCE_IMPORT } from '../../../extensions/business-module.mts'
+
+const program = process.env.HARNESS_PROGRAM_ROOT
+if (!program) throw new Error('需要 HARNESS_PROGRAM_ROOT')
+const { businessModule, DIAGNOSTIC_EVIDENCE_IMPORT } = await import(
+  pathToFileURL(join(program, 'platform/extensions/business-module.mts')).href
+)
 
 test('按工作区登记的公开导出和内容摘要装载故障证据模块', async () => {
   const { file } = businessModule(process.env.HARNESS_ASSET_ROOT, DIAGNOSTIC_EVIDENCE_IMPORT)
