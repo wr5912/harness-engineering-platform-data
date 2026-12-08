@@ -168,8 +168,10 @@ function presentation(result) {
       sameSessionConfirmed: item.evidence?.sameSessionConfirmed === true,
       trafficEvidence: Array.isArray(item.evidence?.trafficEvidence?.hops) ? { hops: item.evidence.trafficEvidence.hops.map(() => ({})) } : undefined,
       candidatePolicies: Array.isArray(item.evidence?.candidatePolicies) ? item.evidence.candidatePolicies.map(() => ({})) : undefined },
-    request_attempts: records(item.request_attempts).filter(attempt => attempt.status === 'failed').map(attempt => ({
-      status: 'failed', name: typeof attempt.name === 'string' ? scrub(attempt.name) : undefined,
+    request_attempts: records(item.request_attempts).filter(attempt => attempt.status === 'failed'
+      || item.check === 'configuration-path' && attempt.status === 'completed').map(attempt => ({
+      id: typeof attempt.id === 'string' ? scrub(attempt.id) : undefined,
+      status: attempt.status, name: typeof attempt.name === 'string' ? scrub(attempt.name) : undefined,
       error: typeof attempt.error === 'string' ? scrub(attempt.error) : undefined,
       http_status: Number.isInteger(attempt.http_status) ? attempt.http_status : undefined,
       error_code: typeof attempt.error_code === 'string' ? scrub(attempt.error_code) : Number.isInteger(attempt.error_code) ? attempt.error_code : undefined,
@@ -193,6 +195,9 @@ function presentation(result) {
     }
     if (receipt.error) content = {
       source: receipt.serverId, operation: receipt.operation, error: scrub(receipt.error),
+      ...(receipt.arguments && { arguments: scrub(receipt.arguments) }),
+      ...(typeof receipt.stage === 'string' && { stage: scrub(receipt.stage) }),
+      ...(Number.isInteger(receipt.mcp_status) && { mcp_status: receipt.mcp_status }),
       http_status: receipt.http_status ?? null, error_code: scrub(receipt.error_code ?? null),
       response: receipt.raw == null && receipt.receipt == null ? null : content,
     }
