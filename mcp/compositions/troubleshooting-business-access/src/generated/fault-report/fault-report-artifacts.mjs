@@ -118,8 +118,20 @@ export function renderFaultChat(model, render) {
   const compact = { ...omitted, report: { ...omitted.report, unified_conclusion: conclusion } }
   const withoutIndex = withinBudget(compact)
   if (withoutIndex) return withoutIndex
+  // Preserve the topology, every check and the decision. The full report keeps the audit metadata.
+  const { incidentSummary, impactScope, rootCause, primaryRecommendation, followupRecommendations } = conclusion
+  const titleOnly = item => ({ title: item?.title })
+  const visible = { ...compact, report: { ...compact.report,
+    items: compact.report.items.map(({ execution_point, source_observations, business_result, recorded_at, node_id, ...item }) => item),
+    unified_conclusion: { incidentSummary, impactScope,
+      ...(rootCause && { rootCause: { statusCode: rootCause.statusCode, title: rootCause.title, supportingFacts: rootCause.supportingFacts } }),
+      ...(primaryRecommendation && { primaryRecommendation: titleOnly(primaryRecommendation) }),
+      followupRecommendations: records(followupRecommendations).map(titleOnly) },
+  } }
+  const visibleOnly = withinBudget(visible)
+  if (visibleOnly) return visibleOnly
   for (const limit of [768, 256, 96]) {
-    const html = withinBudget(shortenNarrative(compact, limit))
+    const html = withinBudget(shortenNarrative(visible, limit))
     if (html) return html
   }
 }
