@@ -75,6 +75,54 @@ const fields = new Set(`
   boundary text factId actionStatus evidenceStatus observedAt rawReceiptRefs
 `.trim().split(/\s+/u))
 const checkNames = new Set(['status', 'baseline', 'vulnerabilities', 'reachability', 'routine', 'deep', 'soc-state', 'alerts', 'management'])
+const chatLimit = 256 * 1024
+const narrative = new Set(['message', 'reason', 'error', 'summary', 'description', 'note', 'text', 'title', 'explanation', 'conditions',
+  'incidentSummary', 'verificationMethod', 'completionCriteria', 'risk', 'prerequisites', 'authorization'])
+
+function shortenNarrative(value, limit, key) {
+  if (typeof value === 'string' && narrative.has(key) && value.length > limit) {
+    return value.slice(0, limit).replace(/[\uD800-\uDBFF]$/u, '') + '…'
+  }
+  if (Array.isArray(value)) return value.map(entry => shortenNarrative(entry, limit, key))
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(Object.entries(value).map(([name, entry]) => [name, shortenNarrative(entry, limit, name)]))
+  }
+  return value
+}
+
+// Keep the downloadable report independent of the transport budget for the chat card.
+export function renderFaultChat(model, render) {
+  const withinBudget = value => {
+    const html = render(value)
+    return Buffer.byteLength(html) <= chatLimit ? html : undefined
+  }
+  const full = withinBudget(model)
+  if (full) return full
+  const excerpt = (receipt, limit) => {
+    const text = receipt.text ?? (typeof receipt.content === 'string' ? receipt.content : JSON.stringify(receipt.content, null, 2)) ?? ''
+    return text.length <= limit && limit !== 0 ? receipt
+      : { ...receipt, content: undefined, text: text.slice(0, limit).replace(/[\uD800-\uDBFF]$/u, ''), truncated: true }
+  }
+  const withExcerpts = limit => {
+    const { live_review: review } = model.report
+    return { report: review?.receipt ? { ...model.report, live_review: { ...review, receipt: excerpt(review.receipt, limit) } } : model.report,
+      receipts: model.receipts.map(receipt => excerpt(receipt, limit)) }
+  }
+  for (const limit of [16_000, 8_000, 4_000, 2_000, 900, 0]) {
+    const html = withinBudget(withExcerpts(limit))
+    if (html) return html
+  }
+
+  const omitted = withExcerpts(0)
+  const { evidenceRefs, recommendationLifecycle, partialFailures, ...conclusion } = omitted.report.unified_conclusion ?? {}
+  const compact = { ...omitted, report: { ...omitted.report, unified_conclusion: conclusion } }
+  const withoutIndex = withinBudget(compact)
+  if (withoutIndex) return withoutIndex
+  for (const limit of [768, 256, 96]) {
+    const html = withinBudget(shortenNarrative(compact, limit))
+    if (html) return html
+  }
+}
 
 function safeText(value) {
   return value
@@ -181,7 +229,7 @@ function presentation(result) {
       count: item.flow_summary.count, passed_count: item.flow_summary.passed_count, failed_count: item.flow_summary.failed_count } } : {}),
     ...(item.business_path ? { business_path: safeProjection(item.business_path) } : {}),
     ...Object.fromEntries(['related_devices', 'link_checks', 'policy_checks', 'candidate_policy_checks'].filter(key => Array.isArray(item[key])).map(key => [key,
-      records(item[key]).map(row => ({ ...safeProjection({ id: row.id, deviceId: row.deviceId, name: row.name, ip: row.ip, message: row.message, status: row.status, count: row.count, verdict: row.verdict, ruleId: row.ruleId }),
+      records(item[key]).map(row => ({ ...safeProjection({ id: row.id, deviceId: row.deviceId, name: row.name, ip: row.ip, message: row.message, status: row.status, count: row.count, verdict: row.verdict, ruleId: row.ruleId, ruleName: row.ruleName }),
         ...(typeof row.interface === 'string' ? { interface: scrub(row.interface) } : {}),
         ...(typeof row.object === 'string' ? { object: scrub(row.object) } : {}) }))])),
   }))
@@ -277,29 +325,18 @@ export function createFaultReportArtifacts(template, templateSource) {
     return injectJsonData(document, '__FAULT_PRESENTATION_DATA__', model)
   }
 
-  function renderChat(model, title) {
-    // 超出聊天制品上限时只摘录原始回执，保留可见结论。
-    for (const receiptChars of [Infinity, 16_000, 8_000, 4_000, 2_000, 900, 0]) {
-      const receipts = model.receipts.map(receipt => {
-        const text = JSON.stringify(receipt.content, null, 2) ?? '未记录'
-        return text.length <= receiptChars ? receipt : { ...receipt, content: undefined, text: text.slice(0, receiptChars), truncated: true }
-      })
-      const chat = renderHtml({ ...model, receipts }, title, false)
-      if (Buffer.byteLength(chat) <= 256 * 1024) return chat
-    }
-    throw new Error('排故聊天正文超过 256 KiB，未以截断业务结论交付')
-  }
-
   return function faultReportArtifacts(result) {
     if (result.kind !== 'business-access' && result.kind !== 'device-offline') throw new Error('未知排故报告类型')
     const stem = result.kind
     const title = stem === 'device-offline' ? '设备不在线排查' : '业务访问故障排查'
     const enriched = { ...result, report_template: source, generated_at: result.generated_at ?? new Date().toISOString() }
     const model = presentation(enriched)
-    return [
+    const artifacts = [
       { id: 'report', filename: `${stem}-report.html`, contentType: 'text/html; charset=utf-8', body: renderHtml(model, title, true) },
       { id: 'details', filename: `${stem}-details.json`, contentType: 'application/json', body: JSON.stringify(enriched, null, 2) },
-      { id: 'chat', filename: `${stem}-report-chat.html`, contentType: 'text/html; charset=utf-8', body: renderChat(model, title) },
     ]
+    const chat = renderFaultChat(model, compact => renderHtml(compact, title, false))
+    if (chat) artifacts.push({ id: 'chat', filename: `${stem}-report-chat.html`, contentType: 'text/html; charset=utf-8', body: chat })
+    return artifacts
   }
 }

@@ -20,6 +20,10 @@ export const toolPoolV1 = {
           permission: '现有 SOC 策略流量只读权限', transform: 'flowFacts' },
       ],
     },
+    devicePolicy: {
+      title: '设备安全策略配置和匹配记录',
+      alias: 'ingest', serverId: 'ai-soc-ingest', operation: 'get_admin_entity_data_path_policies',
+    },
     targetConnection: {
       title: '目标进程的入站 TCP 观察',
       providers: [
@@ -80,6 +84,7 @@ export const toolPoolV1 = {
 } as const
 
 export const [pathTrafficRead, pathEventRead, policyFlowRead] = toolPoolV1.checks.pathEvidence.providers
+export const devicePolicyRead = toolPoolV1.checks.devicePolicy
 export const [targetPortRead, localTargetListener] = toolPoolV1.checks.portEvidence.providers
 export const [targetConnectionRead] = toolPoolV1.checks.targetConnection.providers
 export const targetConnectionIdentity = toolPoolV1.checks.targetConnection.identity

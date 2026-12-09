@@ -2864,5 +2864,32 @@
     "flowDigest": "e0661e0fe035a9f12e8d95bf3f96496044b419664de15cf1269711c50ac899a0",
     "publishedAt": "2026-12-09T07:09:33.114Z"
   },
-  "publishedVersionId": "ceb1e97b2e896eb78915a891c9b74bd8750638a78908970274719966ee816153"
+  "publishedVersionId": "ceb1e97b2e896eb78915a891c9b74bd8750638a78908970274719966ee816153",
+  "draft": {
+    "toolName": "diagnose_business_access",
+    "title": "业务访问故障排查",
+    "description": "按冻结连接读取 SOC 状态、端口、路径和策略。路径设备的策略数据不足时读取适用的设备快照，区分规则配置和实际拒绝记录。",
+    "connectionId": "platform-compositions",
+    "readonly": true,
+    "workflow": "troubleshooting-business-access",
+    "connections": {
+      "detect": "ai-soc-detect",
+      "graph": "ai-soc-graph",
+      "master": "ai-soc-master",
+      "event": "ai-soc-event",
+      "response": "ai-soc-response",
+      "ingest": "ai-soc-ingest"
+    },
+    "options": {
+      "lookupRecent": true,
+      "fixedDependencies": [
+        {
+          "compositionId": "troubleshooting-device-offline",
+          "versionId": "efff41bb0d534becfb648ab62dd4c93e3cb5d0cdc96b59275a888e152ed1f2fd"
+        }
+      ]
+    },
+    "kind": "workflow",
+    "engine": "lfx"
+  }
 }

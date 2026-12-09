@@ -7,7 +7,8 @@ import { faultReportArtifacts } from './generated/fault-report/index.mjs'
 import { assessBusinessSupport, candidateNetworkPath, candidatePolicyFacts, enrichBusinessConclusion, flowFacts, latestState, pathFacts, policyFacts, portFacts, selectBusinessEvidence, socLocalTime } from './business-evidence.ts'
 import { buildConclusion } from '@harness-platform/security-operations/reports/conclusion.ts'
 import { diagnosticTime, candidateStates, evaluateCandidate } from '@harness-platform/security-operations/diagnostic-context.ts'
-import { eligiblePathTraffic, localTargetListener, pathEventRead, pathTrafficRead, policyFlowRead, sourceTcpAction, targetConnectionIdentity, targetConnectionRead, targetPortRead, toolPoolV1 } from './tool-pool-v1.ts'
+import { devicePolicyRead, eligiblePathTraffic, localTargetListener, pathEventRead, pathTrafficRead, policyFlowRead, sourceTcpAction, targetConnectionIdentity, targetConnectionRead, targetPortRead, toolPoolV1 } from './tool-pool-v1.ts'
+import { secPathEventReceipt, secPathLogQuery, secPathObservation, secPathRules } from './device-policy-snapshot.ts'
 import { mergePathEventDetail, projectPathTraffic } from './path-traffic.ts'
 import { targetConnectionCheck, targetConnectionPage, targetConnectionPlan, targetConnectionReceipt, targetIdentityMatches, targetSourceRef } from './target-connection.ts'
 
@@ -65,7 +66,8 @@ const candidateRules = [
   { id: 'insufficient-evidence', title: '证据不足', support: [], confirm: [], refute: [] },
 ] as const
 const allowedReads = Object.freeze({ master: ['list_soc_asset', 'get_soc_asset_by_asset_id', targetPortRead.operation, 'get_soc_asset_collection_capability', 'get_soc_asset_online_transitions', targetConnectionIdentity.sources, targetConnectionIdentity.resolve], detect: ['list_detect_alert', 'get_detect_alert_group_members'], graph: ['get_reachability_path_by_ip', 'get_reachability_acl_hit', 'get_graph_path_query', 'get_reachability_route_candidates', policyFlowRead.operation, pathTrafficRead.operation], event: [pathEventRead.operation, targetConnectionRead.operation],
-  response: [sourceTcpAction.discovery.definitions, sourceTcpAction.discovery.candidates] })
+  response: [sourceTcpAction.discovery.definitions, sourceTcpAction.discovery.candidates],
+  ingest: [devicePolicyRead.operation] })
 function readonlyMapping(frozen: Value, targetAssetId?: number, initialWindow?: Value): Record<string, [string, string, Value]> {
   const pair = { srcIp: frozen.source.ip, dstIp: frozen.target.ip }
   const connection = { ...pair, port: frozen.port, protocol: frozen.protocol }
@@ -266,7 +268,8 @@ export function create(soc: Soc) {
       if (!serverId) throw new Error(`未绑定只读连接：${alias}`)
       if (context.shared.diagnostic_loop?.denied_sources?.includes(serverId)) throw new Error('本次已收到该 SOC 来源的拒绝，保留原错误。')
       if (!(allowedReads as Value)[alias]?.includes(operation)) throw new Error('动作不在本次冻结只读能力中')
-      if (operation === targetConnectionRead.operation && serverId !== targetConnectionRead.serverId
+      if (operation === devicePolicyRead.operation && serverId !== devicePolicyRead.serverId
+        || operation === targetConnectionRead.operation && serverId !== targetConnectionRead.serverId
         || [targetConnectionIdentity.sources, targetConnectionIdentity.resolve].some(op => op === operation) && serverId !== targetConnectionIdentity.serverId
         || alias === sourceTcpAction.discovery.alias && serverId !== sourceTcpAction.serverId) {
         throw new Error(`该操作不允许切换到其他来源连接：${operation}`)
@@ -278,7 +281,8 @@ export function create(soc: Soc) {
         return soc(serverId, operation, args, AbortSignal.any([context.signal, AbortSignal.timeout(30_000)]), context.shared.connection_fingerprints[serverId])
       })
       const value = unpack(raw)
-      const receiptBody = operation === targetConnectionRead.operation ? targetConnectionReceipt(value)
+      const networkObserver = args.body?.filters?.['ocsf.device.ip']?.[0] !== args.body?.filters?.['ocsf.dst_endpoint.ip']?.[0]
+      const receiptBody = operation === targetConnectionRead.operation ? networkObserver ? secPathEventReceipt(value) : targetConnectionReceipt(value)
         : operation === sourceTcpAction.discovery.definitions ? rows(value).filter(item => item?.actionKey === sourceTcpAction.actionKey)
         : operation === sourceTcpAction.discovery.candidates ? rows(value).filter(item => item?.ip === context.shared.input.source.ip)
         : raw
@@ -311,6 +315,58 @@ export function create(soc: Soc) {
       recordProgress(context, { status: 'running', result: { kind: 'fault-evidence', items: [], raw_receipts: receipts } })
       throw error
     }
+  }
+  async function devicePolicies(devices: Value[], connection: Value, config: Value, context: Context, receipts: Value[]) {
+    if (config.connections[devicePolicyRead.alias] !== devicePolicyRead.serverId) return []
+    const checks: Value[] = []
+    for (const device of devices.slice(0, 4)) {
+      const under = (label: string, message: string, extra: Value = {}) => checks.push({
+        object: label, deviceId: device.id, status: 'unknown', message, ...extra,
+      })
+      let label = device.name || device.ip || device.id
+      try {
+        const id = Number(device.id)
+        const byIp = !assetId(id) && isIP(device.ip ?? '')
+        const data = assetId(id)
+          ? (await read('master', 'get_soc_asset_by_asset_id', { assetId: id }, config, context, receipts)).data
+          : byIp ? rows(await read('master', 'list_soc_asset', { ip: device.ip, assetType: 'firewall', pageNum: 1, pageSize: 10 }, config, context, receipts)) : []
+        const assets = (Array.isArray(data) ? data : [data]).filter(asset => asset && assetType(asset) === 'firewall'
+          && assetId(asset.assetId) && (byIp ? asset.ip === device.ip : asset.assetId === id))
+        if (assets.length !== 1 || String(assets[0].vendor).toLowerCase() !== 'h3c') continue
+        const firewall = assets[0]
+        label = [firewall.hostname || device.name || '防火墙', firewall.ip && `（${firewall.ip}）`].filter(Boolean).join('')
+        const reply = await read(devicePolicyRead.alias, devicePolicyRead.operation, { schemaName: 'acl_policy', sourceAssetId: firewall.assetId,
+          srcIp: connection.srcIp, dstIp: connection.dstIp, pageNum: 1, pageSize: 50 }, config, context, receipts)
+        const matched = secPathRules(reply.data, firewall, connection)
+        if (!matched.length) {
+          under(label, '所查设备快照中未取得匹配本次连接的已启用拒绝规则。')
+          continue
+        }
+        let log: Value | undefined
+        const time = context.shared.scope.time
+        const query = secPathLogQuery(firewall, connection, time.query_window ?? time.initial_log_window)
+        if (query && config.connections.event === targetConnectionRead.serverId) {
+          try {
+            log = (await read(targetConnectionRead.alias, targetConnectionRead.operation, query, config, context, receipts)).data
+          } catch (error: any) {
+            if (error?.persistenceFailure) throw error
+            context.signal.throwIfAborted()
+          }
+        }
+        for (const rule of matched) {
+          const hit = log && query && secPathObservation(log, firewall, connection, query, rule)
+          const prefix = `已启用的第 ${rule.ruleId} 号规则 ${rule.ruleName} 的拒绝条件匹配本次连接。`
+          under(label, prefix + (hit ? '已找到同地址、协议和端口的拒绝记录，仍需与原客户端这次访问关联。'
+            : '未取得本次连接的实际命中记录。'), { ruleId: rule.ruleId, ruleName: rule.ruleName, verdict: hit ? 'DENY_OBSERVED' : 'CONFIGURED_DENY',
+            ...(hit && { event: hit }) })
+        }
+      } catch (error: any) {
+        if (error?.persistenceFailure) throw error
+        context.signal.throwIfAborted()
+        under(label, `设备策略快照查询失败：${error.message}`)
+      }
+    }
+    return checks
   }
   async function observeTargetConnection(config: Value, context: Context) {
     const plan = targetConnectionPlan(context.shared), receipts: Value[] = []
@@ -640,6 +696,14 @@ export function create(soc: Soc) {
           const ordered = facts.business_path.complete
           const devices = ordered ? facts.devices : facts.candidate_path?.devices ?? []
           if (devices.length) {
+            const key = ordered ? 'policy_checks' : 'candidate_policy_checks'
+            const policies = async () => {
+              const checked = (facts[key] ?? []) as Value[]
+              const fallback = await devicePolicies(devices.filter((device: Value) =>
+                !checked.some(row => row.deviceId === device.id && row.status !== 'unknown')),
+              { ...connection, sourcePort: frozen.sourcePort }, config, context, receipts)
+              if (fallback.length) facts[key] = [...checked.filter(row => !fallback.some(item => item.deviceId === row.deviceId)), ...fallback]
+            }
             try {
               const acl = await read('graph', 'get_reachability_acl_hit', { ...connection, devices: devices.map((device: Value) => device.id).join(',') }, config, context, receipts)
               const policies = policyFacts(acl.data, devices, input)
@@ -648,10 +712,16 @@ export function create(soc: Soc) {
             } catch (error: any) {
               if (error?.persistenceFailure) throw error
               context.signal.throwIfAborted()
-              return store(context, 'configuration-path', 'partial', { ...facts, gaps: [...facts.gaps, { reason: `逐设备策略读取失败：${error.message}` }] }, receipts)
+              facts.gaps.push({ reason: `逐设备策略读取失败：${error.message}` })
+              await policies()
+              return store(context, 'configuration-path', 'partial', facts, receipts)
             }
+            await policies()
           }
-          return store(context, 'configuration-path', ordered || facts.candidate_path ? 'observed' : 'unknown', facts, receipts)
+          const configured = [...(facts.policy_checks ?? []), ...(facts.candidate_policy_checks ?? [])]
+            .some(row => ['CONFIGURED_DENY', 'DENY_OBSERVED'].includes(row.verdict))
+          return store(context, 'configuration-path', ordered || facts.candidate_path ? 'observed' : 'unknown', facts, receipts,
+            configured ? 'completed' : undefined)
         } catch (error: any) {
           if (error?.persistenceFailure) throw error
           context.signal.throwIfAborted()
