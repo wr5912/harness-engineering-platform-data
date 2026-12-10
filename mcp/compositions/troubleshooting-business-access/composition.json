@@ -3105,6 +3105,74 @@
         "flowDigest": "c79ff433b151a042b81592b142dfe5348a14844168c5ffbfe1aa1db7e8451d20"
       },
       "implementationDigest": "640dd37892befc107ac649f38f5a0e9f462b125657c7cf3cf3ced66b49ea74a3"
+    },
+    {
+      "versionId": "913e8190b44728e27586583ff86fe35c68cbf985e1c840b8b550b0b74c128aab",
+      "publishedAt": "2026-12-10T08:51:09.303Z",
+      "config": {
+        "toolName": "diagnose_business_access",
+        "title": "业务访问故障排查",
+        "description": "按冻结连接读取 SOC 状态、端口、路径和策略。路径设备的策略数据不足时读取适用的设备快照，区分规则配置和实际拒绝记录。",
+        "connectionId": "platform-compositions",
+        "readonly": true,
+        "implementation": "eb607407dedae4bb21874749fb1245500e0815e3d7624b174ba04586c8b48fd2",
+        "workflow": "troubleshooting-business-access",
+        "connections": {
+          "detect": "ai-soc-detect",
+          "graph": "ai-soc-graph",
+          "master": "ai-soc-master",
+          "event": "ai-soc-event",
+          "response": "ai-soc-response",
+          "ingest": "ai-soc-ingest"
+        },
+        "options": {
+          "lookupRecent": true,
+          "fixedDependencies": [
+            {
+              "compositionId": "troubleshooting-device-offline",
+              "versionId": "a1097776fae68f9e084ad9e2a4738e39f52111fca96f5d430b9784087a95c134"
+            }
+          ]
+        },
+        "kind": "workflow",
+        "engine": "lfx",
+        "flowDigest": "23e2c6dc0127d0f9c250fbae317e473a7bcfe53cd52acbf82e927ef68c117408"
+      },
+      "implementationDigest": "eb607407dedae4bb21874749fb1245500e0815e3d7624b174ba04586c8b48fd2"
+    },
+    {
+      "versionId": "f699a1936c2621eac5d9adf2a173c7a7923779fba673cc365f2cb32e60a765fb",
+      "publishedAt": "2026-12-10T08:53:50.978Z",
+      "config": {
+        "toolName": "diagnose_business_access",
+        "title": "业务访问故障排查",
+        "description": "按冻结连接读取 SOC 状态、端口、路径和策略。路径设备的策略数据不足时读取适用的设备快照，区分规则配置和实际拒绝记录。",
+        "connectionId": "platform-compositions",
+        "readonly": true,
+        "implementation": "0514d9a11388ce0206bcff87dca130da19eccc347c213272e5ccecd6f87d8f69",
+        "workflow": "troubleshooting-business-access",
+        "connections": {
+          "detect": "ai-soc-detect",
+          "graph": "ai-soc-graph",
+          "master": "ai-soc-master",
+          "event": "ai-soc-event",
+          "response": "ai-soc-response",
+          "ingest": "ai-soc-ingest"
+        },
+        "options": {
+          "lookupRecent": true,
+          "fixedDependencies": [
+            {
+              "compositionId": "troubleshooting-device-offline",
+              "versionId": "eae7f4ebc2a6aff58b0c3e121716791f839f4b564d7cd150966ca592bec07675"
+            }
+          ]
+        },
+        "kind": "workflow",
+        "engine": "lfx",
+        "flowDigest": "8c10c2141562f007cad2e218bc9434c185e84431be7226f1180cbe1ff5e15437"
+      },
+      "implementationDigest": "0514d9a11388ce0206bcff87dca130da19eccc347c213272e5ccecd6f87d8f69"
     }
   ],
   "published": {
@@ -3113,7 +3181,7 @@
     "description": "按冻结连接读取 SOC 状态、端口、路径和策略。路径设备的策略数据不足时读取适用的设备快照，区分规则配置和实际拒绝记录。",
     "connectionId": "platform-compositions",
     "readonly": true,
-    "implementation": "640dd37892befc107ac649f38f5a0e9f462b125657c7cf3cf3ced66b49ea74a3",
+    "implementation": "0514d9a11388ce0206bcff87dca130da19eccc347c213272e5ccecd6f87d8f69",
     "workflow": "troubleshooting-business-access",
     "connections": {
       "detect": "ai-soc-detect",
@@ -3128,14 +3196,14 @@
       "fixedDependencies": [
         {
           "compositionId": "troubleshooting-device-offline",
-          "versionId": "aae41f9c77ee7d51b602a57afe3a3cba047c0cd0fcc7b7563502a8d0ee8d29e5"
+          "versionId": "eae7f4ebc2a6aff58b0c3e121716791f839f4b564d7cd150966ca592bec07675"
         }
       ]
     },
     "kind": "workflow",
     "engine": "lfx",
-    "flowDigest": "c79ff433b151a042b81592b142dfe5348a14844168c5ffbfe1aa1db7e8451d20",
-    "publishedAt": "2026-12-10T07:23:31.491Z"
+    "flowDigest": "8c10c2141562f007cad2e218bc9434c185e84431be7226f1180cbe1ff5e15437",
+    "publishedAt": "2026-12-10T08:53:50.978Z"
   },
-  "publishedVersionId": "e2bdb26e0f29b24e13394f2a1f0de5364f3ab46611aae316b6c0d2ee6299bf57"
+  "publishedVersionId": "f699a1936c2621eac5d9adf2a173c7a7923779fba673cc365f2cb32e60a765fb"
 }
