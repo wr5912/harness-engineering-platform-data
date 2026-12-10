@@ -134,13 +134,30 @@ export function renderFaultChat(model, render) {
   } }
   const visibleOnly = withinBudget(visible)
   if (visibleOnly) return visibleOnly
-  const compactTools = { ...visible, report: { ...visible.report,
-    field_checks: records(visible.report.field_checks).map(row => {
-      if (row.tool !== 'owned-diagnostic' || !row.observation?.evidence) return row
-      const { evidence, ...observation } = row.observation
-      return { ...row, observation: { ...observation, evidenceInReport: true } }
-    }),
-  } }
+  const path = visible.report.business_path
+  const duplicatePath = path && visible.report.items.some(item => item.run_id === visible.report.run_id
+    && JSON.stringify(item.business_path) === JSON.stringify(path))
+  const evidenceIds = link => Array.isArray(link?.evidence_ids) ? { evidence_ids: link.evidence_ids } : undefined
+  const compactTools = {
+    ...visible,
+    receipts: visible.receipts.map(receipt => receipt.text === '' ? { ...receipt, text: undefined } : receipt),
+    report: {
+      ...visible.report,
+      ...(duplicatePath && { business_path: undefined }),
+      causes: records(visible.report.causes).map(cause => ({
+        id: cause.id, title: cause.title, status: cause.status, support: evidenceIds(cause.support),
+        refutation: evidenceIds(cause.refutation), confirmation: evidenceIds(cause.confirmation ?? cause.confirm),
+      })),
+      items: visible.report.items.map(({ raw_receipt_refs, ...item }) => ({
+        ...item, raw_receipt_refs: records(raw_receipt_refs).map(({ receipt_id, run_id }) => ({ receipt_id, run_id })),
+      })),
+      field_checks: records(visible.report.field_checks).map(row => {
+        if (row.tool !== 'owned-diagnostic' || !row.observation?.evidence) return row
+        const { evidence, ...observation } = row.observation
+        return { ...row, observation: { ...observation, evidenceInReport: true } }
+      }),
+    },
+  }
   const accepted = withinBudget(compactTools)
   if (accepted) return accepted
   for (const limit of [768, 256, 96]) {
