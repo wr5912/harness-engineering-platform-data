@@ -14,7 +14,7 @@ const row = { record: {
       source_addresses: [{ kind: 'ip', value: input.source.ip }], destination_addresses: [{ kind: 'ip', value: input.target.ip }],
       services: [{ kind: 'inline', protocol: 'tcp', source_ports: [{ kind: 'any' }], destination_ports: [{ kind: 'port', value: 444 }] }] } },
 } }
-async function path(record = row, withEvent = false) {
+async function path(record = row, withEvent = false, pagination = { complete: true, cursor: null }) {
   const calls = []
   const workflow = create(async (server, name, args) => {
     calls.push(name)
@@ -43,7 +43,7 @@ async function path(record = row, withEvent = false) {
           dst_endpoint: { ip: input.target.ip, port: 444 }, connection_info: { protocol_name: 'tcp' },
           firewall_rule: { uid: '14' }, disposition: 'Blocked' } },
       }] : []
-      return { code: 200, data: { observations, complete: true, cursor: null } }
+      return { code: 200, data: { observations, ...pagination } }
     }
     assert.fail(name)
   })
@@ -58,9 +58,18 @@ test('候选 H3C 设备的精确规则从设备快照读取，配置拒绝不算
   const { fact, calls } = await path()
   assert.ok(calls.includes('get_admin_entity_data_path_policies'))
   assert.ok(fact.candidate_policy_checks.some(item => item.ruleId === '14'
-    && /test-rule.*未取得.*命中/u.test(item.message)))
+    && /test-rule.*没找到这条规则拦截原请求的记录/u.test(item.message)))
   assert.ok(fact.atoms.every(atom => atom.predicate !== 'verified-path-event'))
   assert.ok(fact.raw_receipt_refs.length >= 4)
+  const rule = fact.candidate_policy_checks.find(check => check.ruleId === '14')
+  assert.equal(rule.firewallIp, firewall.ip)
+  assert.equal(rule.log_check.state, 'no_match')
+  assert.equal(rule.log_check.origin, 'original')
+  assert.ok(rule.log_check.from < rule.log_check.to)
+  for (const pagination of [{ complete: false, cursor: null }, { complete: true }]) {
+    const partial = (await path(row, false, pagination)).fact
+    assert.equal(partial.candidate_policy_checks.find(check => check.ruleId === '14').log_check.state, 'partial')
+  }
 })
 
 test('排除错设备快照、已停用规则和其他服务端口', async () => {
@@ -82,6 +91,6 @@ test('同设备同连接的拒绝事件可关联到规则，仍保留原客户�
   const rule = fact.candidate_policy_checks.find(check => check.ruleId === '14')
   assert.equal(rule.verdict, 'DENY_OBSERVED')
   assert.equal(rule.event.id, 'event-observed')
-  assert.match(rule.message, /仍需与原客户端这次访问关联/u)
+  assert.match(rule.message, /仍需核对是否对应原请求/u)
   assert.ok(fact.atoms.every(atom => atom.predicate !== 'verified-path-event'))
 })

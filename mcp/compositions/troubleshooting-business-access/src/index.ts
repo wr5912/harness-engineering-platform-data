@@ -342,7 +342,7 @@ export function create(soc: Soc) {
           under(label, '所查设备快照中未取得匹配本次连接的已启用拒绝规则。')
           continue
         }
-        let log: Value | undefined
+        let log: Value | undefined, logError: string | undefined
         const time = context.shared.scope.time
         const query = secPathLogQuery(firewall, connection, time.query_window ?? time.initial_log_window)
         if (query && config.connections.event === targetConnectionRead.serverId) {
@@ -351,13 +351,24 @@ export function create(soc: Soc) {
           } catch (error: any) {
             if (error?.persistenceFailure) throw error
             context.signal.throwIfAborted()
+            logError = redact(String(error?.message ?? error))
           }
         }
         for (const rule of matched) {
           const hit = log && query && secPathObservation(log, firewall, connection, query, rule)
+          const logState = hit ? 'matched' : logError ? 'failed'
+            : log?.complete === true && log.cursor === null && !log.nextCursor && log.truncated !== true && Array.isArray(log.observations) ? 'no_match'
+              : log ? 'partial' : 'unavailable'
           const prefix = `已启用的第 ${rule.ruleId} 号规则 ${rule.ruleName} 的拒绝条件匹配本次连接。`
-          under(label, prefix + (hit ? '已找到同地址、协议和端口的拒绝记录，仍需与原客户端这次访问关联。'
-            : '未取得本次连接的实际命中记录。'), { ruleId: rule.ruleId, ruleName: rule.ruleName, verdict: hit ? 'DENY_OBSERVED' : 'CONFIGURED_DENY',
+          const logResult = { matched: 'SOC 找到相关拦截记录，仍需核对是否对应原请求。',
+            no_match: 'SOC 查了这台防火墙的日志，没找到这条规则拦截原请求的记录。',
+            partial: 'SOC 返回的防火墙日志范围不全。',
+            failed: `SOC 防火墙日志查询失败。${logError ?? ''}`, unavailable: '本次可核对规则配置。' }[logState]
+          under(label, prefix + logResult, { ruleId: rule.ruleId, ruleName: rule.ruleName, firewallIp: firewall.ip,
+            verdict: hit ? 'DENY_OBSERVED' : 'CONFIGURED_DENY',
+            log_check: { source: 'SOC', origin: 'original', state: logState,
+              ...(query && { from: new Date(query.body.from).toISOString(), to: new Date(query.body.to).toISOString() }),
+              ...(logError && { reason: logError }) },
             ...(hit && { event: hit }) })
         }
       } catch (error: any) {

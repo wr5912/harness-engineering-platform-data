@@ -122,7 +122,11 @@ export function renderFaultChat(model, render) {
   const { incidentSummary, impactScope, rootCause, primaryRecommendation, followupRecommendations } = conclusion
   const titleOnly = item => ({ title: item?.title })
   const visible = { ...compact, report: { ...compact.report,
-    items: compact.report.items.map(({ execution_point, source_observations, business_result, recorded_at, node_id, ...item }) => item),
+    items: compact.report.items.map(({ execution_point, source, source_timezone, source_observations, business_result, recorded_at, node_id, candidate_path, gaps, ...item }) => ({
+      ...item,
+      ...(candidate_path && { candidate_path: { candidates: candidate_path.candidates } }),
+      ...(Array.isArray(gaps) && { gaps: [...new Set(gaps.map(gap => typeof gap === 'string' ? gap : gap?.reason).filter(Boolean))] }),
+    })),
     unified_conclusion: { incidentSummary, impactScope,
       ...(rootCause && { rootCause: { statusCode: rootCause.statusCode, title: rootCause.title, supportingFacts: rootCause.supportingFacts } }),
       ...(primaryRecommendation && { primaryRecommendation: titleOnly(primaryRecommendation) }),
