@@ -65,6 +65,7 @@ test('候选 H3C 设备的精确规则从设备快照读取，配置拒绝不算
   assert.equal(rule.firewallIp, firewall.ip)
   assert.equal(rule.log_check.state, 'no_match')
   assert.equal(rule.log_check.origin, 'original')
+  assert.equal(rule.log_check.independent_state, 'unavailable')
   assert.ok(rule.log_check.from < rule.log_check.to)
   for (const pagination of [{ complete: false, cursor: null }, { complete: true }]) {
     const partial = (await path(row, false, pagination)).fact

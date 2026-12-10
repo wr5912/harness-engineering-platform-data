@@ -250,6 +250,7 @@ function presentation(result) {
         ...(row.log_check?.source === 'SOC' && row.log_check?.origin === 'original' && { log_check: {
           origin: 'original', ...safeProjection({ source: row.log_check.source, state: row.log_check.state,
             from: row.log_check.from, to: row.log_check.to, reason: row.log_check.reason }),
+          ...(row.log_check.independent_state === 'unavailable' && { independent_state: 'unavailable' }),
         } }),
         ...(typeof row.interface === 'string' ? { interface: scrub(row.interface) } : {}),
         ...(typeof row.object === 'string' ? { object: scrub(row.object) } : {}) }))])),

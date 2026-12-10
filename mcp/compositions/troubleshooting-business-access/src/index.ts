@@ -366,7 +366,8 @@ export function create(soc: Soc) {
             failed: `SOC 防火墙日志查询失败。${logError ?? ''}`, unavailable: '本次可核对规则配置。' }[logState]
           under(label, prefix + logResult, { ruleId: rule.ruleId, ruleName: rule.ruleName, firewallIp: firewall.ip,
             verdict: hit ? 'DENY_OBSERVED' : 'CONFIGURED_DENY',
-            log_check: { source: 'SOC', origin: 'original', state: logState,
+            // 当前 H3C 候选流程只读取 SOC 已采集事件，没有独立的设备日志连接。
+            log_check: { source: 'SOC', origin: 'original', state: logState, independent_state: 'unavailable',
               ...(query && { from: new Date(query.body.from).toISOString(), to: new Date(query.body.to).toISOString() }),
               ...(logError && { reason: logError }) },
             ...(hit && { event: hit }) })
