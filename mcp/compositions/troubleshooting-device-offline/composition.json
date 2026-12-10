@@ -1909,6 +1909,29 @@
         "flowDigest": "f4d24d3247844e00d3ee9d1a3901b50bbcb45bc2125bd40315c3184136c21a02"
       },
       "implementationDigest": "0f8dbdb2817931ef232dad10ac22ae10b4ef81208b7935d39066c1d54f0272c4"
+    },
+    {
+      "versionId": "aae41f9c77ee7d51b602a57afe3a3cba047c0cd0fcc7b7563502a8d0ee8d29e5",
+      "publishedAt": "2026-12-10T07:17:27.969Z",
+      "config": {
+        "toolName": "diagnose_device_offline",
+        "title": "设备不在线排查",
+        "description": "逐轮设备可用性诊断：紧凑首屏与统一结论；五类部分失败分存（failed/unavailable/notExecuted/noData/unknownEvidence）；提议独立预算收口；建议落到责任方。只读，不探测、不写配置、不处置。",
+        "connectionId": "platform-compositions",
+        "readonly": true,
+        "implementation": "24fd05037139f8de09f817177dd7fac489e9cb48ab85ee43d06645c05a0e16d1",
+        "workflow": "troubleshooting-device-offline",
+        "connections": {
+          "detect": "ai-soc-detect",
+          "graph": "ai-soc-graph",
+          "ingest": "ai-soc-ingest",
+          "master": "ai-soc-master"
+        },
+        "kind": "workflow",
+        "engine": "lfx",
+        "flowDigest": "58ac589f14cd8de56476532408c37fa1031a09e6124694dbaddaaa45bebe8c32"
+      },
+      "implementationDigest": "24fd05037139f8de09f817177dd7fac489e9cb48ab85ee43d06645c05a0e16d1"
     }
   ],
   "published": {
@@ -1917,7 +1940,7 @@
     "description": "逐轮设备可用性诊断：紧凑首屏与统一结论；五类部分失败分存（failed/unavailable/notExecuted/noData/unknownEvidence）；提议独立预算收口；建议落到责任方。只读，不探测、不写配置、不处置。",
     "connectionId": "platform-compositions",
     "readonly": true,
-    "implementation": "0f8dbdb2817931ef232dad10ac22ae10b4ef81208b7935d39066c1d54f0272c4",
+    "implementation": "24fd05037139f8de09f817177dd7fac489e9cb48ab85ee43d06645c05a0e16d1",
     "workflow": "troubleshooting-device-offline",
     "connections": {
       "detect": "ai-soc-detect",
@@ -1927,8 +1950,8 @@
     },
     "kind": "workflow",
     "engine": "lfx",
-    "flowDigest": "f4d24d3247844e00d3ee9d1a3901b50bbcb45bc2125bd40315c3184136c21a02",
-    "publishedAt": "2026-12-10T06:42:33.084Z"
+    "flowDigest": "58ac589f14cd8de56476532408c37fa1031a09e6124694dbaddaaa45bebe8c32",
+    "publishedAt": "2026-12-10T07:17:27.969Z"
   },
-  "publishedVersionId": "dcb0c8919d2e58ec9041edf6f444d0257309b951a2537c397a6a0860fad21e15"
+  "publishedVersionId": "aae41f9c77ee7d51b602a57afe3a3cba047c0cd0fcc7b7563502a8d0ee8d29e5"
 }
