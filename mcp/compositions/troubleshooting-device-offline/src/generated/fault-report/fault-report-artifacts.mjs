@@ -246,6 +246,11 @@ function presentation(result) {
     ...(item.business_path ? { business_path: safeProjection(item.business_path) } : {}),
     ...Object.fromEntries(['related_devices', 'link_checks', 'policy_checks', 'candidate_policy_checks'].filter(key => Array.isArray(item[key])).map(key => [key,
       records(item[key]).map(row => ({ ...safeProjection({ id: row.id, deviceId: row.deviceId, name: row.name, ip: row.ip, message: row.message, status: row.status, count: row.count, verdict: row.verdict, ruleId: row.ruleId, ruleName: row.ruleName }),
+        ...(typeof row.firewallIp === 'string' && isIP(row.firewallIp) && { firewallIp: row.firewallIp }),
+        ...(row.log_check?.source === 'SOC' && row.log_check?.origin === 'original' && { log_check: {
+          origin: 'original', ...safeProjection({ source: row.log_check.source, state: row.log_check.state,
+            from: row.log_check.from, to: row.log_check.to, reason: row.log_check.reason }),
+        } }),
         ...(typeof row.interface === 'string' ? { interface: scrub(row.interface) } : {}),
         ...(typeof row.object === 'string' ? { object: scrub(row.object) } : {}) }))])),
   }))
