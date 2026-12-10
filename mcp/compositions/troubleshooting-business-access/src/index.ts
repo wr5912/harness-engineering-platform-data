@@ -360,8 +360,8 @@ export function create(soc: Soc) {
             : log?.complete === true && log.cursor === null && !log.nextCursor && log.truncated !== true && Array.isArray(log.observations) ? 'no_match'
               : log ? 'partial' : 'unavailable'
           const prefix = `已启用的第 ${rule.ruleId} 号规则 ${rule.ruleName} 的拒绝条件匹配本次连接。`
-          const logResult = { matched: 'SOC 找到相关拦截记录，仍需核对是否对应原请求。',
-            no_match: 'SOC 查了这台防火墙的日志，没找到这条规则拦截原请求的记录。',
+          const logResult = { matched: 'SOC 收集的日志中有相关拦截记录，仍需核对是否对应原请求。',
+            no_match: 'SOC 收集的日志中没找到这条规则拦截原请求的记录。',
             partial: 'SOC 返回的防火墙日志范围不全。',
             failed: `SOC 防火墙日志查询失败。${logError ?? ''}`, unavailable: '本次可核对规则配置。' }[logState]
           under(label, prefix + logResult, { ruleId: rule.ruleId, ruleName: rule.ruleName, firewallIp: firewall.ip,
