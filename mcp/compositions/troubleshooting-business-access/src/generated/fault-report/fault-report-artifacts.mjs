@@ -134,8 +134,17 @@ export function renderFaultChat(model, render) {
   } }
   const visibleOnly = withinBudget(visible)
   if (visibleOnly) return visibleOnly
+  const compactTools = { ...visible, report: { ...visible.report,
+    field_checks: records(visible.report.field_checks).map(row => {
+      if (row.tool !== 'owned-diagnostic' || !row.observation?.evidence) return row
+      const { evidence, ...observation } = row.observation
+      return { ...row, observation: { ...observation, evidenceInReport: true } }
+    }),
+  } }
+  const accepted = withinBudget(compactTools)
+  if (accepted) return accepted
   for (const limit of [768, 256, 96]) {
-    const html = withinBudget(shortenNarrative(visible, limit))
+    const html = withinBudget(shortenNarrative(compactTools, limit))
     if (html) return html
   }
 }
