@@ -53,8 +53,22 @@ export function identityBlockedChecks(blocker: NonNullable<ReturnType<typeof ide
 // 每个方法只完成画布对应的一步；没有隐藏调度循环或跨Run存储。
 export function evidenceLoop(components: Value, policy: Value, reassess: (context: any, fact: Value) => void) {
   const state = (context: Value) => context.shared.diagnostic_loop
+  const publishStage = (context: Value, stage: 'checking' | 'evaluating' | 'summarizing', check?: string) => {
+    if (!['root/execute', 'root/candidates', 'root/report', 'root/stop'].includes(context.nodeId)) return
+    context.progress.call({ ...context, nodeId: 'root/status' }, {
+      status: stage === 'summarizing' ? 'completed' : 'running',
+      result: { items: [{ schema: 'secops-fault-progress/v1', run_id: context.runId, stage, ...(check && { check }),
+        ...(Object.keys(context.shared.facts).length > 0 && { evidence_node: 'root/candidates' }) }] },
+    })
+  }
   const snapshot = (context: Value, extra: Value = {}) => ({ diagnostic_id: context.shared.diagnostic_id ?? context.runId, round: state(context).round, ...extra })
   const stop = (context: Value, reason: string) => { state(context).stop_reason = reason; return snapshot(context, { route: 'stop', reason }) }
+  const report = (config: Value, context: Value) => {
+    publishStage(context, 'summarizing')
+    const loop = state(context)
+    const result = components.loopFinalReport({ terminal: loop.stop_reason ? 'evidence-loop-stopped' : 'evidence-loop-report' }, config, context)
+    return { ...result, diagnostic_loop: structuredClone(loop) }
+  }
   const checks: Value = {
     availability: { component: 'availability', purpose: '固定版本设备可用性复用' },
     identity: { component: 'resolve', purpose: '唯一核对冻结对象' },
@@ -178,6 +192,7 @@ export function evidenceLoop(components: Value, policy: Value, reassess: (contex
       // 原子组件保留其请求/响应/解析错误；本节点不自动重试。
       loop.staged = []; loop.defer_append = true
       let result
+      publishStage(context, 'checking', pending.check)
       try { result = await components[checks[pending.check].component]({ check: pending.check }, config, context) }
       finally { loop.defer_append = false }
       loop.last = { check: pending.check, result, fact_ids: loop.staged.map((entry: Value) => entry.fact.id) }
@@ -197,6 +212,7 @@ export function evidenceLoop(components: Value, policy: Value, reassess: (contex
       state(context).staged = []
       // 平台按nodeId替换result；循环节点每次提交累计快照，不能只提交本轮。
       context.progress({ status: 'completed', result: { kind: 'fault-check', items: Object.values(context.shared.facts), causes: context.shared.causes, rounds: context.shared.rounds, diagnostic_loop: structuredClone(state(context)) } })
+      publishStage(context, 'evaluating')
       return snapshot(context, { candidates: context.shared.causes, rounds: context.shared.rounds })
     },
     loopDecision(_value: Value, config: Value, context: Value) {
@@ -291,7 +307,7 @@ export function evidenceLoop(components: Value, policy: Value, reassess: (contex
           : `受控提议未通过：${error?.message ?? error}；未执行、不自动重试`)
       }
     },
-    loopReport: (_value: Value, config: Value, context: Value) => ({ ...components.loopFinalReport({ terminal: state(context).stop_reason ? 'evidence-loop-stopped' : 'evidence-loop-report' }, config, context), diagnostic_loop: structuredClone(state(context)) }),
-    loopStop: (_value: Value, config: Value, context: Value) => ({ ...components.loopFinalReport({ terminal: state(context).stop_reason ? 'evidence-loop-stopped' : 'evidence-loop-report' }, config, context), diagnostic_loop: structuredClone(state(context)), stop_reason: state(context).stop_reason ?? '执行点或能力缺口' }),
+    loopReport: (_value: Value, config: Value, context: Value) => report(config, context),
+    loopStop: (_value: Value, config: Value, context: Value) => ({ ...report(config, context), stop_reason: state(context).stop_reason ?? '执行点或能力缺口' }),
   }
 }

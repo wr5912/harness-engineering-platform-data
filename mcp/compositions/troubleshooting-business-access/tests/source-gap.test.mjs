@@ -5,7 +5,7 @@ globalThis.fetch = () => { throw new Error('零上游fixture') }
 const config = { connections: { master: 'm', detect: 'd', graph: 'g' } }
 const input = { source: { ip: '172.16.138.226' }, target: { ip: '172.16.1.160' }, protocol: 'tcp', port: 8834 }
 function fixture() {
-  const calls = []
+  const calls = [], progress = []
   const soc = async (_c, operation, args) => {
     calls.push({ operation, args })
     if (operation === 'list_soc_asset') {
@@ -20,11 +20,12 @@ function fixture() {
   soc.fingerprint = id => `f:${id}`
   const workflow = create(soc)
   const shared = workflow.prepare(input, config, new AbortController().signal)
-  const context = nodeId => ({ runId: 'run-src-gap', nodeId, signal: new AbortController().signal, shared, progress() {}, call: fn => fn() })
-  return { workflow, shared, calls, context }
+  const context = nodeId => ({ runId: 'run-src-gap', nodeId, signal: new AbortController().signal, shared,
+    progress(value) { progress.push({ nodeId: this.nodeId, value }) }, call: fn => fn() })
+  return { workflow, shared, calls, context, progress }
 }
 test('源台账无匹配不阻断已唯一目标的身份、状态与监听只读检查，源缺口保留 unknown', async () => {
-  const { workflow, shared, calls, context } = fixture()
+  const { workflow, shared, calls, context, progress } = fixture()
   const resolved = await workflow.components.resolve(input, config, context('root/resolve'))
   assert.equal(resolved.ready, true)
   assert.equal(resolved.identity.source, false)
@@ -49,6 +50,10 @@ test('源台账无匹配不阻断已唯一目标的身份、状态与监听只�
   const state = Object.values(shared.facts).find(fact => fact.check === 'target-soc-state')
   assert.ok(state, '目标状态事实必须产生')
   assert.ok(calls.some(call => call.operation === 'get_soc_asset_by_asset_id'))
+  assert.deepEqual(progress.filter(event => event.nodeId === 'root/status').map(({ value }) =>
+    value.result.items.map(item => [item.run_id, item.stage, item.check ?? null]).flat()),
+  [['run-src-gap', 'checking', 'path'], ['run-src-gap', 'evaluating', null],
+    ['run-src-gap', 'checking', 'targetState'], ['run-src-gap', 'evaluating', null]])
   // 源端口/监听目标检查仍可用，且不要求源身份
   const next = workflow.components.loopDecision({}, config, context('root/decision'))
   assert.ok(['rule', 'proposal', 'stop', 'sufficient'].includes(next.route))
