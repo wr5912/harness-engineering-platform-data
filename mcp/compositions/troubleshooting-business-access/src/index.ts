@@ -1,5 +1,5 @@
 import { isIP } from 'node:net'
-import { alertWindow, endpointIdentities, endpointVerificationNeeded, evidenceLoop, identityBlocker, identityBlockedChecks } from './evidence-loop.ts'
+import { addressOnlyEvidence, alertWindow, endpointIdentities, endpointVerificationNeeded, evidenceLoop, identityBlocker, identityBlockedChecks } from './evidence-loop.ts'
 import { controlledDiagnosticProposal } from '@harness-platform/security-operations/controlled-diagnostic-proposal.ts'
 import { businessConfirmCriteria, normalizeDiagnosticAtoms } from '@harness-platform/security-operations/diagnostic-atoms.ts'
 import { unpack, rows, type Soc } from '@harness-platform/security-operations/action-api.ts'
@@ -752,8 +752,7 @@ export function create(soc: Soc) {
           reason: '按本次目标和端口查询现有 SOC 监听证据。实例承接目标地址时还可读取本机监听；其他情况下以实际取得的目标回执为准。' }
         if (!endpointVerificationNeeded(shared)) return store(context, 'endpointVerification', 'not_checked', { message: '当前证据未触发端点补证。' })
         const identity = endpointIdentities(Object.values<Value>(shared.facts))?.source
-        const exactAddress = identity?.status === 'not_found' && identity.requested?.ip === request.source.ip
-          && request.source.assetId === undefined && !identity.secondary_address_conflicts?.length
+        const exactAddress = addressOnlyEvidence(identity, request.source)
         if (shared.assets.source?.ip === request.source.ip && assetId(shared.assets.source.assetId) || exactAddress) {
           try {
             const actions = rows(await read(alias, definitions, {}, config, context, receipts))

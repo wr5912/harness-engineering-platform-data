@@ -17,16 +17,25 @@ export function endpointIdentities(facts: Value[]) {
   return facts.findLast(fact => fact.check === 'unique-endpoints')?.endpoint_identities
 }
 
+// IP 型只读入口可使用冻结地址；资产型入口仍须使用已核对的资产身份。
+export function addressOnlyEvidence(identity: Value | undefined, requested: Value | undefined) {
+  return ['not_found', 'failed'].includes(identity?.status) && !!requested?.ip
+    && requested.assetId === undefined && identity?.requested?.ip === requested.ip
+    && !identity.secondary_address_conflicts?.length
+}
+
 export function endpointVerificationNeeded(shared: Value) {
   const request = shared.scope.requested
   const facts = Object.values<Value>(shared.facts)
+  const identities = endpointIdentities(facts)
   const port = facts.findLast(item => item.check === 'portEvidence')
-  const target = endpointIdentities(facts)?.target
-  const addressOnly = target?.status === 'not_found' && request.target.assetId === undefined && !target.secondary_address_conflicts?.length
-  const currentPortCheck = !shared.scope.time?.query_window && port?.execution_status === 'completed'
+  const addressOnly = addressOnlyEvidence(identities?.target, request.target)
+  const source = !!shared.assets.source || addressOnlyEvidence(identities?.source, request.source)
+  const currentPortCheck = port && ['completed', 'failed'].includes(port.execution_status)
   const conflicts = shared.causes.some((cause: Value) => ['policy-block', 'service-not-listening'].includes(cause.id) && cause.status === 'conflict')
-  return request.protocol === 'tcp' && (addressOnly || currentPortCheck || port?.status_detail === 'NO_RECORD' || conflicts
-    || !!port && !shared.scope.time?.query_window && shared.causes.some((cause: Value) => cause.id === 'policy-block' && cause.status === 'supported'))
+  return request.protocol === 'tcp' && !shared.scope.time?.query_window
+    && (addressOnly || currentPortCheck || conflicts || source && !!shared.assets.target
+      || port && shared.causes.some((cause: Value) => cause.id === 'policy-block' && cause.status === 'supported'))
 }
 
 const endpointVerificationAvailable = (shared: Value, config: Value) =>
@@ -101,8 +110,7 @@ export function evidenceLoop(components: Value, policy: Value, reassess: (contex
     if (context.shared.assets[side]) return true
     const requested = context.shared.scope.requested[side]
     const identity = endpointIdentities(Object.values<Value>(context.shared.facts))?.[side]
-    return identity?.status === 'not_found' && requested?.assetId === undefined && !!requested?.ip
-      && identity.requested?.ip === requested.ip && !identity.secondary_address_conflicts?.length
+    return addressOnlyEvidence(identity, requested)
   }
   const addressPairReady = (context: Value) => sides.every(side => addressReady(side, context))
   const historicalTrafficReady = (context: Value) => {

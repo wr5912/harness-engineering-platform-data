@@ -128,6 +128,20 @@ test('a single matching source is eligible, duplicate exact matches leave the so
   assert.equal(disabled.calls.length, 1)
 })
 
+test('台账查询失败后仍获取原请求的独立来源和源端候选', async () => {
+  const f = fixture({ candidates: [{ mode: 'device', value: 'current-source-action', ip: input.source.ip }] })
+  f.shared.assets = {}
+  f.shared.facts = { identity: { id: 'identity', check: 'unique-endpoints',
+    endpoint_identities: { source: { status: 'failed', requested: input.source }, target: { status: 'failed', requested: input.target } } } }
+  f.shared.diagnostic_loop.last = { check: 'identity', result: { ready: false } }
+  assert.equal(f.invoke('loopDecision').check, 'path')
+  f.shared.facts.port = { id: 'port', check: 'portEvidence', execution_status: 'failed' }
+  const verified = await f.invoke('endpointVerification')
+  assert.equal(verified.endpoint_verification.source.status, 'AUTHORIZATION_REQUIRED')
+  assert.deepEqual(f.calls.map(call => call.operation), ['get_resp_action_defs', 'get_resp_actions_target_candidates'])
+  assert.deepEqual(f.shared.assets, {})
+})
+
 test('an exact source inventory miss can consult the dynamically registered SOC action directory', async () => {
   const source = { mode: 'device', value: 'current-source-action', ip: input.source.ip }
   const f = fixture({ candidates: [source] })
