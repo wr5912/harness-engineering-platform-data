@@ -365,9 +365,13 @@ export function createFaultReportArtifacts(template, templateSource) {
     + `<meta name="report-template-sha256" content="${source.sha256}">`
   const scriptHashes = [renderer, runtime].map(script => `'sha256-${hash(script, 'base64')}'`).join(' ')
   const standaloneCsp = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src ${scriptHashes}; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">`
+  // The fixed styles in the chat use the same rules, without whitespace around rule delimiters.
+  const chatTemplate = template.replace(/(<style>)([\s\S]*?)(<\/style>)/u, (_, open, css, close) =>
+    open + css.replace(/("(?:[^"\\]|\\[\s\S])*"|'(?:[^'\\]|\\[\s\S])*')|[\t \r\n]*([{};])[\t \r\n]*/gu,
+      (_match, quoted, delimiter) => quoted ?? delimiter) + close)
 
   function renderHtml(model, title, standalone) {
-    const view = standalone ? template.replace('<html ', '<html data-fault-view="report" ') : template
+    const view = standalone ? template.replace('<html ', '<html data-fault-view="report" ') : chatTemplate
     const document = view.replace('<head>', () => `<head>${templateMetadata}${standalone ? standaloneCsp : ''}`)
       .replace('{{TITLE}}', title).replace('{{EVIDENCE_DATA}}', '[]')
     return injectJsonData(document, '__FAULT_PRESENTATION_DATA__', model)
