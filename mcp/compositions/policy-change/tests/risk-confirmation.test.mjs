@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { createRequire, registerHooks } from 'node:module'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { resolve } from 'node:path'
+import { join, resolve } from 'node:path'
 import test from 'node:test'
 import { pathToFileURL } from 'node:url'
 
@@ -11,6 +12,7 @@ const plugin = resolve(process.env.HARNESS_PROGRAM_ROOT, 'platform/plugin')
 const mcp = `${plugin}/src/mcp`
 const { lfxWorkflow } = await import(`${mcp}/lfx-runtime.ts`)
 const { loadLfxBundle } = await import(`${mcp}/lfx-assets.ts`)
+const { workflowRuns } = await import(`${mcp}/workflow-runs.ts`)
 const esmUrl = source => 'data:text/javascript;base64,' + Buffer.from(source).toString('base64')
 
 // 与平台 MCP 测试同样用 esbuild 装载程序源码；内存加载，不构建或改动运行中的平台。
@@ -71,7 +73,7 @@ const h3cFields = [
   { fieldName: 'match', required: true, allowEmpty: false, enumValuesJson: null },
 ]
 
-function fixture({ risky = true, hard = false, altered = false, noFingerprint = false, previewBlocked = false, previewError, initialStatus = 'DRAFT', fields = [], render = '规则预览', configs = [{ value: 'ACL', inputMode: 'PARAMETERS' }], devices = [{ deviceId: change.deviceId }], controlled = false, missingWorkflow = false, lostApproval = false, approvalBody = { code: 200, success: true }, lostExecute = false, wrongReadbackId = false, changedDraftAtSubmit = false } = {}) {
+function fixture({ risky = true, hard = false, altered = false, noFingerprint = false, previewBlocked = false, previewError, initialStatus = 'DRAFT', fields = [], render = '规则预览', configs = [{ value: 'ACL', inputMode: 'PARAMETERS' }], devices = [{ deviceId: change.deviceId }], controlled = false, missingWorkflow = false, lostApproval = false, approvalBody = { code: 200, success: true }, lostExecute = false, wrongReadbackId = false, changedDraftAtSubmit = false, wrapReceipt = value => value } = {}) {
   const account = 'svc_mcp_ro', taskNo = 'PDTEST-0123', instanceId = 'workflow-test', approvalId = 'approval-test'
   const runConfig = controlled ? { ...config, options: { autoApproveAndDispatch: true, workflowServiceAccount: account }, connections: { ...config.connections, ...(!missingWorkflow ? { workflow: 'workflow' } : {}) } } : config
   let approvalUsed = false
@@ -79,6 +81,7 @@ function fixture({ risky = true, hard = false, altered = false, noFingerprint = 
   const writes = []
   const calls = []
   const preparation = []
+  const progress = []
   const previews = []
   const taskReads = []
   const draft = { task: { id: 123, status: 'DRAFT' }, changes: [change] }
@@ -97,7 +100,7 @@ function fixture({ risky = true, hard = false, altered = false, noFingerprint = 
     if (['get_ingest_dispatch_dispatchable_devices', 'get_admin_dispatch_task_policy_configs', 'get_admin_dispatch_task_input_fields'].includes(name)) preparation.push({ name, args })
     if (name === 'preview_admin_dispatch_task') {
       previews.push(args.body)
-      if (previewError) return { code: 601, msg: previewError }
+      if (previewError) return wrapReceipt({ code: 601, msg: previewError })
     }
     if (name === 'get_admin_dispatch_task_by_id' || name === 'precheck_admin_dispatch_task') taskReads.push(args.id)
     if (name === 'get_admin_dispatch_task_by_id' && status === 'DRAFT') draftReads++
@@ -128,15 +131,26 @@ function fixture({ risky = true, hard = false, altered = false, noFingerprint = 
       : name === 'submit_admin_dispatch_task' ? (status = 'PENDING_APPROVAL', {})
       : name === 'execute_admin_dispatch_task' ? (status = 'EXECUTING', {})
       : assert.fail(`未预期调用 ${name}`)
-    return { code: 200, data: result }
+    return wrapReceipt({ code: 200, data: result })
   }
   const source = lfxWorkflow(root, 'policy-change', {}, invoke)
-  return { writes, calls, preparation, previews, taskReads, async run(input) {
+  async function prepare(input) {
     const workflow = source.native.resolve ? (await source.native.resolve(runConfig)).workflow : source
-    input = compositionInput(input)
+    const validated = compositionInput(input)
     const signal = AbortSignal.timeout(60000)
-    const shared = await workflow.prepare(input, runConfig, signal)
-    return workflow.execute(input, runConfig, { signal, shared, runId: 'test-no-soc', call: fn => fn(), map: (items, fn) => Promise.all(items.map(fn)), progress() {} })
+    const shared = await workflow.prepare(validated, runConfig, signal)
+    return { workflow, validated, signal, shared }
+  }
+  return { writes, calls, preparation, previews, taskReads, progress, async run(input) {
+    const { workflow, validated, signal, shared } = await prepare(input)
+    return workflow.execute(validated, runConfig, { signal, shared, runId: 'test-no-soc', call: fn => fn(), map: (items, fn) => Promise.all(items.map(fn)),
+      progress(value) { progress.push({ node: this.nodeId, ...value }) },
+    })
+  }, async storedRun(input, directory) {
+    const { workflow, validated, shared } = await prepare(input)
+    return workflowRuns(directory).start({ config: runConfig, input: validated, catalog: {}, version: {}, executionId: randomUUID(),
+      compositionId: 'policy-change' }, { ...workflow, responseMode: 'complete' },
+    ctx => workflow.execute(validated, runConfig, ctx), async () => shared)
   } }
 }
 const previewInput = { stop: 'preview', changes: [change] }
@@ -272,6 +286,23 @@ test('同一 changes 入口组装 IP/CIDR 四种组合，保留地址、掩码�
   }
   assert.equal(f.previews.length, 5)
   assert.deepEqual(f.writes, [])
+})
+
+test('真实工具的文本或结构化封装保留原参数反馈和正常预览', async () => {
+  for (const wrapReceipt of [
+    value => ({ isError: false, content: [{ type: 'text', text: JSON.stringify(value) }] }),
+    value => ({ isError: false, structuredContent: value }),
+  ]) {
+    const f = fixture({ fields: h3cFields, risky: false, wrapReceipt })
+    const invalid = { stop: 'preview', changes: { ...h3cValues, positionMode: 'FIRST' } }
+    await assert.rejects(f.run(invalid), /不在当前枚举中：position_mode/u)
+    assert.deepEqual(f.progress.find(row => row.parameterIssue)?.parameterIssue.allowedValues, ['LAST'])
+    assert.equal(f.calls.length, 3)
+    const valid = await f.run(objectPreview)
+    assert.equal(valid.items[0].status, 'ready')
+    assert.equal(f.calls.length, 7)
+    assert.deepEqual(f.writes, [])
+  }
 })
 
 test('地址数组沿用实时字段校验；合同未公布 match 子项时按 SOC 预检结果停止', async () => {
@@ -465,6 +496,97 @@ test('changes 对象的形状或设备合同不成立时，停在参数准备且
     await assert.rejects(f.run({ stop: 'apply', name: 'outer-title', changes }), expected)
     assert.equal(f.calls.includes('get_admin_dispatch_task_input_fields'), fieldsCalled)
     assert.ok(!f.calls.includes('preview_admin_dispatch_task'))
+    assert.deepEqual(f.writes, [])
+  }
+})
+
+test('同次实时校验可返回必填、枚举和格式证据，仍停在原失败节点', async () => {
+  const { ruleName, ...missingName } = h3cValues
+  const scoped = { deviceId: h3cValues.deviceId, configKind: 'ACL', operation: 'ADD', policyConfigKey: 'ACL', itemIndex: 0 }
+  const pattern = h3cFields.find(field => field.fieldName === 'rule_name').validationPattern
+  for (const [changes, error, issue] of [
+    [missingName, /缺少策略参数：rule_name/u, { kind: 'required', field: 'rule_name', inputPath: ['changes', 'ruleName'], pattern }],
+    [{ ...h3cValues, action: 'reject' }, /不在当前枚举中：action/u, { kind: 'enum', field: 'action', inputPath: ['changes', 'action'], allowedValues: ['permit', 'deny'] }],
+    [{ ...h3cValues, ruleName: '含空格的 规则名' }, /不符合当前格式：rule_name/u, { kind: 'format', field: 'rule_name', inputPath: ['changes', 'ruleName'], pattern }],
+  ]) {
+    const f = fixture({ fields: h3cFields, risky: false })
+    await assert.rejects(f.run({ stop: 'preview', changes }), error)
+    const evidence = f.progress.filter(row => row.parameterIssue)
+    assert.deepEqual(evidence.map(row => [row.node, row.parameterIssue]), [
+      ['root/resolve', { schemaVersion: 1, ...scoped, ...issue }],
+    ])
+    assert.ok(f.progress.some(row => row.node === 'root/resolve' && row.status === 'failed'))
+    assert.equal(f.preparation.filter(row => row.name === 'get_admin_dispatch_task_input_fields').length, 1)
+    assert.deepEqual([f.previews, f.writes], [[], []])
+  }
+})
+
+test('策略参数证据随失败运行回执保留，不把预览变成成功', async t => {
+  const directory = mkdtempSync(join(tmpdir(), 'policy-validation-run-'))
+  assert.equal(resolve(directory, '..'), resolve(tmpdir()))
+  t.after(() => rmSync(directory, { recursive: true, force: true }))
+  const input = { stop: 'preview', changes: { ...h3cValues, positionMode: 'FIRST' } }
+  const f = fixture({ fields: h3cFields, risky: false })
+  const run = await f.storedRun(input, directory)
+  assert.match(run.run_id, /^run-/u)
+  assert.equal(run.status, 'failed')
+  assert.deepEqual(run.input, input)
+  assert.equal(run.result, undefined)
+  assert.match(run.error, /不在当前枚举中：position_mode/u)
+  assert.equal(run.nodes['root/resolve'].status, 'failed')
+  assert.deepEqual(run.nodes['root/resolve'].parameterIssue.allowedValues, ['LAST'])
+  assert.equal(run.metrics.requests, 3)
+  assert.deepEqual([f.previews, f.writes], [[], []])
+})
+
+test('完整变更按原数组位置和配置键返回参数反馈，配置未绑定或写入请求不附补正选项', async () => {
+  const changeOf = (payload, policyConfigKey = 'ROUTE') => ({
+    deviceId: change.deviceId, configKind: 'ROUTE', operation: 'MODIFY', targetExternalId: 'fixture-route',
+    ...(policyConfigKey ? { policyConfigKey } : {}), payload,
+  })
+  const config = { configs: [{ value: 'ROUTE', inputMode: 'PARAMETERS' }], fields: [
+    { fieldName: 'metric', required: true, enumValuesJson: '[10,20]' },
+  ] }
+  const f = fixture(config)
+  await assert.rejects(f.run({ stop: 'preview', changes: [changeOf({ metric: 10 }), changeOf({ metric: 30 })] }), /不在当前枚举中：metric/u)
+  assert.deepEqual(f.progress.find(row => row.parameterIssue)?.parameterIssue, {
+    schemaVersion: 1, deviceId: change.deviceId, configKind: 'ROUTE', operation: 'MODIFY', policyConfigKey: 'ROUTE', itemIndex: 1,
+    inputPath: ['changes', 1, 'payload', 'metric'], kind: 'enum', field: 'metric', allowedValues: [10, 20],
+  })
+  assert.deepEqual([f.previews, f.writes], [[], []])
+  for (const [stop, key] of [['preview', null], ['apply', 'ROUTE']]) {
+    const unchanged = fixture(config)
+    await assert.rejects(unchanged.run({ stop, changes: [changeOf({ metric: 30 }, key)] }), /不在当前枚举中：metric/u)
+    assert.equal(unchanged.progress.some(row => row.parameterIssue), false)
+    assert.deepEqual([unchanged.previews, unchanged.writes], [[], []])
+  }
+})
+
+test('反馈只提供同时满足实时枚举和格式的值，无交集时保留原拒绝', async () => {
+  const changes = { ...h3cValues, action: 'reject' }
+  for (const [validationPattern, expected] of [['^deny$', ['deny']], ['^other$', undefined]]) {
+    const fields = h3cFields.map(field => field.fieldName === 'action' ? { ...field, validationPattern } : field)
+    const f = fixture({ fields })
+    await assert.rejects(f.run({ stop: 'preview', changes }), /不在当前枚举中：action/u)
+    const feedback = f.progress.filter(row => row.parameterIssue)
+    assert.equal(feedback.length, expected ? 1 : 0)
+    assert.deepEqual(feedback[0]?.parameterIssue.allowedValues, expected)
+    assert.deepEqual([f.previews, f.writes], [[], []])
+  }
+})
+
+test('正常、损坏合同和不可安全展示的枚举不产生补正提示', async () => {
+  for (const [fields, expected] of [[h3cFields, null],
+    [h3cFields.map(field => field.fieldName === 'action' ? { ...field, enumValuesJson: 'null' } : field), /无法核实实时 ACL 字段枚举/u],
+    [h3cFields.map(field => field.fieldName === 'action' ? { ...field, enumValuesJson: '[{"text":"非标量选项"}]' } : field), /不在当前枚举中：action/u]]) {
+    const f = fixture({ fields })
+    if (expected) await assert.rejects(f.run(objectPreview), expected)
+    else {
+      const result = await f.run(objectPreview)
+      assert.equal(result.items[0].status, 'ready')
+      assert.equal(f.calls.length, 4)
+    }
+    assert.equal(f.progress.some(row => row.parameterIssue), false)
     assert.deepEqual(f.writes, [])
   }
 })

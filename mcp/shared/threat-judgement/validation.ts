@@ -211,7 +211,25 @@ function normalizeAuthFact(fact: Value, evidence: Value, field: string) {
   fact.fact = match[1] + '，' + match[4]
 }
 
-export function validateJudgement(input: Value, evidence: Value) {
+function validateSecondary(secondary: Value, verdict: string, references: Value[], claims: Value[], verify: (ref: Value, field: string, keys: string[]) => void) {
+  const label = 'secondary_findings'
+  requireRule(verdict === '真实告警', `${label} 只适用于真实告警；其他结论请省略该项`)
+  requireRule(exact(secondary, ['type', 'description']) && readable(secondary.type) && readable(secondary.description),
+    `${label} 的类型或说明无效；请写具体行为和判断依据`)
+  requireRule(references.length, `${label} 缺少直接支持该发现的证据编号；请填写 secondary.evidence_refs`)
+  for (const ref of references) {
+    verify(ref, label, ['source', 'field', 'value'])
+    requireRule(nonempty(ref.value) && !ref.field.split(/[.\[\]]+/u).some((key: string) => declarationKeys.test(key)),
+      `${label} 的引用必须是非空观察证据，不能只引用规则、分类或结论字段`)
+  }
+  requireRule(claims.some(claim => references.every(ref => claim.evidence.some((cited: Value) =>
+    cited.source === ref.source && cited.field === ref.field))),
+  `${label} 的证据未对应同一条支持主张；请在描述该发现的 claims 项中引用这些编号`)
+  requireRule(references.some(ref => ['graph', 'edr_detail', 'threat_intel'].includes(ref.source)),
+    `${label} 自身的引用缺少关联图、终端明细或威胁情报证据`)
+}
+
+export function validateJudgement(input: Value, evidence: Value, secondaryEvidence: Value[] = []) {
   const output = structuredClone(input)
   const snapshot = evidence.event_snapshot
   const target = snapshot.judgement_target
@@ -250,11 +268,7 @@ export function validateJudgement(input: Value, evidence: Value) {
     for (const ref of claim.evidence) verify(ref, field, ['source', 'field', 'value'])
     supporting.push(...claim.evidence)
   }
-  if (secondary !== null) {
-    requireRule(verdict === '真实告警' && exact(secondary, ['type', 'description']) && readable(secondary.type) && readable(secondary.description) &&
-      /攻击|爆破|扫描|探测|侦察|注入|利用|载荷|植入|恶意|脚本|木马|后门|失陷|沦陷|入侵|横向|远程服务|执行|下载|外联|回连|凭据|持久化|提权|窃取|控制|篡改|破坏|泄露|C2|信标/u.test(secondary.type) &&
-      supporting.some(ref => ['graph', 'edr_detail', 'threat_intel'].includes(ref.source)), 'secondary_findings 缺少行为语义或五源证据')
-  }
+  if (secondary !== null) validateSecondary(secondary, verdict, secondaryEvidence, claims, verify)
   if (primary.result === '支持') {
     requireRule(supporting.some(ref => primaryBehavior(evidence, ref)), 'key_claims 缺少主实体锚点或关联活动段的行为证据')
     requireRule(target.claim_family !== 'entity_relation' || supporting.some(ref => stableRelation(evidence, ref)), 'key_claims 缺少具有稳定依据的实体关系证据')

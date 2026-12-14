@@ -381,7 +381,12 @@ const detail = {
   actions: list(shape({ action: text, target_ref: { type: 'string', pattern: '^T[0-9]{3}$' },
     priority: { type: 'string', enum: ['P1', 'P2', 'P3'] }, reason: text }), 2),
   attack_stage: text, technique: text, technique_name: text, uncertainty: text,
-  secondary: shape({ type: text, description: text }),
+  secondary: shape({
+    type: { ...text, description: '具体观察到的独立行为，自然语言描述，不依赖固定关键词。' },
+    description: { ...text, description: '说明同案观察及其为何是独立发现。' },
+    evidence_refs: { ...list(evidenceRef, 6), minItems: 1, uniqueItems: true,
+      description: '填写其他攻击发现时必带；直接支撑该发现的同案冻结编号，同在描述该发现的一条 claims[].refs 中。至少一项来自关联图、终端明细或威胁情报。' },
+  }, ['type', 'description']),
 }
 const decisionSchema = shape({
   verdict: { type: 'string', enum: ['真实告警', '误报', '可疑'] },
@@ -485,8 +490,22 @@ export function limitModelEvidence(result: Value) {
   }, evidence_references: [], target_references: [] }
 }
 
+function restoreSecondary(secondary: Value | undefined, evidence: Value, reference: (ref: string, field: string) => Value) {
+  if (secondary == null) return { findings: null, references: [] }
+  const { type, description, evidence_refs: refs } = secondary
+  if (refs !== undefined && (!Array.isArray(refs) || refs.length < 1 || refs.length > 6 ||
+    new Set(refs).size !== refs.length || !refs.every(ref => typeof ref === 'string' && /^R[0-9]{3}$/u.test(ref)))) {
+    throw new Error('secondary_findings 的 evidence_refs 必须是 1–6 个不同的冻结证据编号')
+  }
+  return { findings: { type, description }, references: (refs ?? []).map((ref: string) => {
+    const { source, field } = reference(ref, 'secondary_findings')
+    return { source, field, value: resolveEvidence(evidence?.[source], field) }
+  }) }
+}
+
 export function restoreEvidenceValues(snapshot: Value, outcome: Value, frozen?: Value) {
-  if (snapshot.route !== 'full' || !['result', 'result_v2', 'repair_v2'].includes(outcome.kind)) return
+  if (snapshot.route !== 'full' || !['result', 'result_v2', 'repair_v2'].includes(outcome.kind)) return []
+  let secondaryEvidence: Value[] = []
   frozen ??= JSON.parse(snapshot.files['five-source-output.json']) as Value
   const evidence = frozen.enriched_context
   const index = new Map<string, Value>(snapshot.references?.map((row: Value) => [row.ref, row]) ?? [])
@@ -528,10 +547,12 @@ export function restoreEvidenceValues(snapshot: Value, outcome: Value, frozen?: 
     const support = Object.hasOwn(decision, 'chain_support_refs')
       ? decision.chain_support_refs.map((ref: string) => asFact(ref, '攻击链支持证据'))
       : path.flatMap((node: Value) => node.fact_refs)
+    const { findings: secondaryFindings, references: findingReferences } = restoreSecondary(decision.secondary, evidence, reference)
+    secondaryEvidence = findingReferences
     outcome.judgement = {
       verdict: decision.verdict, primary_claim: { result: decision.primary_result }, confidence_score: decision.confidence_score,
       reasoning_summary: decision.summary, verified_facts: facts, uncertainty_notes: decision.uncertainty ?? null,
-      secondary_findings: decision.secondary ?? null, attack_stage: decision.attack_stage ?? null,
+      secondary_findings: secondaryFindings, attack_stage: decision.attack_stage ?? null,
       technique: decision.technique ?? null, technique_name: decision.technique_name ?? null,
       key_claims: (decision.claims ?? []).map(({ claim, refs, weight }: Value) => ({
         claim, result: '支持', weight, evidence: refs.map((ref: string) => reference(ref, 'key_claims')),
@@ -575,6 +596,7 @@ export function restoreEvidenceValues(snapshot: Value, outcome: Value, frozen?: 
     const value = factSources.includes(source) ? resolveEvidence(evidence?.[source], field) : undefined
     if (value !== undefined) ref.value = value
   }
+  return secondaryEvidence
 }
 
 export function submitJudgement(soc: Soc) {
@@ -688,15 +710,20 @@ export function submitJudgement(soc: Soc) {
         }
         try {
           const frozen = verifyFrozen(snapshot!)
-          restoreEvidenceValues(snapshot!, outcome!, frozen)
-          const { result, validation } = validateJudgement(outcome!.judgement, frozen)
+          const secondaryEvidence = restoreEvidenceValues(snapshot!, outcome!, frozen)
+          const { result, validation } = validateJudgement(outcome!.judgement, frozen, secondaryEvidence)
           const suggestions = ruleSuggestions(snapshot!, outcome!, frozen, result)
           state.terminal = fullTerminal({ ...snapshot!.run, status: 'completed', route: 'five_source',
             model: context.callerModel ?? snapshot!.run.model,
             llm_invoked: true, reasoning: 'business_agent', result, validation,
             ...(suggestions ? { rule_suggestions: suggestions } : {}) })
         } catch (error) {
-          return { ...receipt('invalid', context, incident), error: error instanceof Error ? error.message : '请核对本案证据引用' }
+          let message = error instanceof Error ? error.message : '请核对本案证据引用'
+          if (message.startsWith('secondary_findings') && outcome?.kind === 'result_v2' && outcome.decision?.verdict === '真实告警') {
+            message += '。若同案证据能直接支持该发现，请按回执修正，不必删除发现。若证据确实不足，撤回未证实的判断、保留已观察事实，并复核摘要和定性'
+            if (outcome.decision.primary_result !== '支持') message += '；原主张未获支持时，不可仅省略该发现后仍报真实告警'
+          }
+          return { ...receipt('invalid', context, incident), error: message }
         }
         return receipt('write', context, incident)
       },

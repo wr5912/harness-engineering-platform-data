@@ -195,15 +195,40 @@
         "flowDigest": "2b412cfe8bb8169d04d5ece5725082f3735159cb68fe36b6154023522382f2b3"
       },
       "implementationDigest": "c44515aa01cc2657b70640c09e8a4645a1fd7fc6e9d2450d8f1344388a0a8dd1"
+    },
+    {
+      "versionId": "00b2a071c4e3082b5149b362802984917273f0d9baaba9bcbbbca956018e32f7",
+      "publishedAt": "2026-12-10T08:21:14.862Z",
+      "config": {
+        "toolName": "policy_change",
+        "title": "策略变更",
+        "description": "策略变更：支持只读预览和保存草稿；在原生面板确认后，按同一预览送审、批准原待办、单次下发和回读。单条全局 IPv4 ACL 新增的 changes 业务对象支持两端非空地址数组（IPv4 或 CIDR），也兼容完整的旧单 IP 字段对，不能混传；复杂或批量变更用完整变更数组。aclAdd 仅供旧调用兼容，原草稿用 taskId。",
+        "connectionId": "platform-compositions",
+        "readonly": false,
+        "implementation": "74d8fb9c51c8139ce71a5d3e07c238cf63833877a0f532c4bd3103158d865718",
+        "workflow": "policy-change",
+        "connections": {
+          "ingest": "ai-soc-ingest",
+          "workflow": "ai-soc-framework"
+        },
+        "options": {
+          "autoApproveAndDispatch": true,
+          "workflowServiceAccount": "svc_mcp_ro"
+        },
+        "kind": "workflow",
+        "engine": "lfx",
+        "flowDigest": "6a6d4a4190cf1992e2ccf455cf4d8efa11b3030640e3d99c6cded593c247556b"
+      },
+      "implementationDigest": "74d8fb9c51c8139ce71a5d3e07c238cf63833877a0f532c4bd3103158d865718"
     }
   ],
   "published": {
     "toolName": "policy_change",
     "title": "策略变更",
-    "description": "策略变更：支持只读预览和保存草稿；在原生面板确认后，按同一预览送审、批准原待办、单次下发和回读。单条全局 IPv4 ACL 新增的 changes 业务对象支持两端非空地址数组（IPv4 或 CIDR），也兼容完整的旧单 IP 字段对，不能混传；复杂或批量使用完整变更数组。aclAdd 仅供旧调用兼容，原草稿用 taskId。",
+    "description": "策略变更：支持只读预览和保存草稿；在原生面板确认后，按同一预览送审、批准原待办、单次下发和回读。单条全局 IPv4 ACL 新增的 changes 业务对象支持两端非空地址数组（IPv4 或 CIDR），也兼容完整的旧单 IP 字段对，不能混传；复杂或批量变更用完整变更数组。aclAdd 仅供旧调用兼容，原草稿用 taskId。",
     "connectionId": "platform-compositions",
     "readonly": false,
-    "implementation": "c44515aa01cc2657b70640c09e8a4645a1fd7fc6e9d2450d8f1344388a0a8dd1",
+    "implementation": "74d8fb9c51c8139ce71a5d3e07c238cf63833877a0f532c4bd3103158d865718",
     "workflow": "policy-change",
     "connections": {
       "ingest": "ai-soc-ingest",
@@ -215,8 +240,8 @@
     },
     "kind": "workflow",
     "engine": "lfx",
-    "flowDigest": "2b412cfe8bb8169d04d5ece5725082f3735159cb68fe36b6154023522382f2b3",
-    "publishedAt": "2026-12-03T05:58:57.649Z"
+    "flowDigest": "6a6d4a4190cf1992e2ccf455cf4d8efa11b3030640e3d99c6cded593c247556b",
+    "publishedAt": "2026-12-10T08:21:14.862Z"
   },
-  "publishedVersionId": "6ce7aa06b312168f53a5480fac63a64dafee6e7d1f73d2ee8ffebeda67fe1829"
+  "publishedVersionId": "00b2a071c4e3082b5149b362802984917273f0d9baaba9bcbbbca956018e32f7"
 }

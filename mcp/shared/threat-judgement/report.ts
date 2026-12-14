@@ -123,7 +123,7 @@ function fullView(raw: Value) {
   return heading('核心判断') + field('原始主张', raw.primary_claim?.type) + field('主张判断', raw.primary_claim?.result) +
     field('其他攻击发现', secondary == null ? '无' : text(secondary.type) + ' · ' + text(secondary.description)) +
     [['攻击阶段', raw.attack_stage], ['攻击技术', raw.technique], ['技术名称', raw.technique_name]]
-      .filter(([, value]) => present(value)).map(([label, value]) => field(label, value)).join('') +
+      .map(([label, value]) => field(label, typeof value === 'string' && value.trim() ? value : '无')).join('') +
     heading('攻击链分析') + (present(stage) ? field('当前阶段', stage) : '') + attackChain(raw) +
     heading('已观察事实') + table(['事实 ID', '事实描述', '来源'], raw.verified_facts.map((row: Value) => [row.id, row.fact, row.source]), ['76px', '', '110px']) +
     heading('研判依据与缺口') + table(['主张', '判断', '权重'], raw.key_claims.map((row: Value) => [row.claim, row.result, row.weight])) +

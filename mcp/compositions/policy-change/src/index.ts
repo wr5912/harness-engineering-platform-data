@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { isIPv4 } from 'node:net'
 import { api, prepare, type Soc } from '@harness-platform/mcp/action-api'
-import { data, rows } from '@hep-extension/soc-receipt'
+import { data, rows, unpack } from '@hep-extension/soc-receipt'
 import { opnsenseAclReadback } from './approval-evidence.ts'
 import { confirmPolicyApproval, policyApprovalReceipt } from './confirmed-approval.ts'
 
@@ -182,43 +182,147 @@ function aclContractRows(response: any, label: string) {
   return list
 }
 
+const aclFieldInputs: Record<string, string> = {
+  enabled: 'enabled', action: 'action', binding_scope: 'bindingScope', direction: 'direction',
+  position_mode: 'positionMode', rule_name: 'ruleName',
+}
+
+type FieldIssue = { kind: 'required' | 'enum' | 'format'; field: string }
+type FieldScope = { deviceId: string; configKind: string; operation: string; policyConfigKey: string; itemIndex: number }
+type FieldEvidence = FieldScope & { inputPath?: (string | number)[]; allowedValues?: unknown[]; pattern?: string }
+class PolicyFieldError extends Error {
+  constructor(message: string, readonly issue: FieldIssue, public evidence?: FieldEvidence) { super(message) }
+}
+
+const safeIssueText = (value: unknown, limit: number): value is string =>
+  typeof value === 'string' && value.length > 0 && value.length <= limit && !/[\p{C}\p{Zl}\p{Zp}]/u.test(value)
+const safeIssueValue = (value: unknown) => safeIssueText(value, 128) || typeof value === 'boolean' || Number.isSafeInteger(value)
+
+function parameterIssue(error: PolicyFieldError) {
+  if (!error.evidence || !safeIssueText(error.issue.field, 128)) return undefined
+  const { allowedValues, pattern, ...scope } = error.evidence
+  const issue = { schemaVersion: 1, ...scope, ...error.issue }
+  // 不发布被截断的枚举、自由文本说明、原载荷或默认值。
+  if (pattern !== undefined && !safeIssueText(pattern, 256)) return undefined
+  const feedback = { ...issue, ...(pattern ? { pattern } : {}) }
+  if (!allowedValues) return feedback
+  if (!allowedValues.length || allowedValues.length > 32 || !allowedValues.every(safeIssueValue)) return undefined
+  const format = pattern ? new RegExp(pattern) : undefined
+  const values = [...new Set(allowedValues)].filter(value => !format || typeof value === 'string' && format.exec(value)?.[0] === value)
+  if (!values.length) return undefined
+  return { ...feedback, allowedValues: values }
+}
+
+function recordParameterIssue(context: any, error: unknown) {
+  if (!(error instanceof PolicyFieldError)) return
+  const issue = parameterIssue(error)
+  if (issue) context.progress({ status: 'running', parameterIssue: issue })
+}
+
+function matchedFieldEvidence(error: PolicyFieldError, scope: FieldScope, evidence: {
+  simple: boolean; legacy: boolean; requestedKey?: string; inputMode?: string; configs: any; fieldResponse: any
+}): FieldEvidence | undefined {
+  const { simple, legacy, requestedKey, inputMode, configs, fieldResponse } = evidence
+  // 未按确定的配置键读取字段时，不能把通用约束当成具体配置的证据。
+  if (!simple && requestedKey !== scope.policyConfigKey) return undefined
+  if (inputMode !== 'PARAMETERS' || !safeIssueText(scope.policyConfigKey, 128) || !Number.isInteger(scope.itemIndex)) return undefined
+  const field = error.issue.field
+  let constraints: Pick<FieldEvidence, 'allowedValues' | 'pattern'>
+  try {
+    aclContractRows(configs, '策略配置目录')
+    const matched = aclContractRows(fieldResponse, '实时策略字段合同').filter(row => row?.fieldName === field)
+    if (matched.length !== 1 || typeof matched[0].required !== 'boolean') return undefined
+    constraints = { allowedValues: liveEnum(matched[0]), pattern: livePattern(matched[0])?.source }
+  } catch { return undefined }
+  const base = { ...scope, ...constraints }
+  if (!simple) return { ...base, inputPath: ['changes', scope.itemIndex, 'payload', field] }
+  const key = Object.hasOwn(aclFieldInputs, field) ? aclFieldInputs[field] : undefined
+  if (!key || !Object.hasOwn((legacy ? aclAddSchema : aclChangesSchema).properties, key)) return base
+  return { ...base, inputPath: [legacy ? 'aclAdd' : 'changes', key] }
+}
+
+function liveEnum(field: any): unknown[] | undefined {
+  if (field.enumValuesJson == null || field.enumValuesJson === '') return undefined
+  let allowed: unknown
+  if (typeof field.enumValuesJson === 'string') {
+    try { allowed = JSON.parse(field.enumValuesJson) } catch { /* 按未知合同处理。 */ }
+  }
+  if (!Array.isArray(allowed)) throw new Error(`无法核实实时 ACL 字段枚举：${field.fieldName}`)
+  return allowed
+}
+
+function livePattern(field: any): RegExp | undefined {
+  if (field.validationPattern == null || field.validationPattern === '') return undefined
+  try {
+    if (typeof field.validationPattern === 'string') return new RegExp(field.validationPattern)
+  } catch { /* 按未知合同处理。 */ }
+  throw new Error(`无法核实实时 ACL 字段格式：${field.fieldName}`)
+}
+
+function validateLegacyFields(fields: any[], payload: Record<string, unknown>) {
+  for (const field of fields) {
+    const key = field.fieldName
+    const value = Object.hasOwn(payload, key) ? payload[key] : undefined
+    if (field.required && (value === undefined || value === null || value === '')) {
+      throw new PolicyFieldError(`缺少策略参数：${key}`, { kind: 'required', field: key })
+    }
+    if (value === undefined || value === null || !field.enumValuesJson) continue
+    const allowedValues = JSON.parse(field.enumValuesJson)
+    if (!allowedValues.includes(value)) {
+      throw new PolicyFieldError(`策略参数不在当前枚举中：${key}`, { kind: 'enum', field: key })
+    }
+  }
+}
+
+function validateAclField(field: any, key: string, value: unknown) {
+  if (field.required && value === undefined) {
+    const businessKey = Object.hasOwn(aclFieldInputs, key) && aclFieldInputs[key]
+    throw new PolicyFieldError(businessKey ? `缺少策略参数：${key}（changes.${businessKey}）` : `缺少策略参数：${key}（当前业务对象不能提供）`, { field: key, kind: 'required' })
+  }
+  if ((key === 'direction' || key === 'position_mode') && value !== undefined
+      && (field.enumValuesJson == null || field.enumValuesJson === '') && (field.validationPattern == null || field.validationPattern === '')) {
+    throw new Error(`无法核实实时 ACL 字段允许值：${key}`)
+  }
+  const allowed = liveEnum(field)
+  if (value !== undefined && allowed && !allowed.includes(value)) {
+    throw new PolicyFieldError(`策略参数不在当前枚举中：${key}`, { field: key, kind: 'enum' })
+  }
+  const pattern = livePattern(field)
+  if (value !== undefined && pattern && (typeof value !== 'string' || pattern.exec(value)?.[0] !== value)) {
+    throw new PolicyFieldError(`策略参数不符合当前格式：${key}`, { field: key, kind: 'format' })
+  }
+}
+
 function validateAclFields(fields: any[], payload: Record<string, unknown>) {
   const names = new Set<string>()
   for (const field of fields) {
     const key = field?.fieldName
     if (!text(key) || names.has(key) || typeof field.required !== 'boolean') throw new Error('无法核实实时 ACL 字段合同')
     names.add(key)
-    const value = Object.hasOwn(payload, key) ? payload[key] : undefined
-    if (field.required && value === undefined) {
-      const businessKey = key === 'rule_name' ? 'ruleName' : key === 'position_mode' ? 'positionMode' : key === 'direction' ? 'direction' : undefined
-      throw new Error(businessKey ? `缺少策略参数：${key}（changes.${businessKey}）` : `缺少策略参数：${key}（当前业务对象不能提供）`)
-    }
-    const hasEnum = field.enumValuesJson != null && field.enumValuesJson !== ''
-    const hasPattern = field.validationPattern != null && field.validationPattern !== ''
-    if ((key === 'direction' || key === 'position_mode') && value !== undefined && !hasEnum && !hasPattern) {
-      throw new Error(`无法核实实时 ACL 字段允许值：${key}`)
-    }
-    if (hasEnum) {
-      let allowed: unknown
-      if (typeof field.enumValuesJson === 'string') {
-        try { allowed = JSON.parse(field.enumValuesJson) } catch { /* 下方统一拒绝无法核实的枚举。 */ }
-      }
-      if (!Array.isArray(allowed)) throw new Error(`无法核实实时 ACL 字段枚举：${key}`)
-      if (value !== undefined && !allowed.includes(value)) throw new Error(`策略参数不在当前枚举中：${key}`)
-    }
-    if (hasPattern) {
-      let pattern: RegExp | undefined
-      if (typeof field.validationPattern === 'string') {
-        try { pattern = new RegExp(field.validationPattern) } catch { /* 下方统一拒绝无法核实的格式。 */ }
-      }
-      if (!pattern) throw new Error(`无法核实实时 ACL 字段格式：${key}`)
-      if (value !== undefined && (typeof value !== 'string' || pattern.exec(value)?.[0] !== value)) throw new Error(`策略参数不符合当前格式：${key}`)
-    }
+    validateAclField(field, key, Object.hasOwn(payload, key) ? payload[key] : undefined)
   }
   for (const key of Object.keys(payload)) if (!names.has(key)) throw new Error(`实时 ACL 字段合同不支持策略参数：${key}`)
 }
 
+function validatePolicyPayload(payload: Record<string, unknown>, liveFields: any[], scope: FieldScope, options: {
+  business: boolean; legacy: boolean; simple: boolean; feedback: boolean; requestedKey?: string; inputMode?: string;
+  configs: any; fieldResponse: any
+}) {
+  if (options.legacy && Object.keys(payload).some(key => liveFields.filter(field => field.fieldName === key).length !== 1)) {
+    throw new Error('所选设备的实时 ACL 字段合同与 aclAdd 不匹配，不进行预览')
+  }
+  try {
+    if (options.business) validateAclFields(liveFields, payload)
+    else validateLegacyFields(liveFields, payload)
+  } catch (error) {
+    if (options.feedback && error instanceof PolicyFieldError) error.evidence = matchedFieldEvidence(error, scope, options)
+    throw error
+  }
+}
+
 export function create(soc: Soc) {
+  // 通用调用层返回原始回执；在本编排恢复既有业务解包与错误判断。
+  const policyApi = (config: any, context: any) => api(async (...args) => unpack(await soc(...args)), config, context)
   // 预览指纹只比对变更内容，不证明点击；原生交互和调用权限由调用方及既有运行环境负责。
   const checkApply = (value: any, config: any, requested: unknown) => {
     if (!autoDispatch(config) || value.stop !== 'apply' || !value.proceed) return value
@@ -260,9 +364,9 @@ export function create(soc: Soc) {
         if (!simple) validateChangesArray(input.changes)
         const requested = simple ? [{ deviceId: acl.deviceId, configKind: 'ACL', operation: 'ADD',
           ...(acl.policyConfigKey !== undefined ? { policyConfigKey: acl.policyConfigKey } : {}) }] : input.changes
-        const call = api(soc, config, context)
+        const call = policyApi(config, context)
         const devicesByKind = Object.fromEntries(await Promise.all([...new Set<string>(requested.map((change: any) => change.configKind))].map(async configKind => [configKind, rows(await call('ingest', 'get_ingest_dispatch_dispatchable_devices', simple ? { configKind, operation: 'ADD' } : { configKind }, true))])))
-        const changes = await context.map(requested, async (change: any) => {
+        const changes = await context.map(requested, async (change: any, index: number) => {
           const matches = devicesByKind[change.configKind].filter((device: any) => device.deviceId === change.deviceId)
           if (matches.length !== 1) throw new Error(`执行设备不唯一或不支持下发：${change.deviceId}`)
           if (['MODIFY', 'DELETE'].includes(change.operation) && !change.targetExternalId) throw new Error('修改或删除必须指定原配置 targetExternalId')
@@ -283,23 +387,17 @@ export function create(soc: Soc) {
           const fieldResponse = simple ? await call('ingest', 'get_admin_dispatch_task_input_fields', { ...lookup, policyConfigKey }, true) : fields
           const liveFields = business ? aclContractRows(fieldResponse, '实时 ACL 字段合同') : rows(fieldResponse)
           const payload = aclAddresses ? aclPayload(acl, aclAddresses) : change.payload
-          if (business) validateAclFields(liveFields, payload)
-          else {
-            if (legacy && Object.keys(payload).some(key => liveFields.filter((field: any) => field.fieldName === key).length !== 1)) {
-              throw new Error('所选设备的实时 ACL 字段合同与 aclAdd 不匹配，不进行预览')
-            }
-            for (const field of liveFields) {
-              const value = Object.hasOwn(payload, field.fieldName) ? payload[field.fieldName] : undefined
-              if (field.required && (value === undefined || value === null || value === '')) throw new Error(`缺少策略参数：${field.fieldName}`)
-              if (value !== undefined && value !== null && field.enumValuesJson && !JSON.parse(field.enumValuesJson).includes(value)) throw new Error(`策略参数不在当前枚举中：${field.fieldName}`)
-            }
-          }
+          validatePolicyPayload(payload, liveFields, { ...lookup, policyConfigKey, itemIndex: index },
+            { business, legacy, simple, feedback: input.stop === 'preview', requestedKey: change.policyConfigKey, inputMode, configs, fieldResponse })
           return { ...change, payload, policyConfigKey, vendor: device.vendor, deviceType: device.deviceType }
+        }).catch((error: unknown) => {
+          recordParameterIssue(context, error)
+          throw error
         })
         return { ...input, changes }
       },
       async preview(value: any, config: any, context: any) {
-        const call = api(soc, config, context)
+        const call = policyApi(config, context)
         const { dispatchPreviewFingerprint: requestedDispatchPreview, ...request } = value
         value = request
         if (value.taskId) {
@@ -365,7 +463,7 @@ export function create(soc: Soc) {
       },
       async draft(value: any, config: any, context: any) {
         if (!value.proceed || value.taskId) return value
-        const call = api(soc, config, context)
+        const call = policyApi(config, context)
         let taskId: string | undefined
         try {
           const created = data(await call('ingest', 'create_admin_dispatch_task', { body: { name: value.name ?? `策略变更 ${context.runId}`, changeReason: value.changeReason ?? '用户授权的策略变更', changes: value.items.map((item: any) => item.change) } }))
@@ -383,7 +481,7 @@ export function create(soc: Soc) {
       },
       async submit(value: any, config: any, context: any) {
         if (!value.proceed) return value
-        const call = api(soc, config, context), taskId = value.taskId
+        const call = policyApi(config, context), taskId = value.taskId
         let detail = value.detail, task = value.task
         try {
           if (autoDispatch(config)) {
@@ -449,7 +547,7 @@ export function create(soc: Soc) {
         const serviceAccount = workflowAccount(config)
         if (!config.connections?.workflow || !serviceAccount) return approvalUnavailable(value)
         if (value.stage !== 'submitted' || status !== 'PENDING_APPROVAL') return { ...value, stage: 'approval-not-ready', proceed: false, recovery: approvalRecovery }
-        const call = api(soc, config, context)
+        const call = policyApi(config, context)
         const verified = await confirmPolicyApproval({
           taskId: value.taskId, task: value.task, serviceAccount,
           readWorkflow: async (operation, args) => data(await call('workflow', operation, args, true)),
@@ -462,7 +560,7 @@ export function create(soc: Soc) {
         return { ...value, ...verified, recovery: approvalRecovery }
       },
       async execute(value: any, config: any, context: any) {
-        const call = api(soc, config, context)
+        const call = policyApi(config, context)
         if (!['APPROVED', 'READY'].includes(value.task?.status)) return value
         if (autoDispatch(config) && (value.stage !== 'approved' || value.approvalObserved !== true || !value.proceed
             || !value.approvalTaskId || !value.workflowInstanceId || value.task.workflowInstanceId !== value.workflowInstanceId
@@ -473,7 +571,7 @@ export function create(soc: Soc) {
         catch (error: any) { return { ...value, stage: 'execute-unknown', message: error.message, recovery: '按原 taskId 查询，禁止再次 execute 或创建任务' } }
       },
       async observe(value: any, config: any, context: any) {
-        const call = api(soc, config, context)
+        const call = policyApi(config, context)
         try {
           const detail = data(await call('ingest', 'get_admin_dispatch_task_by_id', { id: value.taskId }, true)), task = detail.task ?? detail
           if (!autoDispatch(config)) return { ...value, task, detail, stage: value.stage === 'execute-unknown' ? value.stage : 'observed', message: value.message ?? '以 AISOC 原任务及设备明细为准；提交受理和预览不能证明设备已生效' }

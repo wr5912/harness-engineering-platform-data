@@ -303,6 +303,44 @@ test('精简研判从同案冻结证据还原事实和目标，拒绝不存在�
   } }), /R999.*未在本次取证登记/u)
 })
 
+test('其他发现依其专属冻结引用核验，不按名称词表判断且不改变正式字段', () => {
+  const frozen = { unified_event_id: FIRST, event_snapshot: { judgement_target: { claim_type: '连接核查' } },
+    enriched_context: { graph: { observed: { count: 2, destination: '192.0.2.12' }, classification: '示例分类' },
+      asset: { host_name: '测试资产' } } }
+  const snapshot = { route: 'full', references: [
+    { ref: 'R001', source: 'graph', field: 'observed.count' },
+    { ref: 'R002', source: 'graph', field: 'observed.destination' },
+    { ref: 'R003', source: 'asset', field: 'host_name' },
+    { ref: 'R004', source: 'graph', field: 'observed.missing' },
+    { ref: 'R005', source: 'graph', field: 'classification' },
+  ] }
+  // 分类值只是覆盖合同分支；使用普通观测数据，不为样例作真实安全定性。
+  const decision = { verdict: '真实告警', primary_result: '证据不足', confidence_score: 0.8,
+    summary: '校验测试使用两个已登记的连接字段。', path: [{ description: '观察到连接记录', refs: ['R001'] }],
+    next_steps: [{ technique: 'test', technique_name: '后续核查', description: '核查目标状态' }],
+    claims: [{ claim: '观察到两条连接记录', refs: ['R001', 'R002'], weight: 0.8 },
+      { claim: '核对设备名称', refs: ['R003'], weight: 0.5 }],
+    secondary: { type: '周期性连接', description: '在同一观察范围内记录到两条连接。', evidence_refs: ['R001', 'R002'] } }
+  function evaluate(change = {}, secondaryChange = {}) {
+    const outcome = { kind: 'result_v2', decision: { ...structuredClone(decision),
+      secondary: { ...decision.secondary, ...secondaryChange }, ...change } }
+    const cited = restoreEvidenceValues(snapshot, outcome, frozen)
+    return validateJudgement(outcome.judgement, frozen, cited).result
+  }
+  assert.deepEqual(evaluate().secondary_findings, { type: '周期性连接', description: '在同一观察范围内记录到两条连接。' })
+  assert.throws(() => evaluate({ verdict: '可疑' }), /只适用于真实告警/u)
+  assert.throws(() => evaluate({}, { type: ' ' }), /类型或说明无效/u)
+  assert.throws(() => evaluate({}, { evidence_refs: undefined }), /缺少直接支持该发现的证据编号/u)
+  assert.throws(() => evaluate({}, { evidence_refs: ['R001', 'R001'] }), /不同的冻结证据编号/u)
+  assert.throws(() => evaluate({}, { evidence_refs: ['R999'] }), /R999.*未在本次取证登记/u)
+  assert.throws(() => evaluate({}, { evidence_refs: ['R004'] }), /原值无法与本案冻结证据核对/u)
+  assert.throws(() => evaluate({}, { evidence_refs: ['R001', 'R003'] }), /未对应同一条支持主张/u)
+  assert.throws(() => evaluate({}, { evidence_refs: ['R003'] }), /自身的引用缺少/u)
+  assert.throws(() => evaluate({}, { evidence_refs: ['R005'] }), /不能只引用规则、分类或结论字段/u)
+  assert.throws(() => evaluate({ secondary: undefined }), /真实告警需要支持的原主张或独立次要发现/u)
+  assert.equal(evaluate({ verdict: '可疑', secondary: undefined }).secondary_findings, null)
+})
+
 test('真实 EDR GUID 留在事实中，未解析的内部实体编号仍会被拒绝', () => {
   const guid = '{8DDE3387-BE61-6AFB-E703-000000000000}'
   const frozen = { unified_event_id: FIRST, event_snapshot: { judgement_target: { claim_type: '连接核查' } },
@@ -369,6 +407,93 @@ for (const field of ['actions', 'decision']) test(`现行 LFX 冻结图按回执
   assert.equal(writes[0][1].body.reportHtml, completed.artifacts.find(item => item.id === `report-${run_id}`).body)
   assert.match(writes[0][1].body.reportHtml, /path_hints\[0\]\.dst_ports\[0\] = 443/u)
   assert.doesNotMatch(writes[0][1].body.reportHtml, /核查是否继续使用账号/u)
+})
+
+test('草稿允许按回执补独立发现引用，且仅写回一次原报告', {
+  ...lfxTest, skip: lfxTest.skip || process.env.THREAT_TEST_CANDIDATE !== '1',
+}, async () => {
+  const { soc, calls } = fixture()
+  const execute = publishedRunner(soc)
+  const run_id = `run-${randomUUID()}`
+  const evidence = { unified_event_id: FIRST, event_snapshot: { judgement_target: { claim_type: '连接核查' } },
+    enriched_context: { graph: { observed: { count: 2 } } } }
+  const raw = JSON.stringify(evidence)
+  const snapshot = { contract: 1, algorithm: nativeEvidenceAlgorithm, route: 'full',
+    files: { 'five-source-output.json': raw }, references: evidenceReferences(evidence.enriched_context),
+    fingerprints: Object.fromEntries(Object.values(config.connections).map(value => [value, value])),
+    run: { incident_id: FIRST, run_id, judgement_id: `judgement-${FIRST}`, input_sha256: createHash('sha256').update(raw).digest('hex') } }
+  const decision = { verdict: '真实告警', primary_result: '证据不足', confidence_score: 0.8,
+    summary: '合成测试：观察到两条连接。', path: [{ description: '两条连接记录', refs: ['R001'] }],
+    next_steps: [{ technique: 'test', technique_name: '后续核查', description: '核查目标状态' }],
+    claims: [{ claim: '观察到两条连接', refs: ['R001'], weight: 0.8 }],
+    secondary: { type: '周期性连接', description: '同一观察范围内有两条连接记录。' } }
+  let repair
+  const run = outcome => execute('threat-judgement-submit', { run_id, outcome }, (id, name, ref) => {
+    if (id === 'threat-evidence') {
+      assert.equal(name, 'threat-evidence-snapshot')
+      return { body: JSON.stringify(snapshot) }
+    }
+    assert.deepEqual([id, name, ref], ['threat-judgement-submit', 'threat-judgement-repair', repair.result.run_id])
+    return repair.artifacts.find(item => item.internal)
+  })
+  repair = await run({ kind: 'result_v2', decision })
+  assert.equal(repair.result.status, 'validation_failed')
+  assert.equal(repair.result.repair_field, 'decision')
+  assert.match(repair.result.error, /缺少直接支持该发现的证据编号.*请按回执修正，不必删除发现.*保留已观察事实.*不可仅省略/u)
+  assert.equal(calls.length, 0)
+  const correction = { kind: 'repair_v2', failed_run_id: repair.result.run_id,
+    patch: { decision: { ...decision, secondary: { ...decision.secondary, evidence_refs: ['R001'] } } } }
+  const completed = await run(correction)
+  assert.equal(completed.result.status, 'completed', JSON.stringify(completed.result))
+  const [[operation, write]] = calls
+  assert.equal(operation, WRITE)
+  assert.equal(calls.length, 1)
+  assert.deepEqual(write.body.resultJson.result.secondary_findings, decision.secondary)
+  assert.equal(write.body.reportHtml, completed.artifacts.find(item => item.id === `report-${run_id}`).body)
+  await assert.rejects(run(correction), /已受理修正/u)
+  assert.equal(calls.length, 1)
+})
+
+for (const primarySupported of [true, false]) test(`草稿首次提交保留整案摘要（原主张${primarySupported ? '获支持' : '证据不足'}）`, {
+  ...lfxTest, skip: lfxTest.skip || process.env.THREAT_TEST_CANDIDATE !== '1',
+}, async () => {
+  const { soc, calls } = fixture()
+  const execute = publishedRunner(soc)
+  const run_id = `run-${randomUUID()}`
+  // 仅用普通设备记录覆盖参数和回写分支，不用此样例判断攻击是否成立。
+  const evidence = { unified_event_id: FIRST, event_snapshot: { judgement_target: { claim_type: '设备活动核查', primary_entity: { asset_id: '1' } } },
+    enriched_context: { graph: { observed: { count: 2 } },
+      edr_detail: { assets: [{ asset_id: '1', activity_segments: [{ scope: 'anchor', other_activities: [{ status: '已登记' }] }] }] } } }
+  const raw = JSON.stringify(evidence)
+  const references = evidenceReferences(evidence.enriched_context)
+  const ref = field => references.find(row => row.field === field).ref
+  const eventRef = ref('assets[0].activity_segments[0].other_activities[0].status'), connectionRef = ref('observed.count')
+  const snapshot = { contract: 1, algorithm: nativeEvidenceAlgorithm, route: 'full', references,
+    files: { 'five-source-output.json': raw },
+    fingerprints: Object.fromEntries(Object.values(config.connections).map(value => [value, value])),
+    run: { incident_id: FIRST, run_id, judgement_id: `judgement-${FIRST}`, input_sha256: createHash('sha256').update(raw).digest('hex') } }
+  const summary = primarySupported ? '合成测试：主设备活动已有登记；另观察到两条连接，具体用途未核实。'
+    : '合成测试：原主张未获证实；两条连接记录用于验证独立发现分支。'
+  const finding = { type: '周期性连接', description: '同一观察范围内有两条连接记录。' }
+  const decision = { verdict: '真实告警', primary_result: primarySupported ? '支持' : '证据不足', confidence_score: 0.8, summary,
+    facts: [{ ref: connectionRef, text: '观察到两条连接。' }], path: [{ description: '观察记录', refs: [connectionRef] }],
+    claims: primarySupported ? [{ claim: '主设备活动已有登记', refs: [eventRef], weight: 0.8 }]
+      : [{ claim: '观察到两条连接', refs: [connectionRef], weight: 0.8 }],
+    next_steps: [{ technique: 'test', technique_name: '后续核查', description: '核查连接用途' }],
+    ...(primarySupported ? {} : { secondary: { ...finding, evidence_refs: [connectionRef] } }) }
+  const completed = await execute('threat-judgement-submit', { run_id, outcome: { kind: 'result_v2', decision } }, (id, name) => {
+    assert.deepEqual([id, name], ['threat-evidence', 'threat-evidence-snapshot'])
+    return { body: JSON.stringify(snapshot) }
+  })
+  assert.equal(completed.result.status, 'completed', JSON.stringify(completed.result))
+  assert.equal(completed.artifacts.some(item => item.internal), false)
+  assert.deepEqual(calls.map(([op]) => op), [WRITE])
+  const { body } = calls[0][1]
+  assert.equal(body.resultJson.result.reasoning_summary, summary)
+  assert.equal(body.resultJson.result.primary_claim.result, decision.primary_result)
+  assert.deepEqual(body.resultJson.result.secondary_findings, primarySupported ? null : finding)
+  assert.equal(body.reportHtml, completed.artifacts.find(item => item.id === `report-${run_id}`).body)
+  assert.match(body.reportHtml, /两条连接/u)
 })
 
 test('旧快判快照无需 Python 即可交付，错误引用无写入，终态只回写一次并保留回执未知', async t => {

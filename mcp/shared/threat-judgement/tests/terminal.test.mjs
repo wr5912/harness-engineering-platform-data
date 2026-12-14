@@ -95,6 +95,23 @@ for (const [route, render, expected] of [
   })
 }
 
+test('完整报告固定显示三栏，缺值显示无且不借用攻击链中的字段', () => {
+  const result = { ...sample.full.result, attack_stage: null, technique: undefined, technique_name: '  ' }
+  const { reportHtml, resultJson } = fullTerminal({ ...sample.full, result }, sample.analyzedAt).body
+  const core = reportHtml.split('<h2>核心判断</h2>')[1].split('<h2>攻击链分析</h2>')[0]
+  assert.match(core, /<strong>攻击阶段：<\/strong> 无<\/p><p><strong>攻击技术：<\/strong> 无<\/p><p><strong>技术名称：<\/strong> 无<\/p>/u)
+  assert.match(reportHtml, /<strong>当前阶段：<\/strong> 凭据访问/u)
+  assert.deepEqual(resultJson.result, result, '展示占位不写入研判数据')
+})
+
+test('完整报告逐栏保留已有值；名单快判报告不增加这三栏', () => {
+  const result = { ...sample.full.result, technique: null, technique_name: '含 < 和 & 的名称' }
+  const { reportHtml } = fullTerminal({ ...sample.full, result }, sample.analyzedAt).body
+  assert.match(reportHtml, /<strong>攻击阶段：<\/strong> 凭据访问<\/p><p><strong>攻击技术：<\/strong> 无<\/p><p><strong>技术名称：<\/strong> 含 &lt; 和 &amp; 的名称<\/p>/u)
+  const fast = fastTerminal({ route: 'fast', run: sample.fast }, sample.analyzedAt).body.reportHtml
+  assert.doesNotMatch(fast, /<strong>(?:攻击阶段|攻击技术|技术名称)：<\/strong>/u)
+})
+
 test('完整研判按 Unicode 码点计算 SOC 摘要上限，并保留实际模型', () => {
   const lead = '事件 INC-20261010-000001，完整研判结论：真实告警。'
   const body = count => fullTerminal({ ...sample.full, model: 'model-native', result: {

@@ -424,7 +424,7 @@ function ruleSuggestions(rows2) {
 function fullView(raw) {
   const secondary = raw.secondary_findings;
   const stage = raw.attack_chain_speculation?.current_stage;
-  return heading("\u6838\u5FC3\u5224\u65AD") + field("\u539F\u59CB\u4E3B\u5F20", raw.primary_claim?.type) + field("\u4E3B\u5F20\u5224\u65AD", raw.primary_claim?.result) + field("\u5176\u4ED6\u653B\u51FB\u53D1\u73B0", secondary == null ? "\u65E0" : text(secondary.type) + " \xB7 " + text(secondary.description)) + [["\u653B\u51FB\u9636\u6BB5", raw.attack_stage], ["\u653B\u51FB\u6280\u672F", raw.technique], ["\u6280\u672F\u540D\u79F0", raw.technique_name]].filter(([, value]) => present(value)).map(([label, value]) => field(label, value)).join("") + heading("\u653B\u51FB\u94FE\u5206\u6790") + (present(stage) ? field("\u5F53\u524D\u9636\u6BB5", stage) : "") + attackChain(raw) + heading("\u5DF2\u89C2\u5BDF\u4E8B\u5B9E") + table2(["\u4E8B\u5B9E ID", "\u4E8B\u5B9E\u63CF\u8FF0", "\u6765\u6E90"], raw.verified_facts.map((row) => [row.id, row.fact, row.source]), ["76px", "", "110px"]) + heading("\u7814\u5224\u4F9D\u636E\u4E0E\u7F3A\u53E3") + table2(["\u4E3B\u5F20", "\u5224\u65AD", "\u6743\u91CD"], raw.key_claims.map((row) => [row.claim, row.result, row.weight])) + field("\u53CD\u5411\u8BC1\u636E", raw.counter_evidence.length ? "\u89C1\u4E0B\u8868" : empty) + (raw.counter_evidence.length ? table2(
+  return heading("\u6838\u5FC3\u5224\u65AD") + field("\u539F\u59CB\u4E3B\u5F20", raw.primary_claim?.type) + field("\u4E3B\u5F20\u5224\u65AD", raw.primary_claim?.result) + field("\u5176\u4ED6\u653B\u51FB\u53D1\u73B0", secondary == null ? "\u65E0" : text(secondary.type) + " \xB7 " + text(secondary.description)) + [["\u653B\u51FB\u9636\u6BB5", raw.attack_stage], ["\u653B\u51FB\u6280\u672F", raw.technique], ["\u6280\u672F\u540D\u79F0", raw.technique_name]].map(([label, value]) => field(label, typeof value === "string" && value.trim() ? value : "\u65E0")).join("") + heading("\u653B\u51FB\u94FE\u5206\u6790") + (present(stage) ? field("\u5F53\u524D\u9636\u6BB5", stage) : "") + attackChain(raw) + heading("\u5DF2\u89C2\u5BDF\u4E8B\u5B9E") + table2(["\u4E8B\u5B9E ID", "\u4E8B\u5B9E\u63CF\u8FF0", "\u6765\u6E90"], raw.verified_facts.map((row) => [row.id, row.fact, row.source]), ["76px", "", "110px"]) + heading("\u7814\u5224\u4F9D\u636E\u4E0E\u7F3A\u53E3") + table2(["\u4E3B\u5F20", "\u5224\u65AD", "\u6743\u91CD"], raw.key_claims.map((row) => [row.claim, row.result, row.weight])) + field("\u53CD\u5411\u8BC1\u636E", raw.counter_evidence.length ? "\u89C1\u4E0B\u8868" : empty) + (raw.counter_evidence.length ? table2(
     ["\u53D7\u5F71\u54CD\u4E3B\u5F20", "\u53CD\u5411\u4E8B\u5B9E", "\u6765\u6E90", "\u5B57\u6BB5\u8DEF\u5F84", "\u8BC1\u636E\u503C"],
     raw.counter_evidence.map((row) => [row.claim, row.fact, row.source, row.field, row.value])
   ) : "") + field("\u4E0D\u786E\u5B9A\u6027", raw.uncertainty_notes) + heading("\u5904\u7F6E\u5EFA\u8BAE") + sectionNote("\u4EE5\u4E0B\u4E3A\u7814\u5224\u5EFA\u8BAE\uFF0C\u5C1A\u672A\u6267\u884C\u4EFB\u4F55\u5904\u7F6E\u3002") + actions(raw.recommended_actions) + heading("\u89C4\u5219\u4F18\u5316\u5EFA\u8BAE") + ruleSuggestions(raw.rule_optimization_suggestions) + heading("\u8BC1\u636E\u5F15\u7528\u660E\u7EC6") + evidenceAppendix(raw.key_claims) + paragraph("\u5386\u53F2\u7814\u5224\u67E5\u8BE2\u5F53\u524D\u5C1A\u672A\u63A5\u5165\uFF1B\u4E94\u6E90\u7ED3\u6784\u4E0D\u8868\u793A\u6BCF\u4E2A\u6765\u6E90\u90FD\u6709\u5B9E\u9645\u8BC1\u636E\u3002") + paragraph("\u7F6E\u4FE1\u5EA6\u8868\u793A\u5F53\u524D\u7ED3\u8BBA\u7684\u53EF\u4FE1\u7A0B\u5EA6\uFF0C\u4E0D\u662F\u6076\u610F\u6982\u7387\u3002");
@@ -816,7 +816,31 @@ function normalizeAuthFact(fact, evidence, field2) {
   );
   fact.fact = match[1] + "\uFF0C" + match[4];
 }
-function validateJudgement(input, evidence) {
+function validateSecondary(secondary, verdict, references, claims, verify) {
+  const label = "secondary_findings";
+  requireRule(verdict === "\u771F\u5B9E\u544A\u8B66", `${label} \u53EA\u9002\u7528\u4E8E\u771F\u5B9E\u544A\u8B66\uFF1B\u5176\u4ED6\u7ED3\u8BBA\u8BF7\u7701\u7565\u8BE5\u9879`);
+  requireRule(
+    exact(secondary, ["type", "description"]) && readable(secondary.type) && readable(secondary.description),
+    `${label} \u7684\u7C7B\u578B\u6216\u8BF4\u660E\u65E0\u6548\uFF1B\u8BF7\u5199\u5177\u4F53\u884C\u4E3A\u548C\u5224\u65AD\u4F9D\u636E`
+  );
+  requireRule(references.length, `${label} \u7F3A\u5C11\u76F4\u63A5\u652F\u6301\u8BE5\u53D1\u73B0\u7684\u8BC1\u636E\u7F16\u53F7\uFF1B\u8BF7\u586B\u5199 secondary.evidence_refs`);
+  for (const ref of references) {
+    verify(ref, label, ["source", "field", "value"]);
+    requireRule(
+      nonempty(ref.value) && !ref.field.split(/[.\[\]]+/u).some((key) => declarationKeys.test(key)),
+      `${label} \u7684\u5F15\u7528\u5FC5\u987B\u662F\u975E\u7A7A\u89C2\u5BDF\u8BC1\u636E\uFF0C\u4E0D\u80FD\u53EA\u5F15\u7528\u89C4\u5219\u3001\u5206\u7C7B\u6216\u7ED3\u8BBA\u5B57\u6BB5`
+    );
+  }
+  requireRule(
+    claims.some((claim) => references.every((ref) => claim.evidence.some((cited) => cited.source === ref.source && cited.field === ref.field))),
+    `${label} \u7684\u8BC1\u636E\u672A\u5BF9\u5E94\u540C\u4E00\u6761\u652F\u6301\u4E3B\u5F20\uFF1B\u8BF7\u5728\u63CF\u8FF0\u8BE5\u53D1\u73B0\u7684 claims \u9879\u4E2D\u5F15\u7528\u8FD9\u4E9B\u7F16\u53F7`
+  );
+  requireRule(
+    references.some((ref) => ["graph", "edr_detail", "threat_intel"].includes(ref.source)),
+    `${label} \u81EA\u8EAB\u7684\u5F15\u7528\u7F3A\u5C11\u5173\u8054\u56FE\u3001\u7EC8\u7AEF\u660E\u7EC6\u6216\u5A01\u80C1\u60C5\u62A5\u8BC1\u636E`
+  );
+}
+function validateJudgement(input, evidence, secondaryEvidence = []) {
   const output = structuredClone(input);
   const snapshot = evidence.event_snapshot;
   const target = snapshot.judgement_target;
@@ -858,9 +882,7 @@ function validateJudgement(input, evidence) {
     for (const ref of claim.evidence) verify(ref, field2, ["source", "field", "value"]);
     supporting.push(...claim.evidence);
   }
-  if (secondary !== null) {
-    requireRule(verdict === "\u771F\u5B9E\u544A\u8B66" && exact(secondary, ["type", "description"]) && readable(secondary.type) && readable(secondary.description) && /攻击|爆破|扫描|探测|侦察|注入|利用|载荷|植入|恶意|脚本|木马|后门|失陷|沦陷|入侵|横向|远程服务|执行|下载|外联|回连|凭据|持久化|提权|窃取|控制|篡改|破坏|泄露|C2|信标/u.test(secondary.type) && supporting.some((ref) => ["graph", "edr_detail", "threat_intel"].includes(ref.source)), "secondary_findings \u7F3A\u5C11\u884C\u4E3A\u8BED\u4E49\u6216\u4E94\u6E90\u8BC1\u636E");
-  }
+  if (secondary !== null) validateSecondary(secondary, verdict, secondaryEvidence, claims, verify);
   if (primary.result === "\u652F\u6301") {
     requireRule(supporting.some((ref) => primaryBehavior(evidence, ref)), "key_claims \u7F3A\u5C11\u4E3B\u5B9E\u4F53\u951A\u70B9\u6216\u5173\u8054\u6D3B\u52A8\u6BB5\u7684\u884C\u4E3A\u8BC1\u636E");
     requireRule(target.claim_family !== "entity_relation" || supporting.some((ref) => stableRelation(evidence, ref)), "key_claims \u7F3A\u5C11\u5177\u6709\u7A33\u5B9A\u4F9D\u636E\u7684\u5B9E\u4F53\u5173\u7CFB\u8BC1\u636E");
@@ -1056,7 +1078,16 @@ var detail = {
   technique: text2,
   technique_name: text2,
   uncertainty: text2,
-  secondary: shape({ type: text2, description: text2 })
+  secondary: shape({
+    type: { ...text2, description: "\u5177\u4F53\u89C2\u5BDF\u5230\u7684\u72EC\u7ACB\u884C\u4E3A\uFF0C\u81EA\u7136\u8BED\u8A00\u63CF\u8FF0\uFF0C\u4E0D\u4F9D\u8D56\u56FA\u5B9A\u5173\u952E\u8BCD\u3002" },
+    description: { ...text2, description: "\u8BF4\u660E\u540C\u6848\u89C2\u5BDF\u53CA\u5176\u4E3A\u4F55\u662F\u72EC\u7ACB\u53D1\u73B0\u3002" },
+    evidence_refs: {
+      ...list2(evidenceRef, 6),
+      minItems: 1,
+      uniqueItems: true,
+      description: "\u586B\u5199\u5176\u4ED6\u653B\u51FB\u53D1\u73B0\u65F6\u5FC5\u5E26\uFF1B\u76F4\u63A5\u652F\u6491\u8BE5\u53D1\u73B0\u7684\u540C\u6848\u51BB\u7ED3\u7F16\u53F7\uFF0C\u540C\u5728\u63CF\u8FF0\u8BE5\u53D1\u73B0\u7684\u4E00\u6761 claims[].refs \u4E2D\u3002\u81F3\u5C11\u4E00\u9879\u6765\u81EA\u5173\u8054\u56FE\u3001\u7EC8\u7AEF\u660E\u7EC6\u6216\u5A01\u80C1\u60C5\u62A5\u3002"
+    }
+  }, ["type", "description"])
 };
 var decisionSchema = shape({
   verdict: { type: "string", enum: ["\u771F\u5B9E\u544A\u8B66", "\u8BEF\u62A5", "\u53EF\u7591"] },
@@ -1094,8 +1125,20 @@ var outcomes = [
   }),
   choice("failure", ["reason"], { reason: failureReason })
 ];
+function restoreSecondary(secondary, evidence, reference) {
+  if (secondary == null) return { findings: null, references: [] };
+  const { type, description, evidence_refs: refs } = secondary;
+  if (refs !== void 0 && (!Array.isArray(refs) || refs.length < 1 || refs.length > 6 || new Set(refs).size !== refs.length || !refs.every((ref) => typeof ref === "string" && /^R[0-9]{3}$/u.test(ref)))) {
+    throw new Error("secondary_findings \u7684 evidence_refs \u5FC5\u987B\u662F 1\u20136 \u4E2A\u4E0D\u540C\u7684\u51BB\u7ED3\u8BC1\u636E\u7F16\u53F7");
+  }
+  return { findings: { type, description }, references: (refs ?? []).map((ref) => {
+    const { source, field: field2 } = reference(ref, "secondary_findings");
+    return { source, field: field2, value: resolveEvidence(evidence?.[source], field2) };
+  }) };
+}
 function restoreEvidenceValues(snapshot, outcome, frozen) {
-  if (snapshot.route !== "full" || !["result", "result_v2", "repair_v2"].includes(outcome.kind)) return;
+  if (snapshot.route !== "full" || !["result", "result_v2", "repair_v2"].includes(outcome.kind)) return [];
+  let secondaryEvidence = [];
   frozen ??= JSON.parse(snapshot.files["five-source-output.json"]);
   const evidence = frozen.enriched_context;
   const index = new Map(snapshot.references?.map((row) => [row.ref, row]) ?? []);
@@ -1132,6 +1175,8 @@ function restoreEvidenceValues(snapshot, outcome, frozen) {
     });
     const path = (decision.path ?? []).map(({ description, refs: refs2 }) => ({ description, fact_refs: refs2.map((ref) => asFact(ref, "\u5DF2\u89C2\u5BDF\u8DEF\u5F84")) }));
     const support = Object.hasOwn(decision, "chain_support_refs") ? decision.chain_support_refs.map((ref) => asFact(ref, "\u653B\u51FB\u94FE\u652F\u6301\u8BC1\u636E")) : path.flatMap((node) => node.fact_refs);
+    const { findings: secondaryFindings, references: findingReferences } = restoreSecondary(decision.secondary, evidence, reference);
+    secondaryEvidence = findingReferences;
     outcome.judgement = {
       verdict: decision.verdict,
       primary_claim: { result: decision.primary_result },
@@ -1139,7 +1184,7 @@ function restoreEvidenceValues(snapshot, outcome, frozen) {
       reasoning_summary: decision.summary,
       verified_facts: facts,
       uncertainty_notes: decision.uncertainty ?? null,
-      secondary_findings: decision.secondary ?? null,
+      secondary_findings: secondaryFindings,
       attack_stage: decision.attack_stage ?? null,
       technique: decision.technique ?? null,
       technique_name: decision.technique_name ?? null,
@@ -1193,6 +1238,7 @@ function restoreEvidenceValues(snapshot, outcome, frozen) {
     const value = factSources.includes(source) ? resolveEvidence(evidence?.[source], field2) : void 0;
     if (value !== void 0) ref.value = value;
   }
+  return secondaryEvidence;
 }
 function submitJudgement(soc) {
   const cases = caseStore();
@@ -1309,8 +1355,8 @@ SOC \u5931\u8D25\u72B6\u6001\u56DE\u5199\uFF1A${message}
         }
         try {
           const frozen = verifyFrozen(snapshot);
-          restoreEvidenceValues(snapshot, outcome, frozen);
-          const { result, validation } = validateJudgement(outcome.judgement, frozen);
+          const secondaryEvidence = restoreEvidenceValues(snapshot, outcome, frozen);
+          const { result, validation } = validateJudgement(outcome.judgement, frozen, secondaryEvidence);
           const suggestions2 = ruleSuggestions2(snapshot, outcome, frozen, result);
           state.terminal = fullTerminal({
             ...snapshot.run,
@@ -1324,7 +1370,12 @@ SOC \u5931\u8D25\u72B6\u6001\u56DE\u5199\uFF1A${message}
             ...suggestions2 ? { rule_suggestions: suggestions2 } : {}
           });
         } catch (error) {
-          return { ...receipt("invalid", context, incident), error: error instanceof Error ? error.message : "\u8BF7\u6838\u5BF9\u672C\u6848\u8BC1\u636E\u5F15\u7528" };
+          let message = error instanceof Error ? error.message : "\u8BF7\u6838\u5BF9\u672C\u6848\u8BC1\u636E\u5F15\u7528";
+          if (message.startsWith("secondary_findings") && outcome?.kind === "result_v2" && outcome.decision?.verdict === "\u771F\u5B9E\u544A\u8B66") {
+            message += "\u3002\u82E5\u540C\u6848\u8BC1\u636E\u80FD\u76F4\u63A5\u652F\u6301\u8BE5\u53D1\u73B0\uFF0C\u8BF7\u6309\u56DE\u6267\u4FEE\u6B63\uFF0C\u4E0D\u5FC5\u5220\u9664\u53D1\u73B0\u3002\u82E5\u8BC1\u636E\u786E\u5B9E\u4E0D\u8DB3\uFF0C\u64A4\u56DE\u672A\u8BC1\u5B9E\u7684\u5224\u65AD\u3001\u4FDD\u7559\u5DF2\u89C2\u5BDF\u4E8B\u5B9E\uFF0C\u5E76\u590D\u6838\u6458\u8981\u548C\u5B9A\u6027";
+            if (outcome.decision.primary_result !== "\u652F\u6301") message += "\uFF1B\u539F\u4E3B\u5F20\u672A\u83B7\u652F\u6301\u65F6\uFF0C\u4E0D\u53EF\u4EC5\u7701\u7565\u8BE5\u53D1\u73B0\u540E\u4ECD\u62A5\u771F\u5B9E\u544A\u8B66";
+          }
+          return { ...receipt("invalid", context, incident), error: message };
         }
         return receipt("write", context, incident);
       },
