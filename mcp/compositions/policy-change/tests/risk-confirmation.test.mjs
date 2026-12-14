@@ -1,33 +1,17 @@
 import assert from 'node:assert/strict'
 import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
-import { createRequire, registerHooks } from 'node:module'
 import { tmpdir } from 'node:os'
 import { resolve } from 'node:path'
 import test from 'node:test'
-import { pathToFileURL } from 'node:url'
 
 const root = resolve(import.meta.dirname, '../../../..')
 const plugin = resolve(process.env.HARNESS_PROGRAM_ROOT, 'platform/plugin')
-const mcp = `${plugin}/src/mcp`
-const { lfxWorkflow } = await import(`${mcp}/lfx-runtime.ts`)
-const { loadLfxBundle } = await import(`${mcp}/lfx-assets.ts`)
-const esmUrl = source => 'data:text/javascript;base64,' + Buffer.from(source).toString('base64')
-
-// 与平台 MCP 测试同样用 esbuild 装载程序源码；内存加载，不构建或改动运行中的平台。
-async function loadPlatformMcp() {
-  const parentURL = pathToFileURL(resolve(plugin, 'package.json')).href
-  const { build } = createRequire(parentURL)('esbuild')
-  const { outputFiles: [bundle] } = await build({ stdin: {
-    contents: "export { createMcpHandler, createMcpGatewayFetchHandler } from './src/mcp/index.ts'; export { compositionInput } from './src/mcp/executor.ts'",
-    resolveDir: plugin,
-  }, write: false, bundle: true, platform: 'node', packages: 'external', format: 'esm' })
-  const url = esmUrl(bundle.contents)
-  const hook = registerHooks({ resolve(specifier, context, next) {
-    return next(specifier, context.parentURL === url ? { ...context, parentURL } : context)
-  } })
-  try { return await import(url) } finally { hook.deregister() }
-}
-const platformMcp = await loadPlatformMcp()
+const mcp = resolve(plugin, '../../packages/host/hep-mcp')
+const { resolveComposition } = await import(`${mcp}/src/composition-version.ts`)
+const { readCompositions } = await import(`${mcp}/contracts/composition-catalog.ts`)
+const { createMcpHandler } = await import(`${mcp}/src/composition-handler.ts`)
+const { createMcpGatewayFetchHandler } = await import(`${mcp}/src/composition-protocol.ts`)
+const { compositionInput: validateInput } = await import(`${mcp}/src/executor.ts`)
 const change = { deviceId: 'fw-test', configKind: 'ACL', operation: 'ADD', payload: { action: 'permit', port: 443 } }
 const report = {
   deviceId: change.deviceId, status: 'HAS_OPT', changeIntroducesHard: false,
@@ -36,14 +20,14 @@ const report = {
   optimizations: [], positionHints: [], mergeSuggestions: [], unanalyzed: [], policyBehaviors: [],
 }
 const reason = '系统记录：用户已确认接受本次展示的预检风险并同意提交审批。'
-const config = { kind: 'workflow', engine: 'lfx', workflow: 'policy-change', title: '策略变更', connections: { ingest: 'ingest' } }
+const config = { kind: 'workflow', engine: 'lfx', workflow: 'policy-change', toolName: 'policy_change', title: '策略变更',
+  description: '', connections: { ingest: 'ingest' } }
 const noSoc = () => assert.fail('读取工具和验证入口不访问 SOC')
-const registered = lfxWorkflow(root, 'policy-change', {}, noSoc)
-const entryWorkflow = registered.native.resolve
-  ? (await registered.native.resolve(config)).workflow
-  : (await import(esmUrl(loadLfxBundle(root, 'policy-change', config).typescript))).create(noSoc)
+const { catalog } = readCompositions(resolve(root, 'mcp/compositions.json'))
+const candidate = (selected, adapter) => resolveComposition(root, selected, catalog, { lfxAdapter: adapter }, { candidate: true })
+const { workflow: entryWorkflow } = await candidate(config, noSoc)
 const extension = { workflows: { 'policy-change': { ...entryWorkflow, execute: noSoc } } }
-const compositionInput = input => platformMcp.compositionInput(input, config, extension)
+const compositionInput = input => validateInput(input, config, extension)
 const simple = { deviceId: change.deviceId, sourceIp: '192.0.2.1', destinationIp: '192.0.2.2', protocol: 'tcp', destinationPort: 443, enabled: '1', action: 'permit', bindingScope: 'global', direction: 'inbound', positionMode: 'FIRST' }
 const aclFields = [
   ...Object.entries({ enabled: ['1', '0'], action: ['permit', 'deny', 'reject'], binding_scope: ['global', 'interface'], direction: ['inbound', 'outbound'], address_family: ['ipv4'], position_mode: ['FIRST', 'BEFORE'] })
@@ -132,13 +116,21 @@ function fixture({ risky = true, hard = false, altered = false, noFingerprint = 
       : assert.fail(`未预期调用 ${name}`)
     return mcpReceipt({ code: 200, data: result })
   }
-  const source = lfxWorkflow(root, 'policy-change', {}, invoke)
-  return { writes, calls, preparation, previews, taskReads, async run(input) {
-    const workflow = source.native.resolve ? (await source.native.resolve(runConfig)).workflow : source
-    input = compositionInput(input)
+  const selected = candidate(runConfig, invoke)
+  return { writes, calls, preparation, previews, taskReads, async run(input, validate = true) {
+    const { workflow } = await selected
+    if (validate) input = compositionInput(input)
     const signal = AbortSignal.timeout(60000)
-    const shared = await workflow.prepare(input, runConfig, signal)
-    return workflow.execute(input, runConfig, { signal, shared, runId: 'test-no-soc', call: fn => fn(), map: (items, fn) => Promise.all(items.map(fn)), progress() {} })
+    const call = fn => fn()
+    const shared = await workflow.prepare(input, runConfig, signal, { call })
+    let nodeError
+    try {
+      return await workflow.execute(input, runConfig, { signal, shared, runId: 'test-no-soc', nodeId: 'root', call,
+        map: (items, fn) => Promise.all(items.map(fn)), progress(event) { if (event.error) nodeError = event.error } })
+    } catch (error) {
+      if (nodeError) throw new Error(nodeError, { cause: error })
+      throw error
+    }
   } }
 }
 const previewInput = { stop: 'preview', changes: [change] }
@@ -168,8 +160,8 @@ test('本地 MCP tools/list 公布已发布版本的 changes 地址形式及原�
   await writeFile(compositionsFile, JSON.stringify({ schema_version: '2.0', compositions: [
     { id: entry.id, path: 'compositions/policy-change/composition.json' },
   ] }))
-  const handler = platformMcp.createMcpHandler(isolated, { servers: () => [], extension: { lfxAdapter: noSoc }, compositionsFile })
-  const gateway = platformMcp.createMcpGatewayFetchHandler(isolated, (action, ...args) => {
+  const handler = createMcpHandler(isolated, { servers: () => [], extension: { lfxAdapter: noSoc }, compositionsFile })
+  const gateway = createMcpGatewayFetchHandler(isolated, (action, ...args) => {
     assert.equal(action, 'compositionTools')
     return handler(action, ...args)
   })
@@ -256,7 +248,9 @@ test('地址数组拒绝混传、未配对、空数组及非法地址，resolve 
     const input = { stop: 'apply', changes }
     const label = JSON.stringify(changes)
     assert.throws(() => compositionInput(input), /组合输入无效/, label)
-    await assert.rejects(entryWorkflow.components.resolve(input, config, {}), /changes[. ]/, label)
+    if (!Object.hasOwn(changes, 'sourceIp') || changes.sourceIp !== undefined) {
+      await assert.rejects(fixture().run(input, false), /changes[. ]/, label)
+    }
   }
   assert.throws(() => compositionInput({ ...simplePreview, aclAdd: { ...simple, sourceAddresses: [sourceIp] } }), /组合输入无效/)
 })

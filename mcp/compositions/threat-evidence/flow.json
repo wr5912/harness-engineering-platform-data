@@ -3,7 +3,64 @@
   "description": "认领单个已确认事件，按名单和五源证据选择研判路径，冻结同案证据并返回运行标识。",
   "metadata": {
     "hep": {
-      "typescript": "src/index.ts"
+      "contract": {
+        "schemaVersion": 1,
+        "inputSchema": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "incident_id": {
+              "type": "string",
+              "pattern": "^INC-[0-9]{8}-[0-9]{6}$"
+            },
+            "next_pending": {
+              "type": "boolean",
+              "const": true
+            }
+          },
+          "oneOf": [
+            {
+              "required": [
+                "incident_id"
+              ]
+            },
+            {
+              "required": [
+                "next_pending"
+              ]
+            }
+          ]
+        },
+        "outputSchema": {
+          "type": "object",
+          "required": [
+            "run_id",
+            "status"
+          ],
+          "properties": {
+            "run_id": {
+              "type": "string",
+              "pattern": "^run-[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+            },
+            "status": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": true
+        },
+        "responseMode": "complete"
+      },
+      "modules": {
+        "collect": "src/collect.py",
+        "soc": "@mcp/shared/threat-judgement/soc.py",
+        "records": "@mcp/shared/threat-judgement/records.py",
+        "fast": "@mcp/shared/threat-judgement/fast.py",
+        "validation": "@mcp/shared/threat-judgement/validation.py",
+        "references": "@mcp/shared/threat-judgement/references.py"
+      },
+      "hooks": {
+        "prepare": "soc.prepare"
+      }
     }
   },
   "data": {
@@ -83,7 +140,7 @@
                 "type": "code",
                 "name": "code",
                 "show": true,
-                "value": "from hep_lfx import HepComponent, component, payload\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\n\n\nclass ThreatStep(HepComponent):\n    display_name = '认领事件'\n    inputs = [DataInput(name='value', required=True)]\n    outputs = [Output(name='result', method='build', cache=False)]\n\n    async def build(self) -> Data:\n        return Data(data=await component('claim', payload(self.value), self._id))\n"
+                "value": "from hep_lfx import HepComponent, business, payload\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\n\n\nclass ThreatStep(HepComponent):\n    display_name = '认领事件'\n    inputs = [DataInput(name='value', required=True)]\n    outputs = [Output(name='result', method='build', cache=False)]\n\n    async def build(self) -> Data:\n        return Data(data=await business('collect').claim(payload(self.value), self._id))\n"
               }
             },
             "base_classes": [
@@ -207,7 +264,7 @@
                 "type": "code",
                 "name": "code",
                 "show": true,
-                "value": "from hep_lfx import HepComponent, component, payload\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\n\n\nclass ThreatStep(HepComponent):\n    display_name = '返回认领状态'\n    inputs = [DataInput(name='value', required=True)]\n    outputs = [Output(name='result', method='build', cache=False)]\n\n    async def build(self) -> Data:\n        return Data(data=await component('finishUnclaimed', payload(self.value), self._id))\n"
+                "value": "from hep_lfx import HepComponent, business, payload\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\n\n\nclass ThreatStep(HepComponent):\n    display_name = '返回认领状态'\n    inputs = [DataInput(name='value', required=True)]\n    outputs = [Output(name='result', method='build', cache=False)]\n\n    async def build(self) -> Data:\n        return Data(data=await business('collect').finish_unclaimed(payload(self.value), self._id))\n"
               }
             },
             "base_classes": [
@@ -263,7 +320,7 @@
                 "type": "code",
                 "name": "code",
                 "show": true,
-                "value": "from hep_lfx import HepComponent, component, payload\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\n\n\nclass ThreatStep(HepComponent):\n    display_name = '读取事件与关联告警编号'\n    inputs = [DataInput(name='value', required=True)]\n    outputs = [Output(name='result', method='build', cache=False)]\n\n    async def build(self) -> Data:\n        return Data(data=await component('planAlerts', payload(self.value), self._id))\n"
+                "value": "from hep_lfx import HepComponent, business, payload\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\n\n\nclass ThreatStep(HepComponent):\n    display_name = '读取事件与关联告警编号'\n    inputs = [DataInput(name='value', required=True)]\n    outputs = [Output(name='result', method='build', cache=False)]\n\n    async def build(self) -> Data:\n        return Data(data=await business('collect').plan_alerts(payload(self.value), self._id))\n"
               }
             },
             "base_classes": [
@@ -400,7 +457,7 @@
                                 "type": "code",
                                 "name": "code",
                                 "show": true,
-                                "value": "from hep_lfx import HepComponent, component, payload\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\n\n\nclass ThreatStep(HepComponent):\n    display_name = '读取本案告警或名单首页'\n    inputs = [DataInput(name='value', required=True)]\n    outputs = [Output(name='result', method='build', cache=False)]\n\n    async def build(self) -> Data:\n        return Data(data=await component('readBatch', payload(self.value), self._id))\n"
+                                "value": "from hep_lfx import HepComponent, business, payload\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\n\n\nclass ThreatStep(HepComponent):\n    display_name = '读取本案告警或名单首页'\n    inputs = [DataInput(name='value', required=True)]\n    outputs = [Output(name='result', method='build', cache=False)]\n\n    async def build(self) -> Data:\n        return Data(data=await business('collect').read_batch(payload(self.value), self._id))\n"
                               }
                             },
                             "base_classes": [
@@ -532,7 +589,7 @@
                 "type": "code",
                 "name": "code",
                 "show": true,
-                "value": "from hep_lfx import HepComponent, component, payload\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\n\n\nclass ThreatStep(HepComponent):\n    display_name = '取基础证据与匹配名单'\n    inputs = [DataInput(name='value', required=True)]\n    outputs = [Output(name='result', method='build', cache=False)]\n\n    async def build(self) -> Data:\n        return Data(data=await component('basic', payload(self.value), self._id))\n"
+                "value": "from hep_lfx import HepComponent, business, payload\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\n\n\nclass ThreatStep(HepComponent):\n    display_name = '取基础证据与匹配名单'\n    inputs = [DataInput(name='value', required=True)]\n    outputs = [Output(name='result', method='build', cache=False)]\n\n    async def build(self) -> Data:\n        return Data(data=await business('collect').basic(payload(self.value), self._id))\n"
               }
             },
             "base_classes": [
@@ -737,7 +794,7 @@
                                 "type": "code",
                                 "name": "code",
                                 "show": true,
-                                "value": "from hep_lfx import HepComponent, component, payload\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\n\n\nclass ThreatStep(HepComponent):\n    display_name = '读取本案资产'\n    inputs = [DataInput(name='value', required=True)]\n    outputs = [Output(name='result', method='build', cache=False)]\n\n    async def build(self) -> Data:\n        return Data(data=await component('readBatch', payload(self.value), self._id))\n"
+                                "value": "from hep_lfx import HepComponent, business, payload\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\n\n\nclass ThreatStep(HepComponent):\n    display_name = '读取本案资产'\n    inputs = [DataInput(name='value', required=True)]\n    outputs = [Output(name='result', method='build', cache=False)]\n\n    async def build(self) -> Data:\n        return Data(data=await business('collect').read_batch(payload(self.value), self._id))\n"
                               }
                             },
                             "base_classes": [
@@ -869,7 +926,7 @@
                 "type": "code",
                 "name": "code",
                 "show": true,
-                "value": "from hep_lfx import HepComponent, component, payload\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\n\n\nclass ThreatStep(HepComponent):\n    display_name = '规划锚点行为与账户'\n    inputs = [DataInput(name='value', required=True)]\n    outputs = [Output(name='result', method='build', cache=False)]\n\n    async def build(self) -> Data:\n        return Data(data=await component('enrich', payload(self.value), self._id))\n"
+                "value": "from hep_lfx import HepComponent, business, payload\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\n\n\nclass ThreatStep(HepComponent):\n    display_name = '规划锚点行为与账户'\n    inputs = [DataInput(name='value', required=True)]\n    outputs = [Output(name='result', method='build', cache=False)]\n\n    async def build(self) -> Data:\n        return Data(data=await business('collect').enrich(payload(self.value), self._id))\n"
               }
             },
             "base_classes": [
@@ -925,7 +982,7 @@
                 "type": "code",
                 "name": "code",
                 "show": true,
-                "value": "from hep_lfx import HepComponent, component, payload\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\n\n\nclass ThreatStep(HepComponent):\n    display_name = '冻结直判或取证失败'\n    inputs = [DataInput(name='value', required=True)]\n    outputs = [Output(name='result', method='build', cache=False)]\n\n    async def build(self) -> Data:\n        return Data(data=await component('freeze', payload(self.value), self._id))\n"
+                "value": "from hep_lfx import HepComponent, business, payload\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\n\n\nclass ThreatStep(HepComponent):\n    display_name = '冻结直判或取证失败'\n    inputs = [DataInput(name='value', required=True)]\n    outputs = [Output(name='result', method='build', cache=False)]\n\n    async def build(self) -> Data:\n        return Data(data=await business('collect').freeze(payload(self.value), self._id))\n"
               }
             },
             "base_classes": [
@@ -1062,7 +1119,7 @@
                                 "type": "code",
                                 "name": "code",
                                 "show": true,
-                                "value": "from hep_lfx import HepComponent, component, payload\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\n\n\nclass ThreatStep(HepComponent):\n    display_name = '读取批次的一项'\n    inputs = [DataInput(name='value', required=True)]\n    outputs = [Output(name='result', method='build', cache=False)]\n\n    async def build(self) -> Data:\n        return Data(data=await component('readBatch', payload(self.value), self._id))\n"
+                                "value": "from hep_lfx import HepComponent, business, payload\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\n\n\nclass ThreatStep(HepComponent):\n    display_name = '读取批次的一项'\n    inputs = [DataInput(name='value', required=True)]\n    outputs = [Output(name='result', method='build', cache=False)]\n\n    async def build(self) -> Data:\n        return Data(data=await business('collect').read_batch(payload(self.value), self._id))\n"
                               }
                             },
                             "base_classes": [
@@ -1194,7 +1251,7 @@
                 "type": "code",
                 "name": "code",
                 "show": true,
-                "value": "from hep_lfx import HepComponent, component, payload\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\n\n\nclass ThreatStep(HepComponent):\n    display_name = '核对行为并规划交叉取证'\n    inputs = [DataInput(name='value', required=True)]\n    outputs = [Output(name='result', method='build', cache=False)]\n\n    async def build(self) -> Data:\n        return Data(data=await component('planCorroboration', payload(self.value), self._id))\n"
+                "value": "from hep_lfx import HepComponent, business, payload\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\n\n\nclass ThreatStep(HepComponent):\n    display_name = '核对行为并规划交叉取证'\n    inputs = [DataInput(name='value', required=True)]\n    outputs = [Output(name='result', method='build', cache=False)]\n\n    async def build(self) -> Data:\n        return Data(data=await business('collect').plan_corroboration(payload(self.value), self._id))\n"
               }
             },
             "base_classes": [
@@ -1331,7 +1388,7 @@
                                 "type": "code",
                                 "name": "code",
                                 "show": true,
-                                "value": "from hep_lfx import HepComponent, component, payload\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\n\n\nclass ThreatStep(HepComponent):\n    display_name = '读取批次的一项'\n    inputs = [DataInput(name='value', required=True)]\n    outputs = [Output(name='result', method='build', cache=False)]\n\n    async def build(self) -> Data:\n        return Data(data=await component('readBatch', payload(self.value), self._id))\n"
+                                "value": "from hep_lfx import HepComponent, business, payload\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\n\n\nclass ThreatStep(HepComponent):\n    display_name = '读取批次的一项'\n    inputs = [DataInput(name='value', required=True)]\n    outputs = [Output(name='result', method='build', cache=False)]\n\n    async def build(self) -> Data:\n        return Data(data=await business('collect').read_batch(payload(self.value), self._id))\n"
                               }
                             },
                             "base_classes": [
@@ -1463,7 +1520,7 @@
                 "type": "code",
                 "name": "code",
                 "show": true,
-                "value": "from hep_lfx import HepComponent, component, payload\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\n\n\nclass ThreatStep(HepComponent):\n    display_name = '生成五源证据快照'\n    inputs = [DataInput(name='value', required=True)]\n    outputs = [Output(name='result', method='build', cache=False)]\n\n    async def build(self) -> Data:\n        return Data(data=await component('assemble', payload(self.value), self._id))\n"
+                "value": "from hep_lfx import HepComponent, business, payload\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\n\n\nclass ThreatStep(HepComponent):\n    display_name = '生成五源证据快照'\n    inputs = [DataInput(name='value', required=True)]\n    outputs = [Output(name='result', method='build', cache=False)]\n\n    async def build(self) -> Data:\n        return Data(data=await business('collect').assemble(payload(self.value), self._id))\n"
               }
             },
             "base_classes": [
@@ -1519,7 +1576,7 @@
                 "type": "code",
                 "name": "code",
                 "show": true,
-                "value": "from hep_lfx import HepComponent, component, payload\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\n\n\nclass ThreatStep(HepComponent):\n    display_name = '冻结并返回研判证据'\n    inputs = [DataInput(name='value', required=True)]\n    outputs = [Output(name='result', method='build', cache=False)]\n\n    async def build(self) -> Data:\n        return Data(data=await component('freeze', payload(self.value), self._id))\n"
+                "value": "from hep_lfx import HepComponent, business, payload\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\n\n\nclass ThreatStep(HepComponent):\n    display_name = '冻结并返回研判证据'\n    inputs = [DataInput(name='value', required=True)]\n    outputs = [Output(name='result', method='build', cache=False)]\n\n    async def build(self) -> Data:\n        return Data(data=await business('collect').freeze(payload(self.value), self._id))\n"
               }
             },
             "base_classes": [

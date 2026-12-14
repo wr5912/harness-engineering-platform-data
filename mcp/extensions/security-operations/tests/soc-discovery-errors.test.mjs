@@ -2,13 +2,14 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 import { join } from 'node:path'
-import { pathToFileURL } from 'node:url'
+import { fileURLToPath } from 'node:url'
 
 const program = process.env.HARNESS_PROGRAM_ROOT
 if (!program) throw new Error('需要 HARNESS_PROGRAM_ROOT')
-const { reportModuleBindings } = await import(pathToFileURL(join(program, 'platform/extensions/business-module.mts')).href)
+const { reportModuleBindings } = await import(createRequire(join(program, 'packages/host/hep-assets/package.json'))
+  .resolve('@harness-engineering-platform/hep-assets/business-module'))
 const { build } = createRequire(join(program, 'platform/plugin/package.json'))('esbuild')
-const { outputFiles } = await build({ entryPoints: [join(program, 'platform/plugin/src/mcp/soc.ts')], bundle: true,
+const { outputFiles } = await build({ entryPoints: [fileURLToPath(new URL('../src/soc.ts', import.meta.url))], bundle: true,
   write: false, format: 'esm', platform: 'node', nodePaths: [join(program, 'platform/plugin/node_modules')],
   alias: reportModuleBindings(process.env.HARNESS_ASSET_ROOT).aliases })
 const { createSoc } = await import(`data:text/javascript;base64,${Buffer.from(outputFiles[0].contents).toString('base64')}`)

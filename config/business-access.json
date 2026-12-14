@@ -27,7 +27,8 @@
       "serverIds": [
         "platform-compositions",
         "ai-soc-master",
-        "ai-soc-event"
+        "ai-soc-event",
+        "ai-soc-correlate"
       ],
       "sourceDigest": "sha256:9f32b205f30af44bf9b46e6a5c974caec56684fb1f1c66046ce6577c04c07998",
       "agentAuthentication": {
@@ -40,6 +41,13 @@
     }
   ],
   "operations": [
+    {
+      "serverId": "ai-soc-correlate",
+      "operationId": "get_correlate_incident_by_incident_id",
+      "kind": "read",
+      "target": "http://172.16.138.223:18085/correlate/incident/{incidentId}",
+      "method": "GET"
+    },
     {
       "serverId": "platform-compositions",
       "operationId": "diagnose_business_access",

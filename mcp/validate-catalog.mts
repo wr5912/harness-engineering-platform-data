@@ -35,6 +35,13 @@ function sourceFiles(root: string): string[] {
   return items
 }
 
+function publicationFiles(dir: string, published: unknown): string[] {
+  if (!object(published) || published.engine !== 'lfx' || typeof published.flowDigest !== 'string'
+    || !/^[a-f0-9]{64}$/.test(published.flowDigest)) return []
+  const fixed = join(dir, 'versions', published.flowDigest)
+  return ['bundle.json', 'bundle.asset.json'].map(name => join(fixed, name)).filter(file)
+}
+
 /** 闭包由相对路径、NUL 和原文件字节按稳定次序构成，源码只作为字节读取。 */
 function closureDigest(base: string, files: string[]): string | null {
   if (!files.length) return null
@@ -81,18 +88,20 @@ function describe(root: string, id: string, path: string | null) {
     return { id, path, status: 'invalid', errors: ['composition_invalid:invalid_json'] }
   }
   if (!object(value)) return { id, path, status: 'invalid', errors: ['composition_invalid:object_expected'] }
-  return { id, path, ...definitionFields(value, files, id), load_status: 'not_loaded', verify_status: 'not_verified',
-    closure_digest: closureDigest(base, [source, ...files]) }
+  const frozen = publicationFiles(dir, value.published)
+  return { id, path, ...definitionFields(value, files.length > 0, frozen.length > 0, id), load_status: 'not_loaded', verify_status: 'not_verified',
+    closure_digest: closureDigest(base, [source, ...files, ...frozen]) }
 }
 
 /** 对象元数据独立于包含它的磁盘目录与字节摘要。 */
-function definitionFields(value: ObjectValue, files: string[], id: string) {
+function definitionFields(value: ObjectValue, hasSource: boolean, hasFrozen: boolean, id: string) {
   const errors: string[] = []
   if (value.id !== id) errors.push('composition_id_mismatch')
   const published = object(value.published) ? value.published : undefined
   const draft = object(value.draft) ? value.draft : undefined
   const config = published ?? draft ?? {}
-  if (!files.length) errors.push('runtime_source_missing')
+  if (!hasSource && (draft || !hasFrozen)) errors.push('runtime_source_missing')
+  if (published?.engine === 'lfx' && !hasFrozen) errors.push('published_asset_missing')
   if (published && !value.publishedVersionId) errors.push('published_version_id_missing')
   if (published && typeof published.publishedAt !== 'string') errors.push('published_at_missing')
   const defaultEffect = config.readonly === true ? 'read_only' : config.readonly === false ? 'write' : 'unknown'

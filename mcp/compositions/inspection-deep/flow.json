@@ -429,7 +429,7 @@
                 "list": false,
                 "show": true,
                 "multiline": true,
-                "value": "from hep_lfx import HepComponent, component, payload\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\nclass HepSummary(HepComponent):\n display_name='汇总全面巡检结果'\n inputs=[DataInput(name='check_routine', display_name='check_routine', required=True),DataInput(name='check_vulnerabilities', display_name='check_vulnerabilities', required=True)]\n outputs=[Output(name=\"result\",display_name=\"结果\",method=\"build\")]\n async def build(self)->Data:\n  return Data(data=await component(\"summary\",{\"routine\":payload(self.check_routine),\"vulnerabilities\":payload(self.check_vulnerabilities)},self._id))\n",
+                "value": "from hep_lfx import HepComponent, business, payload\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\nclass HepSummary(HepComponent):\n display_name='汇总全面巡检结果'\n inputs=[DataInput(name='check_routine', display_name='check_routine', required=True),DataInput(name='check_vulnerabilities', display_name='check_vulnerabilities', required=True)]\n outputs=[Output(name=\"result\",display_name=\"结果\",method=\"build\")]\n async def build(self)->Data:\n  return Data(data=business(\"deep\").summarize({\"routine\": payload(self.check_routine),\n                                               \"vulnerabilities\": payload(self.check_vulnerabilities)}))\n",
                 "fileTypes": [],
                 "file_path": "",
                 "password": false,
@@ -588,7 +588,164 @@
   "name": "巡检组件流程",
   "metadata": {
     "hep": {
-      "typescript": "src/index.ts"
+      "contract": {
+        "schemaVersion": 1,
+        "inputSchema": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "scope"
+          ],
+          "properties": {
+            "scope": {
+              "type": "object",
+              "additionalProperties": false,
+              "minProperties": 1,
+              "properties": {
+                "all": {
+                  "type": "boolean",
+                  "const": true
+                },
+                "assetIds": {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "uniqueItems": true
+                },
+                "ips": {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "uniqueItems": true
+                },
+                "cidrs": {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "type": "string",
+                    "minLength": 3
+                  },
+                  "uniqueItems": true
+                },
+                "assetTypes": {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "uniqueItems": true
+                },
+                "layerIds": {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "uniqueItems": true
+                },
+                "networkTiers": {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "uniqueItems": true
+                },
+                "deptIds": {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "uniqueItems": true
+                }
+              }
+            },
+            "ruleTypes": {
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "enum": [
+                  "REQUIRED",
+                  "FORBIDDEN"
+                ]
+              }
+            },
+            "reachability": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "srcIp",
+                "dstIp"
+              ],
+              "properties": {
+                "srcIp": {
+                  "type": "string"
+                },
+                "dstIp": {
+                  "type": "string"
+                },
+                "mode": {
+                  "type": "string",
+                  "enum": [
+                    "FULL",
+                    "MUST_PASS"
+                  ]
+                },
+                "via": {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "port": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 65535
+                },
+                "protocol": {
+                  "type": "string",
+                  "enum": [
+                    "tcp",
+                    "udp",
+                    "icmp"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "outputSchema": {
+          "type": "object"
+        },
+        "responseMode": "accepted"
+      },
+      "modules": {
+        "deep": "src/deep.py",
+        "scope": "@mcp/shared/inspection/scope.py",
+        "summary": "@mcp/shared/inspection/summary.py",
+        "report": "@mcp/shared/inspection/report.py"
+      },
+      "resources": {
+        "inspection_template": "@mcp/shared/security-report-acceptance/inspection-template.generated.json"
+      },
+      "hooks": {
+        "prepare": "deep.prepare",
+        "artifacts": "deep.artifacts"
+      }
     }
   }
 }

@@ -2,11 +2,14 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { join } from 'node:path'
-import { fileURLToPath, pathToFileURL } from 'node:url'
+import { pathToFileURL } from 'node:url'
+import { readCompositions } from '@harness-engineering-platform/hep-mcp/composition-catalog'
+import { lfxDigest } from '@harness-engineering-platform/hep-mcp/lfx-bundle-digest'
 import { renderArtifacts as inspection } from './inspection.ts'
 import { renderArtifacts as fault } from './fault.ts'
 import { renderArtifacts as faultWithTemplateProvenance } from './fault-with-template-provenance.ts'
-import { faultTemplate, inspectionTemplate } from './templates.generated.ts'
+import faultTemplate from './fault-template.generated.json' with { type: 'json' }
+import inspectionTemplate from './inspection-template.generated.json' with { type: 'json' }
 
 const html = 'text/html; charset=utf-8', json = 'application/json', markdown = 'text/markdown; charset=utf-8'
 const artifact = (id, filename, contentType, body) => ({ id, filename, contentType, body })
@@ -53,27 +56,29 @@ for (const kind of ['routine', 'deep']) {
   })
 }
 
-const programModule = path => pathToFileURL(join(process.env.HARNESS_PROGRAM_ROOT, path)).href
-const { loadLfxBundle, lfxDigest } = await import(programModule('platform/plugin/src/mcp/lfx-assets.ts'))
-const { typedWorkflow } = await import(programModule('platform/plugin/src/mcp/lfx-runtime.ts'))
-const dataRoot = fileURLToPath(new URL('../../../', import.meta.url))
+const dataRoot = process.env.HARNESS_ASSET_ROOT
+const { resolveComposition } = await import(pathToFileURL(join(process.env.HARNESS_PROGRAM_ROOT, 'tests/support/composition-runtime.mjs')).href)
 
-async function fixedWorkflow(composition, digest) {
-  const bundle = loadLfxBundle(dataRoot, composition, { flowDigest: digest })
-  assert.equal(lfxDigest(bundle), digest)
-  return typedWorkflow(bundle, async () => assert.fail('仅计算报告，不应请求上游'))
+async function frozenArtifacts(composition, result) {
+  const { catalog } = readCompositions(join(dataRoot, 'mcp/compositions.json'))
+  const config = catalog.compositions.find(entry => entry.id === composition)?.published
+  assert.ok(config?.flowDigest, `${composition} 缺少发布摘要`)
+  const lfxAdapter = async () => assert.fail('仅计算报告，不应请求上游')
+  const { bundle, workflow } = await resolveComposition(dataRoot, config, catalog, { lfxAdapter }, { published: true })
+  assert.equal(bundle.schemaVersion, 2)
+  assert.equal(bundle.typescript, undefined)
+  assert.equal(lfxDigest(bundle), config.flowDigest)
+  assert.equal(typeof workflow?.artifacts, 'function')
+  return workflow.artifacts(result, { config, shared: {}, runId: result.run_id })
 }
 
-for (const [composition, digest, kind] of [
-  ['inspection-routine', 'bb89a7a0fa77121394c2f4d1f67220642fc79f072bc3e86480e671138ba87a5b', 'routine'],
-  ['inspection-deep', 'e97a43ca44ef8d547838c9b4305ae89bc0c6a81dc96a8780ee01287f18ee33f9', 'deep'],
-]) {
-  test(`${composition} 原冻包 details 同时供固定业务聊天和原报告使用`, async () => {
-    const workflow = await fixedWorkflow(composition, digest)
+for (const kind of ['routine', 'deep']) {
+  const composition = `inspection-${kind}`
+  test(`${composition} 原生冻结包 details 同时供固定业务聊天和原报告使用`, async () => {
     const result = { run_id: runId, kind, status: 'incomplete', execution_status: 'completed', scope: { count: 1 }, checks: {
       status: { status: 'incomplete', items: [{ assetId: 1, ip: '192.0.2.1', status: 'unknown' }] },
     } }
-    const original = await workflow.artifacts(result)
+    const original = await frozenArtifacts(composition, result)
     const current = inspection(result, original)
     assert.deepEqual(current.slice(1), original.slice(1))
     const details = JSON.parse(original.find(item => item.id === 'details').body)
@@ -180,12 +185,9 @@ test('拒绝排故异 Run、异类型、异事实及错配回执，不恢复任�
   assert.throws(() => fault(result, [report, details, { ...chat, body: '<html>旧版</html>' }]), /唯一的数据入口/)
 })
 
-for (const [composition, digest, kind] of [
-  ['troubleshooting-business-access', process.env.HEP_TEST_BUSINESS_FAULT_FLOW ?? '6bd2eb928ea182a5a06074efccd351071a96fb93b5048589bf459b8437b756e9', 'business-access'],
-  ['troubleshooting-device-offline', process.env.HEP_TEST_OFFLINE_FAULT_FLOW ?? 'd03310070ef592099a389754411342619603752783a3580281ea0a3f5d7c0d80', 'device-offline'],
-]) {
-  test(`${composition} 直接复用已提交冻结包输出的安全投影，不请求上游`, async () => {
-    const workflow = await fixedWorkflow(composition, digest)
+for (const kind of ['business-access', 'device-offline']) {
+  const composition = `troubleshooting-${kind}`
+  test(`${composition} 直接复用原生冻结包输出的安全投影，不请求上游`, async () => {
     const result = {
       kind, run_id: runId, status: 'incomplete', scope: {},
       items: [
@@ -194,7 +196,7 @@ for (const [composition, digest, kind] of [
       ],
       raw_receipts: [{ id: 'r-1', raw: { status: 'sample', password: '不得进入展示' } }],
     }
-    const original = await workflow.artifacts(result)
+    const original = await frozenArtifacts(composition, result)
     const projected = fault(result, original)
     const candidate = faultWithTemplateProvenance(result, original)
     assertCandidateDetails(projected, candidate)

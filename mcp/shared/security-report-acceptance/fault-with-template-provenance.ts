@@ -1,6 +1,6 @@
 import { jsonObject, oneArtifact, record, replaceBody, type Artifact } from './document.ts'
 import { renderArtifacts as renderFixedFaultArtifacts } from './fault.ts'
-import { faultTemplate } from './templates.generated.ts'
+import faultTemplate from './fault-template.generated.json' with { type: 'json' }
 
 const { source, path, sha256 } = faultTemplate
 

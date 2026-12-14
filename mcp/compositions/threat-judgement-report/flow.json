@@ -2,7 +2,213 @@
   "name": "threat-judgement-report",
   "metadata": {
     "hep": {
-      "typescript": "src/index.ts"
+      "contract": {
+        "schemaVersion": 1,
+        "inputSchema": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "incident_id",
+            "judgement_id"
+          ],
+          "properties": {
+            "incident_id": {
+              "type": "string",
+              "minLength": 19,
+              "maxLength": 19,
+              "pattern": "^INC-[0-9]{8}-[0-9]{6}$"
+            },
+            "judgement_id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256,
+              "pattern": "^(?!\\.{1,2}$)[^\\s\\x00-\\x1f\\x7f/\\\\?#%]+$",
+              "description": "从该事件的可见研判记录取得的原始字符串 ID，不自行生成。"
+            }
+          }
+        },
+        "outputSchema": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "run_id",
+            "incident_id",
+            "judgement_id",
+            "status",
+            "complete",
+            "summary"
+          ],
+          "properties": {
+            "run_id": {
+              "type": "string"
+            },
+            "incident_id": {
+              "type": "string",
+              "minLength": 19,
+              "maxLength": 19,
+              "pattern": "^INC-[0-9]{8}-[0-9]{6}$"
+            },
+            "judgement_id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256,
+              "pattern": "^(?!\\.{1,2}$)[^\\s\\x00-\\x1f\\x7f/\\\\?#%]+$"
+            },
+            "status": {
+              "enum": [
+                "completed",
+                "not_found",
+                "blocked",
+                "failed"
+              ]
+            },
+            "complete": {
+              "type": "boolean"
+            },
+            "summary": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "artifact_id": {
+                  "const": "report"
+                },
+                "filename": {
+                  "const": "threat-judgement-report.html"
+                },
+                "content_type": {
+                  "const": "text/html; charset=utf-8"
+                },
+                "bytes": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 1048576
+                },
+                "sha256": {
+                  "type": "string",
+                  "pattern": "^[a-f0-9]{64}$"
+                },
+                "soc_report_bytes": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 1048576
+                },
+                "connection": {
+                  "const": "ai-soc-correlate"
+                },
+                "stage": {
+                  "enum": [
+                    "configuration",
+                    "discovery",
+                    "invocation",
+                    "decode",
+                    "verification"
+                  ]
+                },
+                "operation": {
+                  "enum": [
+                    "get_correlate_incident_judgements",
+                    "get_correlate_incident_judgement_report"
+                  ]
+                },
+                "code": {
+                  "type": "string"
+                },
+                "reason": {
+                  "type": "string"
+                },
+                "dispatch_status": {
+                  "type": "integer",
+                  "minimum": 100,
+                  "maximum": 599
+                },
+                "business_code": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "if": {
+            "properties": {
+              "status": {
+                "const": "completed"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "complete": {
+                "const": true
+              },
+              "summary": {
+                "required": [
+                  "artifact_id",
+                  "filename",
+                  "content_type",
+                  "bytes",
+                  "sha256"
+                ]
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "complete": {
+                "const": false
+              },
+              "summary": {
+                "required": [
+                  "connection",
+                  "stage",
+                  "operation",
+                  "code",
+                  "reason"
+                ],
+                "not": {
+                  "anyOf": [
+                    {
+                      "required": [
+                        "artifact_id"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "filename"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "content_type"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "bytes"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "sha256"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "soc_report_bytes"
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "responseMode": "complete"
+      },
+      "modules": {
+        "history_report": "src/history_report.py"
+      },
+      "hooks": {
+        "prepare": "history_report.prepare"
+      }
     }
   },
   "data": {
@@ -124,7 +330,7 @@
                 "list": false,
                 "show": true,
                 "multiline": true,
-                "value": "from hep_lfx import HepComponent, component, payload\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\n\nclass VerifyJudgement(HepComponent):\n    display_name = \"核对事件下的研判记录\"\n    inputs = [DataInput(name=\"value\", display_name=\"输入\", required=True)]\n    outputs = [\n        Output(name=\"matched\", display_name=\"已核对同一记录\", method=\"matched\", group_outputs=True),\n        Output(name=\"blocked\", display_name=\"未核对，不读报告\", method=\"blocked\", group_outputs=True),\n    ]\n\n    def _pre_run_setup(self):\n        self._verification = None\n\n    async def _route(self) -> Data:\n        if self._verification is None:\n            value = await component(\"verify\", payload(self.value), self._id)\n            branch = value.get(\"branch\")\n            if branch not in (\"matched\", \"blocked\"):\n                raise ValueError(\"未知的研判关联核对结果\")\n            excluded = \"blocked\" if branch == \"matched\" else \"matched\"\n            self.stop(excluded)\n            self.graph.exclude_branches_conditionally(self._id, [excluded])\n            self._verification = Data(data=value)\n        return self._verification\n\n    async def matched(self) -> Data:\n        return await self._route()\n\n    async def blocked(self) -> Data:\n        return await self._route()\n",
+                "value": "from hep_lfx import HepComponent, business, payload\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\n\nclass VerifyJudgement(HepComponent):\n    display_name = \"核对事件下的研判记录\"\n    inputs = [DataInput(name=\"value\", display_name=\"输入\", required=True)]\n    outputs = [\n        Output(name=\"matched\", display_name=\"已核对同一记录\", method=\"matched\", group_outputs=True),\n        Output(name=\"blocked\", display_name=\"未核对，不读报告\", method=\"blocked\", group_outputs=True),\n    ]\n\n    def _pre_run_setup(self):\n        self._verification = None\n\n    async def _route(self) -> Data:\n        if self._verification is None:\n            value = await business(\"history_report\").verify(payload(self.value))\n            branch = value.get(\"branch\")\n            if branch not in (\"matched\", \"blocked\"):\n                raise ValueError(\"未知的研判关联核对结果\")\n            excluded = \"blocked\" if branch == \"matched\" else \"matched\"\n            self.stop(excluded)\n            self.graph.exclude_branches_conditionally(self._id, [excluded])\n            self._verification = Data(data=value)\n        return self._verification\n\n    async def matched(self) -> Data:\n        return await self._route()\n\n    async def blocked(self) -> Data:\n        return await self._route()\n",
                 "fileTypes": [],
                 "file_path": "",
                 "password": false,
@@ -236,7 +442,7 @@
                 "list": false,
                 "show": true,
                 "multiline": true,
-                "value": "from hep_lfx import HepComponent, component, payload\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\n\nclass ReadJudgementReport(HepComponent):\n    display_name = \"读取同次原 HTML 并校验\"\n    inputs = [DataInput(name=\"value\", display_name=\"输入\", required=True)]\n    outputs = [Output(name=\"result\", display_name=\"报告证据\", method=\"build\")]\n\n    async def build(self) -> Data:\n        return Data(data=await component(\"readReport\", payload(self.value), self._id))\n",
+                "value": "from hep_lfx import HepComponent, business, payload\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\n\nclass ReadJudgementReport(HepComponent):\n    display_name = \"读取同次原 HTML 并校验\"\n    inputs = [DataInput(name=\"value\", display_name=\"输入\", required=True)]\n    outputs = [Output(name=\"result\", display_name=\"报告证据\", method=\"build\")]\n\n    async def build(self) -> Data:\n        return Data(data=await business(\"history_report\").read_report(payload(self.value)))\n",
                 "fileTypes": [],
                 "file_path": "",
                 "password": false,
@@ -334,7 +540,7 @@
                 "list": false,
                 "show": true,
                 "multiline": true,
-                "value": "from hep_lfx import HepComponent, component, payload\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\n\nclass JudgementReportResult(HepComponent):\n    display_name = \"归档并返回报告校验信息\"\n    inputs = [DataInput(name=\"value\", display_name=\"输入\", required=True)]\n    outputs = [Output(name=\"result\", display_name=\"报告查询结果\", method=\"build\")]\n\n    async def build(self) -> Data:\n        return Data(data=await component(\"result\", payload(self.value), self._id))\n",
+                "value": "from hep_lfx import HepComponent, business, payload\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\n\nclass JudgementReportResult(HepComponent):\n    display_name = \"归档并返回报告校验信息\"\n    inputs = [DataInput(name=\"value\", display_name=\"输入\", required=True)]\n    outputs = [Output(name=\"result\", display_name=\"报告查询结果\", method=\"build\")]\n\n    async def build(self) -> Data:\n        return Data(data=business(\"history_report\").result(payload(self.value), \"read\"))\n",
                 "fileTypes": [],
                 "file_path": "",
                 "password": false,
@@ -432,7 +638,7 @@
                 "list": false,
                 "show": true,
                 "multiline": true,
-                "value": "from hep_lfx import HepComponent, component, payload\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\n\nclass JudgementBlockedResult(HepComponent):\n    display_name = \"返回未取得报告的原因\"\n    inputs = [DataInput(name=\"value\", display_name=\"输入\", required=True)]\n    outputs = [Output(name=\"result\", display_name=\"未取得报告\", method=\"build\")]\n\n    async def build(self) -> Data:\n        return Data(data=await component(\"result\", payload(self.value), self._id))\n",
+                "value": "from hep_lfx import HepComponent, business, payload\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\n\nclass JudgementBlockedResult(HepComponent):\n    display_name = \"返回未取得报告的原因\"\n    inputs = [DataInput(name=\"value\", display_name=\"输入\", required=True)]\n    outputs = [Output(name=\"result\", display_name=\"未取得报告\", method=\"build\")]\n\n    async def build(self) -> Data:\n        return Data(data=business(\"history_report\").result(payload(self.value), \"blocked\"))\n",
                 "fileTypes": [],
                 "file_path": "",
                 "password": false,

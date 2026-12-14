@@ -4,5 +4,5 @@
 
 - [调用与依赖定义](../composition.json)
 - [原生执行流程](../flow.json)
-- [业务组件](../src/index.ts)
+- [Python 业务组件](../src/reachability.py)
 - [设计取舍](design.md)

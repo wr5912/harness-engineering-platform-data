@@ -3,12 +3,11 @@ import { createHash, randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import test from 'node:test'
-import { readCompositions } from '../../../../../../harness-engineering-platform/platform/plugin/src/mcp/compositions.ts'
-import { resolveComposition } from '../../../../../../harness-engineering-platform/platform/plugin/src/mcp/composition-version.ts'
-import { fixedOperation, operations } from '../soc.ts'
-import { dependency } from '../operations.ts'
-import { evidenceReferences, nativeEvidenceAlgorithm, prepareEvidence, restoreEvidenceValues, submitJudgement } from '../split.ts'
-import { validateJudgement } from '../validation.ts'
+import { readCompositions } from '../../../../../../harness-engineering-platform/packages/host/hep-mcp/contracts/composition-catalog.ts'
+import { resolveComposition } from '../../../../../../harness-engineering-platform/packages/host/hep-mcp/src/composition-version.ts'
+import { evidenceReferences, pythonFixture } from './python-fixture.mjs'
+
+const { operations, algorithm: nativeEvidenceAlgorithm } = pythonFixture('bindings')
 
 const FIRST = 'INC-20261010-000001'
 const SECOND = 'INC-20261010-000002'
@@ -21,41 +20,17 @@ const payload = data => ({ code: 200, data })
 const jsonTool = (body, status = 200) => ({ isError: status >= 400, _meta: transportMeta(status), content: [{ type: 'text', text: JSON.stringify(body) }] })
 const resource = data => ({ contents: [{ mimeType: 'application/json', text: JSON.stringify(payload(data)) }] })
 
-test('optional SOC transport failures stay in the evidence ledger and never become a write receipt', async () => {
-  const source = 'ai-soc-graph'
-  const name = 'get_graph_lm_login_sequence'
-  const timeout = Object.assign(new Error('private transport detail'), {
-    stage: 'invocation', serverId: source, operationId: name, status: 504,
-  })
-  const soc = Object.assign(async (_source, _name, _args, _signal, _identity, timeoutMs) => {
-    assert.equal(timeoutMs, 125_000)
-    throw timeout
-  }, { fingerprint: id => id })
-  const signal = new AbortController().signal
-  const context = { signal, call: fn => fn(), progress() {},
-    shared: { fingerprints: { [source]: source, 'ai-soc-correlate': 'ai-soc-correlate' }, allow: new Set([name, WRITE]) } }
-  const incident = { incident_id: FIRST, judgement_id: 'judgement-1', run_id: 'run-1', phase: 'enrich', writes: new Set() }
-  const request = { resource: 'ai_soc_graph', tool: `ai_soc_graph__${name}`, args: {} }
-  assert.deepEqual(await dependency(soc, request, 120, incident, config, context),
-    { status: 'error', status_code: 504, error_type: 'SocReadTimeout', source, operation: name })
-  assert.equal(incident.readFailures.get(name).status_code, 504)
-  timeout.stage = 'discovery'
-  await assert.rejects(dependency(soc, request, 120, incident, config, context), timeout)
-  timeout.stage = 'invocation'
-  await assert.rejects(dependency(soc, request, 120, incident, config, context, AbortSignal.abort()), { name: 'AbortError' })
-  timeout.operationId = WRITE
-  timeout.serverId = 'ai-soc-correlate'
-  const write = { resource: 'ai_soc_correlate', tool: `ai_soc_correlate__${WRITE}`,
-    args: { judgementId: incident.judgement_id, body: { runId: incident.run_id } } }
-  incident.phase = 'write'
-  assert.deepEqual(await dependency(soc, write, 120, incident, config, context),
-    { status: 'error', status_code: 504, error_type: 'SocWriteTimeout', source: 'ai-soc-correlate', operation: WRITE })
-  await assert.rejects(dependency(soc, write, 120, incident, config, context), /仅允许回查/u)
-})
+test('研判 Python 业务校验保留原值、超时和一次性结案边界', () => { pythonFixture('tests') })
 
 function fixture(options = {}) {
   const calls = []
   let id = FIRST
+  const fixtureCatalog = source => {
+    const catalog = operations.filter(row => `ai-soc-${row.alias}` === source && row.name !== options.missing)
+      .map(({ name, method, path, fields }) => ({ name, httpOperation: { method, path: path ?? `/fixture/${name}` }, inputSchema: { type: 'object',
+        ...(fields ? { properties: Object.fromEntries(Object.entries(fields).map(([key, type]) => [key, { type }])), required: Object.keys(fields) } : {}) } }))
+    return options.catalog?.(catalog, source) ?? catalog
+  }
   const soc = Object.assign(async (connection, name, args, signal, fingerprint) => {
     signal.throwIfAborted()
     assert.equal(fingerprint, connection)
@@ -80,11 +55,10 @@ function fixture(options = {}) {
     assert.fail(`不在夹具范围内的操作：${name}`)
   }, {
     fingerprint: source => source,
-    threatCatalog: async source => {
-      const catalog = operations.filter(row => `ai-soc-${row.alias}` === source && row.name !== options.missing)
-        .map(({ name, method, path, fields }) => ({ name, httpOperation: { method, path }, inputSchema: { type: 'object',
-          ...(fields ? { properties: Object.fromEntries(Object.entries(fields).map(([key, type]) => [key, { type }])), required: Object.keys(fields) } : {}) } }))
-      return options.catalog?.(catalog, source) ?? catalog
+    catalog: async (source, names, signal, expected) => {
+      signal.throwIfAborted()
+      assert.equal(source, expected)
+      return fixtureCatalog(source).filter(entry => names.includes(entry.name))
     },
   })
   return { calls, soc }
@@ -97,22 +71,31 @@ function publishedRunner(soc, progress = () => {}, callerModel) {
   const { catalog } = readCompositions(join(root, 'mcp/compositions.json'))
   const terminal = new Map()
   const signal = AbortSignal.timeout(80_000)
-  return async (id, input, inputArtifact) => {
+  return async (id, input, inputArtifact, sessionScoped = true) => {
     const { published } = catalog.compositions.find(entry => entry.id === id)
-    const candidate = process.env.THREAT_TEST_CANDIDATE === '1'
-    const { config, workflow } = await resolveComposition(root, published, catalog, { lfxAdapter: soc }, candidate ? { candidate } : { published: true })
+    const { config, workflow } = await resolveComposition(root, published, catalog, { lfxAdapter: soc }, { candidate: true, publishing: true })
     const runId = 'run-' + randomUUID()
+    const staged = [], failures = []
     const context = {
-      runId, signal, sessionScoped: true, nodeId: 'root', call: fn => fn(), inputArtifact, callerModel,
-      progress(event) { progress(event, this.nodeId) },
+      runId, signal, sessionScoped, nodeId: 'root', call: fn => fn(), inputArtifact, callerModel,
+      progress(event) {
+        progress(event, this.nodeId)
+        if (event.status === 'failed') failures.push(event.error)
+      },
       shared: await workflow.prepare(input, config, signal),
+      stageArtifact(artifact) { staged.push(artifact) },
       async once(key, call) {
         if (!terminal.has(key)) terminal.set(key, { state: 'responded', runId, result: await call() })
         return terminal.get(key)
       },
     }
-    const result = await workflow.execute(input, config, context)
-    return { result, artifacts: await workflow.artifacts(result, context) }
+    try {
+      const result = await workflow.execute(input, config, context)
+      return { result, artifacts: staged }
+    } catch (error) {
+      if (failures.at(-1)) throw new Error(failures.at(-1), { cause: error })
+      throw error
+    }
   }
 }
 
@@ -221,103 +204,6 @@ test('LFX 直接处理认领拒绝和不明确回执，无需启动业务 Worker
   assert.equal(JSON.parse(body).run.judgement_id, `judgement-${FIRST}`)
 })
 
-test('冻结进程只可提交本案路径参数，或同一研判的对象正文', () => {
-  const request = (name, args) => ({ resource: 'ai_soc_correlate', tool: `ai_soc_correlate__${name}`, args })
-  const admitted = fixedOperation(request(CLAIM, { incidentId: FIRST }), FIRST)
-  assert.deepEqual(admitted.args, { incidentId: FIRST })
-  for (const args of [{ incidentId: FIRST, body: {} }, { body: { incidentId: FIRST } }, { incidentId: SECOND }]) {
-    assert.throws(() => fixedOperation(request(CLAIM, args), FIRST))
-  }
-  assert.throws(() => fixedOperation(request(WRITE, { judgementId: 'fixture', body: [] }), FIRST, 'fixture'))
-  assert.throws(() => fixedOperation(request(FAIL, { judgementId: 'other', body: {} }), FIRST, 'fixture'))
-})
-
-test('仅从同案冻结路径补充原值，保留错误的显式值供校验拒绝', () => {
-  const image = String.raw`C:\Windows\System32\example.exe`
-  const frozen = { unified_event_id: FIRST, event_snapshot: { judgement_target: { claim_type: '行为核查' } },
-    enriched_context: { edr_detail: { entities: [{ processes: [{ image, active: false }] }] } } }
-  const references = evidenceReferences(frozen.enriched_context)
-  assert.deepEqual(references.map(({ ref, preview }) => [ref, preview]), [['R001', image], ['R002', false]])
-  const snapshot = { route: 'full', references, files: { 'five-source-output.json': JSON.stringify(frozen) } }
-  const edr = field => ({ source: 'edr_detail', field })
-  const exact = edr('entities[0].processes[0].image')
-  const supplied = { ...exact, value: '另一个文件' }
-  const missing = edr('entities[0].processes[1].image')
-  const counter = { ref: 'R002', fact: '未运行' }
-  const malformed = edr('entities..0.processes[0].image')
-  const outcome = { kind: 'result', judgement: {
-    primary_claim: { result: '证据不足' }, key_claims: [{ evidence: [exact, supplied, missing, malformed] }],
-    counter_evidence: [counter],
-  } }
-  restoreEvidenceValues(snapshot, outcome)
-  assert.equal(exact.value, image)
-  assert.deepEqual(counter, { ...edr('entities[0].processes[0].active'), value: false, fact: '未运行' })
-  assert.equal(outcome.judgement.unified_event_id, FIRST)
-  assert.equal(outcome.judgement.primary_claim.type, '行为核查')
-  assert.equal(supplied.value, '另一个文件')
-  assert.ok([missing, malformed].every(ref => !Object.hasOwn(ref, 'value')))
-  for (const ref of [{ ref: 'R999' }, { ref: 'R001', value: image }]) {
-    const invalid = { kind: 'result', judgement: { key_claims: [{ evidence: [ref] }] } }
-    assert.throws(() => restoreEvidenceValues(snapshot, invalid), /证据编号/)
-  }
-  assert.ok(evidenceReferences({ edr_detail: { rows: Array(100).fill(image.repeat(20)) } })
-    .every(({ preview }, i, all) => all.length === 10 && preview.length === 121))
-})
-
-test('精简研判从同案冻结证据还原事实和目标，拒绝不存在的目标编号', () => {
-  const destination = { ip: '198.51.100.21', port: 443 }
-  const frozen = { unified_event_id: FIRST, event_snapshot: { judgement_target: { claim_type: '连接核查' } },
-    enriched_context: { graph: { path_hints: [{ src_ip: '192.0.2.10', dst_ip: destination.ip, dst_ports: [443] }] } } }
-  const snapshot = { route: 'full', targets: [{ ref: 'T001', ...destination }],
-    references: evidenceReferences(frozen.enriched_context), files: { 'five-source-output.json': JSON.stringify(frozen) } }
-  const decision = { verdict: '可疑', primary_result: '证据不足', confidence_score: 0.5, summary: '存在连接。归因仍缺乏证据。',
-    facts: [{ ref: 'R002', text: '已观察到目标连接' }],
-    path: [{ description: '发现目标连接', refs: ['R002', 'R003'] }],
-    next_steps: [{ technique: 'T1078', technique_name: '有效账户', description: '核查是否继续使用账号' }],
-    actions: [{ target_ref: 'T001', action: '核查目标连接', priority: 'P2', reason: '已观察到目标连接' }] }
-  const invalid = { kind: 'result_v2', decision: { ...decision, actions: [{ ...decision.actions[0], target_ref: 'T002' }] } }
-  assert.throws(() => restoreEvidenceValues(snapshot, invalid), /T002/u)
-  assert.throws(() => restoreEvidenceValues(snapshot, { kind: 'result_v2', decision: {
-    ...decision, path: [{ description: '发现目标连接', refs: ['R999'] }],
-  } }), /R999.*未在本次取证登记/u)
-  const outcome = { kind: 'result_v2', decision }
-  restoreEvidenceValues(snapshot, outcome)
-  assert.deepEqual(outcome.judgement.primary_claim, { type: '连接核查', result: '证据不足' })
-  assert.deepEqual(outcome.judgement.verified_facts, [
-    { id: 'F01', fact: '已观察到目标连接', source: 'graph' },
-    { id: 'F02', fact: 'path_hints[0].dst_ports[0] = 443', source: 'graph' },
-  ])
-  assert.deepEqual(outcome.judgement.attack_chain_speculation.observed_path[0].fact_refs, ['F01', 'F02'])
-  assert.deepEqual(outcome.judgement.attack_chain_speculation.possible_next_steps, [])
-  assert.deepEqual(validateJudgement(outcome.judgement, frozen).result.verified_facts, outcome.judgement.verified_facts)
-  assert.deepEqual(outcome.judgement.recommended_actions[0].target, destination)
-  assert.deepEqual(outcome.judgement.rule_optimization_suggestions, [])
-  const independent = { kind: 'result_v2', decision: { ...decision, chain_stage: '侦察', chain_support_refs: ['R001'] } }
-  restoreEvidenceValues(snapshot, independent)
-  const chain = independent.judgement.attack_chain_speculation
-  assert.equal(chain.current_stage, '侦察')
-  assert.deepEqual(chain.supporting_evidence, ['F03'])
-  assert.deepEqual(chain.observed_path[0].fact_refs, ['F01', 'F02'])
-  assert.throws(() => restoreEvidenceValues(snapshot, { kind: 'result_v2', decision: {
-    ...decision, chain_support_refs: ['R999'],
-  } }), /R999.*未在本次取证登记/u)
-})
-
-test('真实 EDR GUID 留在事实中，未解析的内部实体编号仍会被拒绝', () => {
-  const guid = '{8DDE3387-BE61-6AFB-E703-000000000000}'
-  const frozen = { unified_event_id: FIRST, event_snapshot: { judgement_target: { claim_type: '连接核查' } },
-    enriched_context: { edr_detail: { session_guid: guid } } }
-  const snapshot = { route: 'full', references: evidenceReferences(frozen.enriched_context),
-    files: { 'five-source-output.json': JSON.stringify(frozen) } }
-  const fact = `EDR 会话编号为 ${guid}。`
-  const outcome = { kind: 'result_v2', decision: { verdict: '误报', primary_result: '证据不足',
-    confidence_score: 0.7, summary: '未观察到足以支持主张的行为。', facts: [{ ref: 'R001', text: fact }] } }
-  restoreEvidenceValues(snapshot, outcome)
-  assert.equal(validateJudgement(outcome.judgement, frozen).result.verified_facts[0].fact, fact)
-  outcome.judgement.verified_facts[0].fact += '涉及 E1。'
-  assert.throws(() => validateJudgement(outcome.judgement, frozen), /内部实体引用/)
-})
-
 for (const field of ['actions', 'decision']) test(`现行 LFX 冻结图按回执修正 ${field}，同案报告与 SOC 回写一致`, lfxTest, async () => {
   const { soc, calls } = fixture()
   const submit = publishedRunner(soc, undefined, 'test-model')
@@ -326,7 +212,7 @@ for (const field of ['actions', 'decision']) test(`现行 LFX 冻结图按回执
     enriched_context: { graph: { path_hints: [{ src_ip: '192.0.2.10', dst_ip: '198.51.100.21', dst_ports: [443] }] } } }
   const raw = JSON.stringify(evidence)
   const snapshot = { contract: 1, algorithm: nativeEvidenceAlgorithm, route: 'full',
-    files: { 'five-source-output.json': raw }, references: evidenceReferences(evidence.enriched_context),
+    files: { 'five-source-output.json': raw }, references: await evidenceReferences(evidence.enriched_context),
     targets: [{ ref: 'T001', ip: '198.51.100.21', port: 443 }],
     fingerprints: Object.fromEntries(Object.values(config.connections).map(value => [value, value])),
     run: { schema_version: '1.0', incident_id: FIRST, run_id, judgement_id: `judgement-${FIRST}`, route: 'five_source',
@@ -371,74 +257,44 @@ for (const field of ['actions', 'decision']) test(`现行 LFX 冻结图按回执
   assert.doesNotMatch(writes[0][1].body.reportHtml, /核查是否继续使用账号/u)
 })
 
-test('旧快判快照无需 Python 即可交付，错误引用无写入，终态只回写一次并保留回执未知', async t => {
-  const originalPython = process.env.HEP_PYTHON
-  t.after(() => {
-    if (originalPython === undefined) delete process.env.HEP_PYTHON
-    else process.env.HEP_PYTHON = originalPython
-  })
+test('同案快判交付核对原会话、快照算法与终态只写一次', lfxTest, async () => {
   for (const lostWrite of [false, true]) {
-    process.env.HEP_PYTHON = '/nonexistent/threat-worker'
-    const f = fixture({ lostWrite }), prepare = prepareEvidence(f.soc), submit = submitJudgement(f.soc)
-    const signal = AbortSignal.timeout(10_000)
-    async function context(workflow) {
-      return { shared: await workflow.prepare({}, config, signal), signal, sessionScoped: true,
-        runId: `run-${randomUUID()}`, nodeId: 'result', call: fn => fn(), progress() {} }
-    }
-    const prepared = await context(prepare)
-    const claimed = await prepare.components.claim({ incident_id: FIRST }, config, prepared)
-    assert.equal(claimed.phase, 'basic')
-    const planned = await prepare.components.planAlerts(claimed, config, prepared)
-    await Promise.all(planned.items.map(item => prepare.components.readBatch({ item }, config, prepared)))
-    const basic = await prepare.components.basic(planned, config, prepared)
-    assert.equal(basic.phase, 'freeze')
-    const evidence = await prepare.components.freeze(basic, config, prepared)
-    assert.equal(evidence.status, 'fast')
-    assert.equal(evidence.claim_status, 'claimed')
-    const [snapshot] = prepare.artifacts(evidence, prepared)
-    assert.equal(snapshot.internal, true)
-    const input = { run_id: evidence.run_id, outcome: { kind: 'fast' } }
-    await assert.rejects(submit.components.loadSnapshot(input, config, await context(submit)), /原取证会话权限/)
-    let terminal
-    async function execute(request, algorithm = JSON.parse(snapshot.body).algorithm) {
-      const delivery = await context(submit)
-      delivery.inputArtifact = (id, name) => {
-        assert.deepEqual([id, name], ['threat-evidence', snapshot.id])
+    const f = fixture({ lostWrite })
+    const run = publishedRunner(f.soc)
+    const evidence = await run('threat-evidence', { incident_id: FIRST })
+    const [snapshot] = evidence.artifacts
+    const input = { run_id: evidence.result.run_id, outcome: { kind: 'fast' } }
+    const execute = (value, algorithm = JSON.parse(snapshot.body).algorithm, scoped = true) =>
+      run('threat-judgement-submit', value, (id, name, referencedRun) => {
+        assert.deepEqual([id, name, referencedRun], ['threat-evidence', snapshot.id, value.run_id])
         return { ...snapshot, body: JSON.stringify({ ...JSON.parse(snapshot.body), algorithm }) }
-      }
-      delivery.once = async (_key, call) => terminal ??= { state: 'responded', result: await call(), runId: delivery.runId }
-      const loaded = await submit.components.loadSnapshot(request, config, delivery)
-      const validated = await submit.components.validate(loaded, config, delivery)
-      if (validated.phase === 'invalid') return { result: submit.components.finishInvalid(validated, config, delivery), delivery }
-      const written = await submit.components.write(validated, config, delivery)
-      const finish = written.phase === 'prior' ? submit.components.finishPrior : submit.components.deliver
-      return { result: finish(written, config, delivery), delivery }
-    }
-    await assert.rejects(execute({ ...input, run_id: `run-${randomUUID()}` }), /冻结证据/)
-    await assert.rejects(execute(input, '0'.repeat(64)), /算法/)
-    const validation = await execute({ ...input, outcome: { kind: 'failure', reason: 'NoValidJudgement' } })
-    assert.equal(validation.result.status, 'validation_failed')
+      }, scoped)
+    await assert.rejects(execute(input, nativeEvidenceAlgorithm, false), /原取证会话权限/u)
+    await assert.rejects(execute({ ...input, run_id: `run-${randomUUID()}` }), /冻结证据/u)
+    await assert.rejects(execute(input, '0'.repeat(64)), /算法/u)
+    const wrongOutcome = await execute({ ...input, outcome: { kind: 'failure', reason: 'NoValidJudgement' } })
+    assert.equal(wrongOutcome.result.status, 'validation_failed')
     assert.deepEqual(f.calls.filter(([name]) => [WRITE, FAIL].includes(name)), [])
     const previousAlgorithm = '1b84c40f966994163dceb4bf8f7939ff7f133003ca5d63204da2073681fcaa32'
-    const { result: receipt, delivery } = await (lostWrite ? execute(input) : execute(input, previousAlgorithm))
-    assert.equal(receipt.status, lostWrite ? 'unknown' : 'completed')
-    const { result: replay } = await execute(input)
-    assert.equal(replay.status, lostWrite ? 'unknown' : 'duplicate')
-    assert.equal(replay.original_run_id, delivery.runId)
+    const delivery = await execute(input, lostWrite ? nativeEvidenceAlgorithm : previousAlgorithm)
+    assert.equal(delivery.result.status, lostWrite ? 'unknown' : 'completed')
+    const replay = await execute(input)
+    assert.equal(replay.result.status, lostWrite ? 'unknown' : 'duplicate')
+    assert.equal(replay.result.original_run_id, delivery.result.run_id)
     const writes = f.calls.filter(([name]) => [WRITE, FAIL].includes(name))
     assert.equal(writes.length, 1)
-    assert.equal(writes[0][0], WRITE)
-    const writeback = writes[0][1].body
-    assert.equal(writeback.runId, evidence.run_id)
-    assert.equal(writeback.route, 'fast_classification')
-    assert.equal(writeback.llmInvoked, false)
-    assert.equal(writeback.verdict, evidence.verdict)
-    assert.equal(writeback.validationStatus, 'not_applicable_fast_classification')
-    assert.equal(writeback.resultJson.incident_id, FIRST)
-    assert.equal(writeback.resultJson.delivery, undefined)
-    assert.match(writeback.reportHtml, /名单及证据明细/u)
-    assert.doesNotMatch(receipt.results[0].delivery.markdown, /run-[a-z0-9-]{36}/u)
-    assert.equal(submit.artifacts(receipt, delivery)[0].body, writeback.reportHtml)
+    const [[operation, request]] = writes
+    assert.equal(operation, WRITE)
+    assert.equal(request.body.runId, evidence.result.run_id)
+    assert.equal(request.body.route, 'fast_classification')
+    assert.equal(request.body.llmInvoked, false)
+    assert.equal(request.body.verdict, evidence.result.verdict)
+    assert.equal(request.body.validationStatus, 'not_applicable_fast_classification')
+    assert.equal(request.body.resultJson.incident_id, FIRST)
+    assert.equal(request.body.resultJson.delivery, undefined)
+    assert.match(request.body.reportHtml, /名单及证据明细/u)
+    assert.doesNotMatch(delivery.result.results[0].delivery.markdown, /run-[a-z0-9-]{36}/u)
+    assert.equal(delivery.artifacts[0].body, request.body.reportHtml)
   }
 })
 
@@ -543,4 +399,87 @@ test('LFX 批次并发读取名单首页，后续分页仍逐页核对', lfxTest
   assert.equal(listCalls.filter(([name]) => name === 'list_detect_whitelist').length, 1)
   assert.ok(progress.some(event => event.id.endsWith('/alert-batch') && event.completed === 3 && event.total === 3))
   assert.equal(JSON.parse(snapshot.body).run.mcp_failures, 0)
+})
+
+test('冻结编排允许按回执补独立发现引用，且仅写回一次原报告', lfxTest, async () => {
+  const { soc, calls } = fixture()
+  const execute = publishedRunner(soc)
+  const run_id = `run-${randomUUID()}`
+  const evidence = { unified_event_id: FIRST, event_snapshot: { judgement_target: { claim_type: '连接核查' } },
+    enriched_context: { graph: { observed: { count: 2 } } } }
+  const raw = JSON.stringify(evidence)
+  const snapshot = { contract: 1, algorithm: nativeEvidenceAlgorithm, route: 'full',
+    files: { 'five-source-output.json': raw }, references: await evidenceReferences(evidence.enriched_context),
+    fingerprints: Object.fromEntries(Object.values(config.connections).map(value => [value, value])),
+    run: { incident_id: FIRST, run_id, judgement_id: `judgement-${FIRST}`, input_sha256: createHash('sha256').update(raw).digest('hex') } }
+  const decision = { verdict: '真实告警', primary_result: '证据不足', confidence_score: 0.8,
+    summary: '合成测试：观察到两条连接。', path: [{ description: '两条连接记录', refs: ['R001'] }],
+    next_steps: [{ technique: 'test', technique_name: '后续核查', description: '核查目标状态' }],
+    claims: [{ claim: '观察到两条连接', refs: ['R001'], weight: 0.8 }],
+    secondary: { type: '周期性连接', description: '同一观察范围内有两条连接记录。' } }
+  let repair
+  const run = outcome => execute('threat-judgement-submit', { run_id, outcome }, (id, name, ref) => {
+    if (id === 'threat-evidence') {
+      assert.equal(name, 'threat-evidence-snapshot')
+      return { body: JSON.stringify(snapshot) }
+    }
+    assert.deepEqual([id, name, ref], ['threat-judgement-submit', 'threat-judgement-repair', repair.result.run_id])
+    return repair.artifacts.find(item => item.internal)
+  })
+  repair = await run({ kind: 'result_v2', decision })
+  assert.equal(repair.result.status, 'validation_failed')
+  assert.equal(repair.result.repair_field, 'decision')
+  assert.match(repair.result.error, /缺少直接支持该发现的证据编号.*请按回执修正，不必删除发现.*保留已观察事实.*不可仅省略/u)
+  assert.equal(calls.length, 0)
+  const correction = { kind: 'repair_v2', failed_run_id: repair.result.run_id,
+    patch: { decision: { ...decision, secondary: { ...decision.secondary, evidence_refs: ['R001'] } } } }
+  const completed = await run(correction)
+  assert.equal(completed.result.status, 'completed', JSON.stringify(completed.result))
+  const [[operation, write]] = calls
+  assert.equal(operation, WRITE)
+  assert.equal(calls.length, 1)
+  assert.deepEqual(write.body.resultJson.result.secondary_findings, decision.secondary)
+  assert.equal(write.body.reportHtml, completed.artifacts.find(item => item.id === `report-${run_id}`).body)
+  await assert.rejects(run(correction), /已受理修正/u)
+  assert.equal(calls.length, 1)
+})
+
+for (const primarySupported of [true, false]) test(`首次提交保留整案摘要（原主张${primarySupported ? '获支持' : '证据不足'}）`, lfxTest, async () => {
+  const { soc, calls } = fixture()
+  const execute = publishedRunner(soc)
+  const run_id = `run-${randomUUID()}`
+  // 仅用普通设备记录覆盖参数和回写分支，不用此样例判断攻击是否成立。
+  const evidence = { unified_event_id: FIRST, event_snapshot: { judgement_target: { claim_type: '设备活动核查', primary_entity: { asset_id: '1' } } },
+    enriched_context: { graph: { observed: { count: 2 } },
+      edr_detail: { assets: [{ asset_id: '1', activity_segments: [{ scope: 'anchor', other_activities: [{ status: '已登记' }] }] }] } } }
+  const raw = JSON.stringify(evidence)
+  const references = await evidenceReferences(evidence.enriched_context)
+  const ref = field => references.find(row => row.field === field).ref
+  const eventRef = ref('assets[0].activity_segments[0].other_activities[0].status'), connectionRef = ref('observed.count')
+  const snapshot = { contract: 1, algorithm: nativeEvidenceAlgorithm, route: 'full', references,
+    files: { 'five-source-output.json': raw },
+    fingerprints: Object.fromEntries(Object.values(config.connections).map(value => [value, value])),
+    run: { incident_id: FIRST, run_id, judgement_id: `judgement-${FIRST}`, input_sha256: createHash('sha256').update(raw).digest('hex') } }
+  const summary = primarySupported ? '合成测试：主设备活动已有登记；另观察到两条连接，具体用途未核实。'
+    : '合成测试：原主张未获证实；两条连接记录用于验证独立发现分支。'
+  const finding = { type: '周期性连接', description: '同一观察范围内有两条连接记录。' }
+  const decision = { verdict: '真实告警', primary_result: primarySupported ? '支持' : '证据不足', confidence_score: 0.8, summary,
+    facts: [{ ref: connectionRef, text: '观察到两条连接。' }], path: [{ description: '观察记录', refs: [connectionRef] }],
+    claims: primarySupported ? [{ claim: '主设备活动已有登记', refs: [eventRef], weight: 0.8 }]
+      : [{ claim: '观察到两条连接', refs: [connectionRef], weight: 0.8 }],
+    next_steps: [{ technique: 'test', technique_name: '后续核查', description: '核查连接用途' }],
+    ...(primarySupported ? {} : { secondary: { ...finding, evidence_refs: [connectionRef] } }) }
+  const completed = await execute('threat-judgement-submit', { run_id, outcome: { kind: 'result_v2', decision } }, (id, name) => {
+    assert.deepEqual([id, name], ['threat-evidence', 'threat-evidence-snapshot'])
+    return { body: JSON.stringify(snapshot) }
+  })
+  assert.equal(completed.result.status, 'completed', JSON.stringify(completed.result))
+  assert.equal(completed.artifacts.some(item => item.internal), false)
+  assert.deepEqual(calls.map(([op]) => op), [WRITE])
+  const { body } = calls[0][1]
+  assert.equal(body.resultJson.result.reasoning_summary, summary)
+  assert.equal(body.resultJson.result.primary_claim.result, decision.primary_result)
+  assert.deepEqual(body.resultJson.result.secondary_findings, primarySupported ? null : finding)
+  assert.equal(body.reportHtml, completed.artifacts.find(item => item.id === `report-${run_id}`).body)
+  assert.match(body.reportHtml, /两条连接/u)
 })

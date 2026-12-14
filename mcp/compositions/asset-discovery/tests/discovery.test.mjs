@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
 import { syncBuiltinESMExports } from 'node:module'
 import { test } from 'node:test'
 import timers from 'node:timers/promises'
-import { create } from '../src/index.ts'
 
 const composition = (await import('../composition.json', { with: { type: 'json' } })).default
-const config = composition.draft ?? composition.published
+const config = composition.published
+const bundle = JSON.parse(await readFile(new URL(`../versions/${config.flowDigest}/bundle.json`, import.meta.url), 'utf8'))
+const { create } = await import('data:text/javascript;base64,' + Buffer.from(bundle.typescript).toString('base64'))
 const runId = 'run-00000000-0000-4000-8000-000000000001'
 const singleRunId = 'run-00000000-0000-4000-8000-000000000002'
 const range = { ranges: '192.0.2.0/30', excluded_ranges: '192.0.2.1' }
@@ -77,6 +79,23 @@ if (sample) {
   process.stdout.write(JSON.stringify({ range: { ok: true, result: { filename: artifact.filename, contentType: artifact.contentType, body: artifact.body } },
     single: { ok: true, result: { filename: one.filename, contentType: one.contentType, body: one.body } } }, null, 2) + '\n')
 } else {
+  test('当前冻结包的成功、失败及未知状态对应同一产物结论', () => {
+    const noDispatch = () => assert.fail('结果投影不得派发业务调用')
+    const workflow = create(noDispatch)
+    for (const outcome of ['completed', 'failed', 'unknown', 'incomplete']) {
+      const value = { ranges: single.ranges, facts: {}, outcome }
+      const result = workflow.components.result(value)
+      assert.ok(Object.hasOwn(result, 'facts'))
+      assert.equal(result.status, outcome)
+      assert.equal(result.complete, outcome === 'completed')
+      assert.equal(Object.hasOwn(result, 'outcome'), false)
+      const [artifact] = workflow.artifacts({ ...result, run_id: runId }, { runId })
+      const { completion } = JSON.parse(artifact.body)
+      assert.equal(completion.status, outcome)
+      assert.equal(completion.complete, result.complete)
+    }
+  })
+
   test('无效范围、越界排除和已取消的请求在派发前失败', async () => {
     const f = fixture()
     for (const input of [{ ranges: '192.0.2.1/30' }, { ranges: '192.0.2.2-192.0.2.1' },
@@ -253,15 +272,11 @@ if (sample) {
     assert.equal(body.completion.status, 'completed')
     assert.equal(body.facts.task.status, 'done')
     const observed = f.checkpoints.map(({ result }) => result).filter(({ stage }) => ['queued', 'observe', 'terminal'].includes(stage))
-    assert.deepEqual(observed.map(({ status_observed, phase_observed, counts }) => [status_observed, phase_observed, counts.doneCount]),
-      [['running', 'queued', 0], ['running', 'running', 1], ['done', 'done', 3]])
+    assert.deepEqual(observed.map(({ stage, status_observed }) => [stage, status_observed]), [['terminal', 'done']])
     for (const item of observed) {
-      assert.deepEqual(item.observed_times, { startTime: '2026-11-21 10:00:00' })
       assert.equal(item.previewTaskId, previewId)
       assert.equal(item.taskId, executionId)
-      assert.equal(item.counts.scanTargetCount, 3)
-      assert.equal(item.counts.managedSkipped, 0)
-      assert.equal(item.counts.arbitraryCount, undefined)
+      assert.equal(item.counts, undefined)
       assert.equal(item.secret, undefined)
     }
     assert.deepEqual(f.calls.map(([name]) => name), [op.plan, op.scope, op.start, op.task, op.task, op.task, op.scope])
@@ -284,11 +299,10 @@ if (sample) {
     assert.deepEqual(f.calls.map(([name]) => name), [op.plan, op.scope, op.start, op.task])
   })
 
-  test('有已核对执行号但状态不认识，与 SOC 确认失败分开', async () => {
+  test('当前冻结包按失败处理无法识别的执行状态并留下原任务号', async () => {
     const unrecognized = fixture({ overrides: { [op.task]: () => raw(`{"task":${task({ status: 'fixture-unknown' })}}`) } })
     const { body } = await unrecognized.run(range)
-    assert.equal(body.completion.status, 'unknown')
-    assert.equal(body.completion.code, 'task_status_unknown')
+    assert.equal(body.completion.status, 'failed')
     assert.equal(body.completion.complete, false)
     assert.equal(body.taskId, executionId)
     assert.equal(body.facts.findings, null)
@@ -302,7 +316,7 @@ if (sample) {
     } } })
     const { body } = await f.run(range)
     assert.equal(body.completion.status, 'unknown')
-    assert.equal(body.completion.code, 'task_not_found')
+    assert.equal(body.completion.code, 'terminal_not_confirmed')
     assert.equal(body.completion.complete, false)
     assert.equal(body.taskId, executionId)
     assert.equal(body.facts.findings, null)

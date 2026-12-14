@@ -1,16 +1,27 @@
 import assert from 'node:assert/strict'
-import { resolve } from 'node:path'
+import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import test from 'node:test'
-const program = process.env.HARNESS_PROGRAM_ROOT
-if (!program) throw new Error('需要 HARNESS_PROGRAM_ROOT')
-const { lfxWorkflow } = await import(`${program}/platform/plugin/src/mcp/lfx-runtime.ts`)
+
+if (!process.env.HARNESS_PROGRAM_ROOT) throw new Error('需要 HARNESS_PROGRAM_ROOT')
+const mcp = join(process.env.HARNESS_PROGRAM_ROOT, 'packages/host/hep-mcp')
+const { resolveComposition } = await import(pathToFileURL(join(mcp, 'src/composition-version.ts')).href)
+const { readCompositions } = await import(pathToFileURL(join(mcp, 'contracts/composition-catalog.ts')).href)
 const root = process.env.HARNESS_ASSET_ROOT
-const context = () => ({ runId: 'acceptance-fixed', nodeId: 'root', signal: AbortSignal.timeout(120000), shared: {}, call: fn => fn(), map: (items, fn) => Promise.all(items.map(fn)), progress() {} })
+const { catalog } = readCompositions(join(root, 'mcp/compositions.json'))
 async function run(id, input, upstream) {
-  const config = { kind: 'workflow', engine: 'lfx', workflow: id, title: id, connections: { ingest: 'ingest', response: 'response', framework: 'framework' } }
-  const workflow = lfxWorkflow(root, id, {}, upstream), ctx = context()
-  ctx.shared = await workflow.prepare(input, config, ctx.signal)
-  return workflow.execute(input, config, ctx)
+  const config = { kind: 'workflow', engine: 'lfx', workflow: id, toolName: id, title: id, description: '', connections: { ingest: 'ingest', response: 'response', framework: 'framework' } }
+  const { workflow } = await resolveComposition(root, config, catalog, { lfxAdapter: upstream }, { candidate: true })
+  const signal = AbortSignal.timeout(120_000), call = fn => fn()
+  const shared = await workflow.prepare(input, config, signal, { call })
+  let nodeError
+  try {
+    return await workflow.execute(input, config, { runId: 'acceptance-fixed', nodeId: 'root', signal, shared, call,
+      progress(event) { if (event.error) nodeError = event.error } })
+  } catch (error) {
+    if (nodeError) throw new Error(nodeError, { cause: error })
+    throw error
+  }
 }
 const change = { deviceId: 'fw', configKind: 'ACL', operation: 'ADD', payload: { src_ip: '192.0.2.1', dst_ip: '192.0.2.2', protocol: 'tcp', port: 443, action: 'allow' } }
 function fixture({ failPreview = false, loseCreateRead = false, status = 'APPROVED', conflict = false } = {}) {
@@ -94,6 +105,10 @@ test('应急硬冲突不能执行；非扫描动作不能请求仅创建扫描�
   assert.equal(writes(f).length, 0)
 })
 test('MCP 业务错误保留上游原因和 traceId', async () => {
-  const { unpack } = await import('@hep-extension/soc-receipt')
-  assert.throws(() => unpack({ isError: true, content: [{ type: 'text', text: JSON.stringify({ code: 500, msg: '系统繁忙', traceId: 'trace-test' }) }] }), /500 系统繁忙 traceId=trace-test/)
+  const f = fixture()
+  const result = await run('emergency-action', { actionKey: 'block-ip', deviceId: 'edr', params: { src_ip: '192.0.2.1' }, stop: 'preview' },
+    async (...args) => args[1] === 'preview_internal_ingest_dispatch'
+      ? { isError: true, content: [{ type: 'text', text: JSON.stringify({ code: 500, msg: '系统繁忙', traceId: 'trace-test' }) }] }
+      : f.call(...args))
+  assert.match(result.message, /500 系统繁忙 traceId=trace-test/)
 })

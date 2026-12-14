@@ -260,10 +260,7 @@
             "inspection_vulnerabilities",
             "inspection_reachability",
             "inspection_routine",
-            "inspection_deep",
-            "get_composition_run",
-            "get_composition_artifact",
-            "get_composition_details"
+            "inspection_deep"
           ]
         }
       ]
@@ -292,9 +289,7 @@
         {
           "serverId": "platform-compositions",
           "names": [
-            "discover_assets",
-            "get_composition_run",
-            "get_composition_artifact"
+            "discover_assets"
           ]
         }
       ]
@@ -397,10 +392,7 @@
           "serverId": "platform-compositions",
           "names": [
             "diagnose_business_access",
-            "diagnose_device_offline",
-            "get_composition_run",
-            "get_composition_artifact",
-            "get_composition_details"
+            "diagnose_device_offline"
           ],
           "resourceUris": [],
           "resourceTemplates": []
@@ -453,8 +445,7 @@
         {
           "serverId": "platform-compositions",
           "names": [
-            "xx_device_command",
-            "xx_device_policy"
+            "xx_device_command"
           ],
           "resourceUris": [],
           "resourceTemplates": []
@@ -503,10 +494,20 @@
           "names": [
             "prepare_threat_evidence",
             "submit_threat_judgement",
-            "get_threat_judgement_report",
-            "get_composition_run",
-            "get_composition_details",
-            "get_composition_artifact"
+            "get_threat_judgement_report"
+          ],
+          "resourceUris": [],
+          "resourceTemplates": []
+        }
+      ]
+    },
+    {
+      "id": "threat-incident-status",
+      "members": [
+        {
+          "serverId": "ai-soc-correlate",
+          "names": [
+            "get_correlate_incident_by_incident_id"
           ],
           "resourceUris": [],
           "resourceTemplates": []

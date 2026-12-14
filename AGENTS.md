@@ -13,3 +13,5 @@
 完成任务前运行 `hep check`。检查失败先修复或登记附理由、期限的豁免，见[ADR-0002](../../harness-engineering-platform/docs/adr/0002-checks.md)。
 
 现行组合目录用 `hep data doctor` 核对。研发指引、工作区锁、生成物与运行记录中的凭据见 C-AGENTS-01、C-SSOT-01、C-SSOT-06、C-SEC-01。
+
+LFX Code 节点及其调用的全部业务代码，包括共用模块，统一使用 Python。模块登记和本地阻断检查见 [组合编排](mcp/compositions/README.md) 和 C-LFX-01。

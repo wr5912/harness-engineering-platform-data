@@ -1,31 +1,18 @@
 import assert from 'node:assert/strict'
-import { execFileSync } from 'node:child_process'
 import { existsSync, globSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import test from 'node:test'
-import { businessAgentPath } from '../../../plugin/src/workspace.ts'
+import { parseEvaluationDocument } from '@harness-engineering-platform/hep-assets/evaluation-document'
+import { businessAgentsRoot } from '@harness-engineering-platform/hep-context/workspace'
 
 const repository = process.env.HARNESS_ASSET_ROOT
-const program = process.env.HARNESS_PROGRAM_ROOT
-const python = process.env.HEP_PYTHON || process.env.HARNESS_PYTHON || process.env.PYTHON || '/usr/bin/python3.10'
 
 test('安全运营当前评估来源完整，业务 Case 与单一事实源保持一致', () => {
-  assert.ok(program, '测试需要 HARNESS_PROGRAM_ROOT')
   assert.ok(repository, '测试需要 HARNESS_ASSET_ROOT')
-  const evaluation = businessAgentPath(repository, 'security-operations-expert', 'evaluation.md')
+  const evaluation = join(businessAgentsRoot(repository), 'agents/security-operations-expert/evaluation.md')
   const agent = dirname(evaluation)
   const text = readFileSync(evaluation, 'utf8')
-  // 复用平台解析器，业务仓维护评估清单及预期。
-  const loaded = JSON.parse(execFileSync(python, ['-c', `
-import importlib.util, json, sys
-from pathlib import Path
-spec = importlib.util.spec_from_file_location("evaluation_contract", sys.argv[1])
-contract = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(contract)
-print(json.dumps(contract.load_evaluation(Path(sys.argv[2])), ensure_ascii=False))
-`, join(program, 'runtime/research/evaluation_contract.py'), evaluation], {
-    encoding: 'utf8', env: { ...process.env, PYTHONDONTWRITEBYTECODE: '1' }, timeout: 10_000,
-  }))
+  const loaded = parseEvaluationDocument(text)
   const headings = [...text.matchAll(/^#### (U-[A-Z0-9-]+) (.+)$/gm)]
   const sourceIds = headings.map(match => match[1])
   assert.equal(existsSync(join(agent, 'definition.md')), false)

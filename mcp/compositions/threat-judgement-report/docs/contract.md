@@ -7,7 +7,7 @@
 1. 通过已登记连接 `ai-soc-correlate` 的 `createSoc` / `lfxAdapter`，核对当前 GET 合同和连接指纹，读取 `get_correlate_incident_judgements {incidentId}`。事件资源限定范围；列表须恰好有一条同一原始字符串 `judgementId`，任何明示的 `incidentId` 都必须与输入一致。重复、异事件、未知结构或业务拒绝不读取报告。
 2. 当前目录的该资源模板只声明路径参数 `incidentId`，没有分页参数；不添加虚构的页号或游标。发现显式续页、截断或总数不符时停止。`not_visible_in_list` 只表示本次返回的可见列表没有匹配，不证明记录不存在。
 3. 仅核对通过后，仍走同一连接读取 `get_correlate_incident_judgement_report {judgementId}`，只接受适配器返回的单一 `text/html` 文本资源和 HTML 文档起始标记。若匹配的研判记录明确给出 `reportBytes`，零值、非法值或超过 1 MiB 时不发正文请求，非零有效值须与取回正文的 UTF-8 字节数一致。未提供长度的历史记录仍可按正文校验，不声称已与 SOC 记录核对字节数。单项读取含发现限 30 秒，不自动重试。不解析或执行 HTML，不在对话、节点输出或进度中回显正文。
-4. 以业务结果 `status=completed`、`complete=true` 为成功条件，不能只看外层 Run 是否完成。用同一 `run_id` 和 `artifactId=report` 调用 `get_composition_artifact` 读取正文。UTF-8 正文不经编排改写，限 1 MiB，与 SOC 正式回写上限一致；超限拒绝、不截断；用 `summary.bytes` 和 `summary.sha256` 复核保存正文，`summary.soc_report_bytes` 仅在与同一 SOC 记录的字节数核对一致时出现。摘要以适配器交付的 UTF-8 文本计算，不等同上游网络原始字节（适配器解码并按平台规则替换凭据）。按不受信的原始文件处理，不将文件内嵌到对话或自动打开。失败结果只返回身份、阶段、操作和有限原因，不生成报告。
+4. 以业务结果 `status=completed`、`complete=true` 为成功条件，不能只看外层 Run 是否完成。通过校验当前会话权限的宿主读取路径，从同一 `run_id` 读取 `artifactId=report` 的正文。UTF-8 正文不经编排改写，限 1 MiB，与 SOC 正式回写上限一致；超限拒绝、不截断；用 `summary.bytes` 和 `summary.sha256` 复核保存正文，`summary.soc_report_bytes` 仅在与同一 SOC 记录的字节数核对一致时出现。摘要以适配器交付的 UTF-8 文本计算，不等同上游网络原始字节（适配器解码并按平台规则替换凭据）。按不受信的原始文件处理，不将文件内嵌到对话或自动打开。失败结果只返回身份、阶段、操作和有限原因，不生成报告。
 
 ## 证据范围与草稿
 
@@ -17,14 +17,13 @@
 
 ## 离线复验
 
-从管理工作区运行（不连 SOC、不用凭据）：
+从管理工作区运行，两个测试均使用离线样例。
 
 ```bash
 source ../tools/hep-env.sh --inherit
 suite=harness-engineering-platform-data/mcp/compositions/threat-judgement-report/tests
-"$HEP_NODE" --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test "$suite/report.test.mjs"
-PYTHONDONTWRITEBYTECODE=1 PYTHONPATH="$HARNESS_PROGRAM_ROOT/platform/mcp/lfx" \
-  "$HEP_LFX_PYTHON" -m unittest discover -s "$suite" -p test_lfx.py -v
+"$HEP_NODE" --import "$HEP_PROGRAM_ROOT/tests/support/composition-fixtures.mjs" --test \
+  "$suite/report.test.mjs" "$suite/report-native.test.mts"
 ```
 
-前者验证业务组件及制品，后者用锁定的官方图运行时和内存回调验证实际流程分支；两者均不证明实际业务数据与调用者权限。
+两组测试均加载登记的 Python 业务模块，通过锁定的 LFX Worker 和本机夹具核对列表、报告校验、原件交付及分支终点。报告正文从执行节点交给同次 Run 的产物接口。实际业务数据与调用者权限须在受控环境另行验收。

@@ -4,7 +4,7 @@
 
 - [草稿定义与连接](<../composition.json>)
 - [唯一原生LFX流程](<../flow.json>)
-- [包内TS组件与输入Schema](<../src/index.ts>)
+- [Python 取证入口](../src/workflow.py)
 - [输入、证据与执行边界](<contract.md>)
 - [管理保存与dry真实回执](<management-receipts.json>)
 - [组件与静态合同测试](<../tests/README.md>)

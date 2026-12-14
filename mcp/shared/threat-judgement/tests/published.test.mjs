@@ -1,31 +1,18 @@
 import assert from 'node:assert/strict'
-import { readFile, readdir } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import test from 'node:test'
-import { readCompositions } from '../../../../../../harness-engineering-platform/platform/plugin/src/mcp/compositions.ts'
-import { resolveComposition } from '../../../../../../harness-engineering-platform/platform/plugin/src/mcp/composition-version.ts'
-import { validateCompositionValue } from '../../../../../../harness-engineering-platform/platform/plugin/src/mcp/composition-contract.ts'
+import { readCompositions } from '../../../../../../harness-engineering-platform/packages/host/hep-mcp/contracts/composition-catalog.ts'
+import { resolveComposition } from '../../../../../../harness-engineering-platform/packages/host/hep-mcp/src/composition-version.ts'
+import { validateCompositionValue } from '../../../../../../harness-engineering-platform/packages/host/hep-mcp/contracts/composition-contract.ts'
 
 const root = fileURLToPath(new URL('../../../..', import.meta.url))
 const noSoc = { lfxAdapter: async () => assert.fail('解析冻结合同时不访问 SOC') }
 
-test('现行发布的取证和提交包共同支持精简研判及单字段修正', async () => {
+test('取证和提交的纯 Python 冻结候选共同支持精简研判及单字段修正', async () => {
   const { catalog } = readCompositions(`${root}/mcp/compositions.json`)
   const entries = ['threat-evidence', 'threat-judgement-submit'].map(id => catalog.compositions.find(entry => entry.id === id))
-  for (const { id, versions } of entries) {
-    const versionDir = `${root}/mcp/compositions/${id}/versions`
-    const digests = [...new Set(versions.map(({ config }) => config.flowDigest))].sort()
-    assert.deepEqual((await readdir(versionDir)).sort(), digests)
-    for (const digest of digests) {
-      const bundle = JSON.parse(await readFile(`${versionDir}/${digest}/bundle.json`, 'utf8'))
-      assert.match(bundle.typescript, /threat-evidence\/typescript-v1/)
-      assert.doesNotMatch(bundle.typescript, /composition_pipeline\.py|algorithms\.generated|startWorker/)
-    }
-  }
-  const [prepare, submit] = await Promise.all(entries.map(async ({ id, published }) => {
-    assert.ok(published?.flowDigest, `${id} 缺少现行发布制品`)
-    return resolveComposition(root, published, catalog, noSoc, { published: true })
-  }))
+  const [prepare, submit] = await Promise.all(entries.map(({ draft, published }) =>
+    resolveComposition(root, draft ?? published, catalog, noSoc, { candidate: true, publishing: true })))
   assert.equal(prepare.config.toolName, 'prepare_threat_evidence')
   assert.equal(submit.config.toolName, 'submit_threat_judgement')
   assert.doesNotThrow(() => validateCompositionValue(prepare.contract, 'input', { incident_id: 'INC-20261010-000001' }))
@@ -44,9 +31,14 @@ test('现行发布的取证和提交包共同支持精简研判及单字段修�
   assert.throws(() => validate(JSON.stringify({ kind: 'result_v2', decision })))
   assert.throws(() => validate({ kind: 'result', judgement: decision }))
   assert.throws(() => validate({ kind: 'repair_v2', failed_run_id: run_id, patch: { actions: [], facts: [] } }))
+  const secondary = { type: '周期性连接', description: '本案记录中的观测', evidence_refs: ['R001'] }
+  assert.doesNotThrow(() => validate({ kind: 'result_v2', decision: { ...decision, secondary } }))
+  assert.throws(() => validate({ kind: 'result_v2', decision: { ...decision, secondary: { ...secondary, evidence_refs: ['R001', 'R001'] } } }))
 
   for (const { bundle } of [prepare, submit]) {
-    assert.match(bundle.typescript, /threat-evidence\/typescript-v1/)
-    assert.doesNotMatch(bundle.typescript, /algorithms\.generated|threat_judgement_worker\.py/)
+    assert.equal(bundle.schemaVersion, 2)
+    assert.equal(bundle.typescript, undefined)
+    assert.deepEqual(Object.keys(bundle.children), [])
+    assert.equal(bundle.contract.responseMode, 'complete')
   }
 })

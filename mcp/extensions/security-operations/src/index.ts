@@ -1,10 +1,10 @@
 import { assetAlertsFlow } from '@hep-extension/asset-alerts'
 import { diagnosticProposalPrompt } from '@hep-extension/diagnostic-proposal-prompt'
+import { diagnosticProposalService } from './diagnostic-proposal-service.ts'
+import { createSoc } from './soc.ts'
 import { threatCompositionAdapter } from './threat-composition-adapter.ts'
-import { createSoc } from '@harness-platform/mcp/soc'
-import { diagnosticProposalService } from '@harness-platform/mcp/diagnostic-proposal-service'
 import workflowFactories from '@mcp/workflows'
-import type { CompositionExtension, CompositionProviderRegistration } from '@harness-platform/mcp/extension'
+import type { CompositionExtension, CompositionProviderRegistration } from '@harness-engineering-platform/hep-mcp/composition-runtime'
 declare const __MCP_BUILD_DIGEST__: string
 declare const __WORKFLOW_DIGESTS__: Record<string, string>
 declare const __COMPOSITION_PROVIDER__: Pick<CompositionProviderRegistration, 'namespace' | 'id' | 'contractVersion' | 'lfxWorkflows'>
@@ -27,7 +27,6 @@ export async function apply(ctx: any) {
     if (ctx.platformMcp.registerCompositionProvider) return ctx.platformMcp.registerCompositionProvider({
       ...__COMPOSITION_PROVIDER__, version: `sha256:${__MCP_BUILD_DIGEST__}`, sourceDigest: __MCP_BUILD_DIGEST__, ownerId: name, runtime,
     })
-    // 同一制品可由尚未切换登记接口的平台装载。
     const extension: CompositionExtension = ctx.platformMcp.compositionExtension
     if (extension.id) throw new Error('组合编排业务扩展已登记')
     Object.assign(extension, runtime)

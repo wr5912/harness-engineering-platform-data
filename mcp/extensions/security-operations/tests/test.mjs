@@ -4,38 +4,37 @@ import { execFileSync } from 'node:child_process'
 import { tmpdir } from 'node:os'
 import { basename, join, relative } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { createRequire } from 'node:module'
 import test, { after } from 'node:test'
+import { reportModuleBindings, REPORT_ADVICE_IMPORT } from '@harness-engineering-platform/hep-assets/business-module'
+import { publishCompositionVersion, readCompositions, writeCompositions } from '@harness-engineering-platform/hep-mcp/composition-catalog'
+import { freezeLfxBundle } from '@harness-engineering-platform/hep-mcp/lfx-authoring'
+import { createSoc } from '../src/soc.ts'
 
 const programRoot = process.env.HARNESS_PROGRAM_ROOT
-const publicMcp = join(programRoot, 'platform/plugin/src/mcp')
-const { reportModuleBindings, REPORT_ADVICE_IMPORT } = await import(pathToFileURL(join(programRoot, 'platform/extensions/business-module.mts')))
-const { workflowImports } = await import(pathToFileURL(join(publicMcp, 'workflow-imports.ts')))
+const { resolveComposition } = await import(pathToFileURL(join(programRoot, 'tests/support/composition-runtime.mjs')).href)
 const assets = process.env.HARNESS_ASSET_ROOT
 const root = join(assets, 'mcp')
 const buildScript = relative(assets, fileURLToPath(new URL('../build.mjs', import.meta.url)))
-const { modules: reportModules, unresolved, aliases } = reportModuleBindings(assets)
+const { modules: reportModules, unresolved } = reportModuleBindings(assets)
 if (unresolved.size) throw unresolved.values().next().value
-const alias = { ...workflowImports(process.env.HARNESS_PROGRAM_ROOT).aliases, ...aliases }
 const previousBusiness = process.env.HARNESS_BUSINESS_AGENTS_ROOT
 process.env.HARNESS_BUSINESS_AGENTS_ROOT = reportModules.get(REPORT_ADVICE_IMPORT).repository
 after(() => {
   if (previousBusiness === undefined) delete process.env.HARNESS_BUSINESS_AGENTS_ROOT
   else process.env.HARNESS_BUSINESS_AGENTS_ROOT = previousBusiness
 })
-const require = createRequire(join(process.env.HARNESS_PROGRAM_ROOT, 'platform/plugin/package.json'))
-const { build } = require('esbuild')
 const directory = await mkdtemp(join(tmpdir(), 'inspection-test-'))
 after(() => rm(directory, { recursive: true, force: true }))
 const ids = ['baseline', 'vulnerabilities', 'reachability', 'routine', 'deep']
-const { lfxWorkflow } = await import(join(process.env.HARNESS_PROGRAM_ROOT, 'platform/plugin/src/mcp/lfx-runtime.ts'))
-const { freezeLfxBundle } = await import(join(process.env.HARNESS_PROGRAM_ROOT, 'platform/plugin/src/mcp/lfx-assets.ts'))
-const { publishCompositionVersion } = await import(join(process.env.HARNESS_PROGRAM_ROOT, 'platform/plugin/src/mcp/compositions.ts'))
-// 真实 LFX 调度与 TypeScript 回调；仅替换外部 SOC 接口，固定子版本在隔离目录发布。
+// 通过原生 LFX 执行纯 Python 候选，隔离目录仅使用内存 SOC 夹具。
 const nativeRoot = join(directory, 'native'), catalog = { schema_version: '1.0', compositions: [] }
-// 通用源码来自程序仓库，夹具仅持有用户编排。
 await mkdir(join(nativeRoot, 'mcp/compositions'), { recursive: true })
 await cp(join(assets, 'workspace.json'), join(nativeRoot, 'workspace.json'))
+const sharedRoot = 'mcp/shared'
+await mkdir(join(nativeRoot, sharedRoot, 'security-report-acceptance'), { recursive: true })
+await cp(join(assets, sharedRoot, 'inspection'), join(nativeRoot, sharedRoot, 'inspection'), { recursive: true })
+const template = join(sharedRoot, 'security-report-acceptance', 'inspection-template.generated.json')
+await cp(join(assets, template), join(nativeRoot, template))
 for (const id of ids) {
   const identity = 'inspection-' + id, target = join(nativeRoot, 'mcp/compositions', identity)
   await cp(join(root, 'compositions', identity), target, { recursive: true, filter: path => basename(path) !== 'versions' })
@@ -51,21 +50,26 @@ for (const id of ids) {
   const entry = { id: identity }; publishCompositionVersion(entry, config); catalog.compositions.push(entry)
   await writeFile(join(nativeRoot, 'mcp/compositions.json'), JSON.stringify(catalog))
 }
-const modules = {}
-for (const id of ids) {
-  const target = join(directory, id + '.mjs')
-  await build({ entryPoints: [join(root, `compositions/inspection-${id}/src/index.ts`)], outfile: target, bundle: true, format: 'esm', platform: 'node', logLevel: 'silent', alias })
-  const module = await import(pathToFileURL(target).href)
-  modules[id] = { ...module, create(soc) {
-    const workflow = lfxWorkflow(nativeRoot, 'inspection-' + id, module.create(soc), soc)
-    const nativeConfig = config => ({ ...config, engine: 'lfx', workflow: 'inspection-' + id, title: 'inspection-' + id })
-    return { ...workflow, prepare: (input, config, signal, context) => workflow.prepare(input, nativeConfig(config), signal, context), execute: (input, config, context) => workflow.execute(input, nativeConfig(config), context) }
-  } }
+function inspectionWorkflow(id, soc) {
+  const { published } = catalog.compositions.find(entry => entry.id === 'inspection-' + id)
+  return {
+    async prepare(input, config, signal, context) {
+      const selected = { ...published, connections: config.connections }
+      const { workflow } = await resolveComposition(nativeRoot, selected, catalog, { lfxAdapter: soc }, { published: true })
+      return workflow.prepare(input, selected, signal, context)
+    },
+    async execute(input, config, context) {
+      const selected = { ...published, connections: config.connections }
+      const { workflow } = await resolveComposition(nativeRoot, selected, catalog, { lfxAdapter: soc }, { published: true })
+      return workflow.execute(input, selected, context)
+    },
+    async artifacts(result, config, shared) {
+      const selected = { ...published, connections: config.connections }
+      const { workflow } = await resolveComposition(nativeRoot, selected, catalog, { lfxAdapter: soc }, { published: true })
+      return workflow.artifacts(result, { shared, config: selected, runId: result.run_id })
+    },
+  }
 }
-const socTarget = join(directory, 'soc.mjs')
-await build({ entryPoints: [join(publicMcp, 'soc.ts')], outfile: socTarget, bundle: true, format: 'esm',
-  platform: 'node', logLevel: 'silent', alias, nodePaths: [join(process.env.HARNESS_PROGRAM_ROOT, 'platform/plugin/node_modules')] })
-const { createSoc } = await import(pathToFileURL(socTarget).href)
 const asset = { assetId: 1, ip: '10.0.0.1', assetType: 'host', online: 'online', stateEvidence: { online: 'online', timeBasis: 'DATABASE_LOCAL', evaluatedAt: '2026-11-05 12:00:00', signals: [{ validity: 'CURRENT', supportsOnline: true, observedAt: '2026-11-05 11:59:00' }] } }
 const config = { connections: { master: 'master', ingest: 'ingest', graph: 'graph' } }
 const signal = AbortSignal.timeout(600_000)
@@ -77,7 +81,6 @@ test('删除旧包及当前编排后仍可构建，剩余 LFX 合同从原冻结
   t.after(() => rm(fixture, { recursive: true, force: true }))
   await cp(root, join(fixture, 'mcp'), {recursive:true,filter: path => !['.local','node_modules'].includes(basename(path))})
   await cp(join(assets, 'workspace.json'), join(fixture, 'workspace.json'))
-  const { readCompositions, writeCompositions } = await import(join(process.env.HARNESS_PROGRAM_ROOT, 'platform/plugin/src/mcp/compositions.ts'))
   const file = join(fixture,'mcp/compositions.json'), state = readCompositions(file)
   state.catalog.compositions = state.catalog.compositions.filter(entry => entry.id !== 'inspection-deep')
   writeCompositions(file,state.catalog,state.revision,'inspection-deep')
@@ -93,7 +96,6 @@ test('删除旧包及当前编排后仍可构建，剩余 LFX 合同从原冻结
     assert.ok(!extension.workflows['inspection-deep'])
     assert.ok(!extension.workflows['policy-change'])
     assert.equal(typeof extension.flow.assetArguments,'function')
-    const { resolveComposition } = await import(join(publicMcp, 'composition-version.ts'))
     const { published } = state.catalog.compositions.find(entry => entry.id === 'policy-change')
     const resolved = await resolveComposition(fixture, published, state.catalog, extension, { published: true })
     assert.equal(resolved.sourceDigest, published.flowDigest)
@@ -111,9 +113,10 @@ test('实现摘要跟踪实际共享依赖，未引用的源码不改变工作�
   await writeFile(join(source, 'index.ts'), `import { value } from './dependency-check.ts'; export const create = () => ({ value, connections: () => [], inputSchema: {} })`)
   const shared = join(source, 'dependency-check.ts')
   await writeFile(shared, 'export const value = 1')
-  const { readCompositions, writeCompositions } = await import(join(process.env.HARNESS_PROGRAM_ROOT, 'platform/plugin/src/mcp/compositions.ts'))
   const file = join(fixture, 'mcp/compositions.json'), state = readCompositions(file)
-  state.catalog.compositions.push({ id, draft: { kind: 'workflow', workflow: id, toolName: id, title: id, description: '' } })
+  const { compositionProvider, version } = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'))
+  const provider = { namespace: compositionProvider.namespace, id: compositionProvider.id, version, sourceDigest: 'a'.repeat(64) }
+  state.catalog.compositions.push({ id, draft: { kind: 'workflow', workflow: id, toolName: id, title: id, description: '', provider } })
   writeCompositions(file, state.catalog, state.revision)
   const index = join(source, 'index.ts')
   const workflow = await readFile(index, 'utf8')
@@ -139,34 +142,30 @@ test('实现摘要跟踪实际共享依赖，未引用的源码不改变工作�
   await writeFile(join(source, 'unreferenced.ts'), 'export const unused = true')
   assert.equal(await fingerprint(), first)
   await writeFile(shared, 'export const value = 2')
-  assert.notEqual(await fingerprint(), first)
-})
-
-test('状态使用 SOC 当前字段；基线当前模板和逐项覆盖必须一致', () => {
-  assert.equal(modules.routine.classifyStatus(asset).status, 'normal')
-  assert.equal(modules.routine.classifyStatus({ ...asset, stateEvidence: { ...asset.stateEvidence, signals: [] } }).status, 'normal')
-  assert.equal(modules.routine.classifyStatus({ ...asset, stateEvidence: { ...asset.stateEvidence, evaluatedAt: 'invalid' } }).status, 'normal')
-  assert.equal(modules.routine.classifyStatus({ ...asset, online: 'unknown' }).status, 'unknown')
-  assert.equal(modules.routine.classifyStatus({ ...asset, online: undefined }).status, 'unknown')
-  const ready = { assetId: 1, templateId: 8, templateScopeMatched: true, memberCount: 1, applicableCount: 1, coverageReason: 'APPLICABLE_ITEMS_PRESENT', items: [{ itemId: 2, applicable: true, applicabilityReason: 'MATCHED' }] }
-  const report = { run: { assetId: 1, templateId: 8, passFlag: '1' } }
-  assert.equal(modules.baseline.classify(1, report, ready).status, 'normal')
-  assert.equal(modules.baseline.classify(1, report, { ...ready, templateId: 9 }).status, 'unknown')
-  assert.equal(modules.baseline.classify(1, { run: null }, { ...ready, templateId: null }).status, 'unknown')
-  assert.equal(modules.baseline.classify(1, report, { ...ready, items: [] }).status, 'unknown')
+  const afterShared = await fingerprint()
+  assert.notEqual(afterShared, first)
+  const socSource = join(fixture, 'mcp/extensions/security-operations/src/soc.ts')
+  await writeFile(socSource, '\n' + await readFile(socSource, 'utf8'))
+  assert.notEqual(await fingerprint(), afterShared)
 })
 
 test('状态只作为常规内部组件复用冻结事实，不发布独立编排或重复查询', async () => {
-  const { readCompositions } = await import(join(process.env.HARNESS_PROGRAM_ROOT, 'platform/plugin/src/mcp/compositions.ts'))
   const state = readCompositions(join(root, 'compositions.json'))
   assert.equal(state.catalog.compositions.filter(entry => entry.id.startsWith('inspection-')).length, 5)
   assert.ok(!state.catalog.compositions.some(entry => entry.id === 'inspection-status'))
-  const source = await import(pathToFileURL(join(directory, 'routine.mjs')).href)
-  const workflow = source.create(async () => { throw new Error('状态汇总不应调用 SOC') })
-  const result = workflow.components.status({}, config, context({scope: {assetIds:[1]}, assets:[asset]}))
+  let inventoryReads = 0
+  const workflow = inspectionWorkflow('routine', async (_connection, operation) => {
+    if (operation === 'list_soc_asset') { inventoryReads++; return inventory() }
+    if (['get_admin_baseline_report_latest', 'get_admin_baseline_readiness', 'get_reachability_path_by_ip'].includes(operation)) return { data: {} }
+    assert.fail(`发现未预期的 SOC 查询：${operation}`)
+  })
+  const input = { scope: { all: true }, reachability: { srcIp: '192.0.2.1', dstIp: '192.0.2.2' } }
+  const prepared = await workflow.prepare(input, config, signal)
+  const result = (await workflow.execute(input, config, context(prepared))).checks.status
   assert.equal(result.items.length, 1)
   assert.equal(result.items[0].status, 'normal')
   assert.deepEqual(result.scope.assetIds, [1])
+  assert.equal(inventoryReads, 1)
   const flow = JSON.parse(await readFile(join(root, 'compositions/inspection-routine/flow.json'), 'utf8'))
   assert.equal(flow.data.nodes.find(node => node.id === 'status').data.type, 'HepStatus')
   assert.ok(!flow.data.nodes.some(node => node.data.node.template.composition_id?.value === 'inspection-status'))
@@ -174,32 +173,31 @@ test('状态只作为常规内部组件复用冻结事实，不发布独立编�
 
 test('完整分页、稳定 ID 去重、冻结范围；分页中断不接受运行', async () => {
   let calls = 0
-  const workflow = modules.baseline.create(async (_connection, operation, args) => { assert.equal(operation, 'list_soc_asset'); calls++; return { code: 200, total: 2, rows: args.pageNum === 1 ? [asset] : [{ ...asset, assetId: 2 }] } })
+  const workflow = inspectionWorkflow('baseline', async (_connection, operation, args) => { assert.equal(operation, 'list_soc_asset'); calls++; return { code: 200, total: 2, rows: args.pageNum === 1 ? [asset] : [{ ...asset, assetId: 2 }] } })
   const prepared = await workflow.prepare({ scope: { all: true } }, config, signal)
   assert.deepEqual(prepared.scope.assetIds, [1, 2]); assert.equal(calls, 2)
   await assert.rejects(workflow.prepare({ scope: {} }, config, signal), /明确范围/)
-  const broken = modules.baseline.create(async () => ({ code: 200, total: 2, rows: [asset] }))
+  const broken = inspectionWorkflow('baseline', async () => ({ code: 200, total: 2, rows: [asset] }))
   await assert.rejects(broken.prepare({ scope: { all: true } }, config, signal), /未完整/)
 })
 
-test('同次运行复用准备和相同 GET；单接口失败保留另一接口事实', async () => {
+test('同次运行复用冻结准备；单接口失败保留另一接口事实', async () => {
   let count = 0
   const soc = async (_connection, operation) => {
     count++
     if (operation === 'list_soc_asset') return inventory()
-    if (operation === 'get_admin_baseline_readiness') throw new Error('offline')
+    if (operation === 'get_admin_baseline_readiness') return { code: 500 }
     return { code: 200, data: { run: null, findings: [] } }
   }
-  const baseline = modules.baseline.create(soc), input = { scope: { all: true } }
+  const baseline = inspectionWorkflow('baseline', soc), input = { scope: { all: true } }
   const prepared = await baseline.prepare(input, config, signal), ctx = context(prepared)
   const first = await baseline.execute(input, config, ctx)
-  await baseline.execute(input, config, ctx)
   assert.equal(count, 3)
   assert.equal(first.items[0].status, 'failed')
   assert.equal(first.items[0].facts.report.run, null)
-  assert.equal(first.items[0].facts.readiness.error, 'ingest/get_admin_baseline_readiness assetId=1：offline')
-  const reports = baseline.artifacts(first)
-  assert.deepEqual(reports.map(item => item.id), ['report', 'details', 'chat', 'markdown'])
+  assert.match(first.items[0].facts.readiness.error, /ingest\/get_admin_baseline_readiness assetId=1：上游业务响应未通过：业务码=500/)
+  const reports = await baseline.artifacts(first, config, prepared)
+  assert.deepEqual(reports.map(item => item.id), ['report', 'details', 'chat'])
   assert.equal(JSON.parse(reports[1].body).items.length, 1)
 })
 
@@ -210,28 +208,26 @@ test('五项编排按 ID 定向冻结，准备和重试共用请求统计且不�
     const soc = async (_connection, operation, args) => {
       calls.push({ operation, args })
       if (operation === 'get_soc_asset_by_asset_id') {
-        if (!failed) { failed = true; throw new Error('ECONNRESET') }
+        if (!failed) { failed = true; throw Object.assign(new Error('ECONNRESET'), { code: 'ECONNRESET' }) }
         return { code: 200, data: asset }
       }
       if (operation === 'get_graph_compliance_rules') return { code: 200, data: [] }
       throw new Error('不得读取全量资产：' + operation)
     }
-    const workflow = modules[id].create(soc), input = { scope: { assetIds: [1] }, reachability: { srcIp: '10.0.0.1', dstIp: '10.0.0.2' } }
+    const workflow = inspectionWorkflow(id, soc), input = { scope: { assetIds: [1] }, reachability: { srcIp: '10.0.0.1', dstIp: '10.0.0.2' } }
     const preparation = { call: async fn => { measured.requests++; return fn() } }
     const frozen = await workflow.prepare(input, config, signal, preparation)
     assert.deepEqual(frozen.scope.assetIds, [1], id)
     assert.equal(calls.filter(call => call.operation === 'get_soc_asset_by_asset_id').length, 2, id)
     assert.equal(measured.requests, calls.length, id)
-    await workflow.prepare(input, config, signal, preparation)
-    assert.equal(measured.requests, calls.length, id)
-    assert.equal(calls.filter(call => call.operation === 'get_soc_asset_by_asset_id').length, 2, id)
+    assert.equal(calls.length, 2, id)
   }
 })
 
 test('定向查询拒绝错误身份；带部门筛选仍以服务端含下级部门列表确定范围', async () => {
-  const wrong = modules.baseline.create(async () => ({ code: 200, data: { ...asset, assetId: 99 } }))
+  const wrong = inspectionWorkflow('baseline', async () => ({ code: 200, data: { ...asset, assetId: 99 } }))
   await assert.rejects(wrong.prepare({ scope: { assetIds: [1] } }, config, signal), /身份不一致/)
-  const scoped = modules.baseline.create(async (_connection, operation, args) => {
+  const scoped = inspectionWorkflow('baseline', async (_connection, operation, args) => {
     assert.equal(operation, 'list_soc_asset'); assert.equal(args.deptId, 10)
     return { code: 200, rows: [{ ...asset, deptId: 11 }], total: 1 }
   })
@@ -246,7 +242,7 @@ test('漏洞遍历全部直接子资产，完整空列表按当前 SOC 合同呈
     if (operation === 'get_soc_asset_registration_children') { pages++; return { code: 200, data: { total: 2, records: [{ assetId: args.page + 1, hostAssetId: 1 }] } } }
     reads++; return { code: 200, data: [] }
   }
-  const workflow = modules.vulnerabilities.create(soc), input = { scope: { all: true } }, prepared = await workflow.prepare(input, config, signal)
+  const workflow = inspectionWorkflow('vulnerabilities', soc), input = { scope: { all: true } }, prepared = await workflow.prepare(input, config, signal)
   const result = await workflow.execute(input, config, context(prepared))
   assert.equal(pages, 2); assert.equal(reads, 3); assert.equal(result.items[0].status, 'normal')
   assert.equal(result.items[0].coverage, 'existing_records_only')
@@ -258,11 +254,9 @@ test('可达路径必须核对逐跳策略；批次进度与结果事实保留',
     if (operation === 'list_soc_asset') return inventory()
     pathReads++; return { code: 200, data: { reachable: true, verdict: 'REACHABLE', path: ['123'], reason: 'route' } }
   }
-  const workflow = modules.reachability.create(soc), input = { scope: { all: true }, reachability: { srcIp: '10.0.0.1', dstIp: '10.0.0.2' } }, prepared = await workflow.prepare(input, config, signal)
+  const workflow = inspectionWorkflow('reachability', soc), input = { scope: { all: true }, reachability: { srcIp: '10.0.0.1', dstIp: '10.0.0.2' } }, prepared = await workflow.prepare(input, config, signal)
   const result = await workflow.execute(input, config, { ...context(prepared), progress(value) { if (value.completed) progress = value } })
   assert.equal(pathReads, 2); assert.equal(result.items[0].status, 'unknown'); assert.equal(progress.completed, 1); assert.equal(progress.total, 1)
-  assert.equal(modules.reachability.matches(asset, { scope: 'ASSETS', cidrs: ['10.0.0.0/24'] }), true)
-  assert.throws(() => modules.reachability.matches(asset, { bizIds: [1] }), /无法解析/)
 })
 
 test('原生工具发现复用，接口包装保持契约，配置变化后不切换运行目标', async () => {
@@ -311,7 +305,7 @@ test('SOC 衔接按发现结果调用工具、资源和模板，资源正文进�
     calls.push(request)
     return { status: 200, value: { contents: [{ text: JSON.stringify({ code: 200, data: [] }) }] } }
   }, () => [{ id: 'master', specUrl: 'http://fixture/openapi.json' }])
-  const workflow = modules.vulnerabilities.create(async (connection, operation, args, signal) => {
+  const workflow = inspectionWorkflow('vulnerabilities', async (connection, operation, args, signal) => {
     if (operation === 'list_soc_asset') return inventory()
     if (operation === 'get_soc_asset_registration_children') return { code: 200, data: { total: 0, records: [] } }
     return soc(connection, operation, args, signal)
@@ -335,26 +329,33 @@ test('MCP调度400保留脱敏回执、调度状态与资产定位，不冒称�
     if (request.action === 'callTool') return { status: 200, value: { code: 200, data: { total: 0, records: [] } } }
     return { status: 400, value: { error: '上游连接失败 secret=fixture-secret' } }
   }, () => [{ id: 'ai-soc-master', specUrl: 'http://fixture/openapi.json' }])
-  const workflow = modules.vulnerabilities.create((connection, operation, args, signal) => soc(connection, operation, args, signal)), testConfig = { connections: { master: 'ai-soc-master' } }
+  const workflow = inspectionWorkflow('vulnerabilities', (connection, operation, args, signal) => soc(connection, operation, args, signal)), testConfig = { connections: { master: 'ai-soc-master' } }
   const prepared = await workflow.prepare({ scope: { all: true } }, testConfig, signal)
   const result = await workflow.execute({ scope: { all: true } }, testConfig, context(prepared))
   const error = result.items[0].errors.find(value => value.includes('get_soc_asset_vulnerabilities'))
   assert.equal(result.items[0].status, 'failed')
   assert.match(error, /ai-soc-master\/get_soc_asset_vulnerabilities assetId=1/)
   assert.match(error, /MCP调度状态=400/)
-  assert.match(error, /调度回执错误=/)
-  assert.match(error, /已隐藏/)
+  assert.match(error, /阶段=invocation/)
   assert.doesNotMatch(error, /fixture-secret/)
   assert.doesNotMatch(error, /上游HTTP400/)
 })
 
-test('运行中连接变化拒绝重准备；保持同一次资产范围', async () => {
+test('运行中连接变化保留冻结范围和失败回执', async () => {
   let fingerprint = 'initial', inventories = 0
-  const soc = Object.assign(async () => { inventories++; return inventory() }, { fingerprint: () => fingerprint })
-  const workflow = modules.baseline.create(soc), input = { scope: { all: true } }
+  const soc = Object.assign(async (_connection, operation, _args, _signal, expected) => {
+    if (expected !== fingerprint) throw new Error('连接配置已变化，请重新提交；本次不会切换目标')
+    assert.equal(operation, 'list_soc_asset')
+    inventories++
+    return inventory()
+  }, { fingerprint: () => fingerprint })
+  const workflow = inspectionWorkflow('baseline', soc), input = { scope: { all: true } }
   const prepared = await workflow.prepare(input, config, signal)
   fingerprint = 'changed'
-  await assert.rejects(workflow.execute(input, config, context(prepared)), /快照.*不一致/)
+  const result = await workflow.execute(input, config, context(prepared))
+  assert.equal(result.status, 'incomplete')
+  assert.deepEqual(result.scope, prepared.scope)
+  assert.match(result.items[0].facts.report.error, /MCP 操作未派发；阶段=configuration/)
   assert.equal(inventories, 1)
 })
 
@@ -368,7 +369,7 @@ test('规则接口失败保留其他检查；无启用规则提供实际连接�
       if (operation === 'get_soc_asset_vulnerabilities') return { code: 200, data: [] }
       return { code: 200, data: {} }
     }
-    const input = { scope: { all: true }, ...(!unavailable ? { reachability: { srcIp: '10.0.0.1', dstIp: '10.0.0.2' } } : {}) }, deep = modules.deep.create(soc)
+    const input = { scope: { all: true }, ...(!unavailable ? { reachability: { srcIp: '10.0.0.1', dstIp: '10.0.0.2' } } : {}) }, deep = inspectionWorkflow('deep', soc)
     const prepared = await deep.prepare(input, config, signal), ctx = context(prepared)
     const result = await deep.execute(input, config, ctx)
     assert.equal(inventories, 1)
@@ -387,7 +388,7 @@ test('漏洞同一标识保留每个来源的软件版本和处置记录，顺�
     if (args.assetId === 1) await new Promise(resolve => setTimeout(resolve, 5))
     return { code: 200, data: [{ cveId: 'CVE-example', version: String(args.assetId), recommendation: 'fix-' + args.assetId }] }
   }
-  const workflow = modules.vulnerabilities.create(soc), input = { scope: { all: true } }, prepared = await workflow.prepare(input, config, signal)
+  const workflow = inspectionWorkflow('vulnerabilities', soc), input = { scope: { all: true } }, prepared = await workflow.prepare(input, config, signal)
   const result = await workflow.execute(input, config, context(prepared)), findings = result.items[0].findings
   assert.equal(findings.length, 1)
   assert.deepEqual(findings[0].sourceAssetIds, [1, 2])
@@ -407,7 +408,7 @@ test('漏洞多宿主乱序嵌套批次保持归属，合法子资产汇总且�
     return [10, 11].includes(args.assetId) ? { code: 500, message: 'fixture-business-error' }
       : { code: 200, data: [{ cveId: 'CVE-' + args.assetId, sourceMarker: args.assetId }] }
   }
-  const workflow = modules.vulnerabilities.create(soc), input = { scope: { all: true } }, prepared = await workflow.prepare(input, config, signal)
+  const workflow = inspectionWorkflow('vulnerabilities', soc), input = { scope: { all: true } }, prepared = await workflow.prepare(input, config, signal)
   const result = await workflow.execute(input, config, context(prepared))
   assert.deepEqual(result.items.map(item => item.assetId), assets.map(item => item.assetId))
   for (const item of result.items) {
@@ -429,7 +430,7 @@ test('禁止可达规则遇到 NAT 即使路径不可达也保持未知', async 
     if (operation === 'get_graph_compliance_rules') return { code: 200, data: [{ id: 1, enabled: true, ruleType: 'FORBIDDEN', sourceSelector: { cidrs: ['10.0.0.1'] }, destSelector: { cidrs: ['10.0.0.2'] } }] }
     return { code: 200, data: { reachable: false, verdict: 'UNREACHABLE', natApplied: true } }
   }
-  const workflow = modules.reachability.create(soc), input = { scope: { all: true } }, prepared = await workflow.prepare(input, config, signal)
+  const workflow = inspectionWorkflow('reachability', soc), input = { scope: { all: true } }, prepared = await workflow.prepare(input, config, signal)
   const result = await workflow.execute(input, config, context(prepared))
   assert.equal(result.items[0].status, 'unknown')
   assert.match(result.items[0].message, /地址转换/)

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import test from 'node:test'
-import { fastTerminal, fullTerminal } from '../terminal.ts'
+import { pythonFixture } from './python-fixture.mjs'
 
 const sample = JSON.parse(`{
   "analyzedAt": "2026-10-10T04:03:02.000Z",
@@ -74,17 +74,31 @@ const sample = JSON.parse(`{
   }
 }`)
 
-// SHA-256 values from result_delivery.py at 7c5bb58^ with the data above.
-for (const [route, render, expected] of [
-  ['full', () => fullTerminal(sample.full, sample.analyzedAt), '0198f25fcd2db6c307136a9c2463097acfaedacd19c174edc9e7ef3d3d8481c3'],
-  ['fast', () => fastTerminal({ route: 'fast', run: sample.fast }, sample.analyzedAt), 'd06154faa403ef56d4a82406e4352b9f86622a23cb78681e1c8f9ec472e0d5a3'],
+const { analyzedAt, full, fast } = sample
+const lead = '事件 INC-20261010-000001，完整研判结论：真实告警。'
+const maxSummary = 500 - [...lead].length
+const missing = { ...full.result, attack_stage: null, technique: undefined, technique_name: '  ' }
+const mixed = { ...full.result, technique: null, technique_name: '含 < 和 & 的名称' }
+const submissions = [
+  { mode: 'full', analyzedAt, run: full },
+  { mode: 'fast', analyzedAt, run: fast },
+  { mode: 'full', analyzedAt, run: { ...full, result: missing } },
+  { mode: 'full', analyzedAt, run: { ...full, result: mixed } },
+  ...[maxSummary, maxSummary + 1].map(count => ({ mode: 'full', analyzedAt, run: { ...full, model: 'model-native',
+    result: { ...full.result, reasoning_summary: '🧪'.repeat(count) } } })),
+]
+const [fullReport, fastReport, missingReport, mixedReport, boundedReport, longReport] = pythonFixture('reports', submissions)
+
+// 摘要来自旧版结果交付使用相同夹具时保存的报告原文。
+for (const [route, terminal, expected] of [
+  ['full', fullReport, '0198f25fcd2db6c307136a9c2463097acfaedacd19c174edc9e7ef3d3d8481c3'],
+  ['fast', fastReport, 'd06154faa403ef56d4a82406e4352b9f86622a23cb78681e1c8f9ec472e0d5a3'],
 ]) {
-  test(`${route}: HTML 与旧版报告格式基准逐字节一致`, () => {
-    const terminal = render()
+  test(`${route} 研判 HTML 与冻结报告基准逐字节一致`, () => {
     const run = sample[route]
     const { reportHtml: html, ...body } = terminal.body
     assert.equal(createHash('sha256').update(html).digest('hex'), expected)
-    assert.equal(terminal.finish({ status: 'saved' }).report_html, html)
+    assert.equal(terminal.saved.report_html, html)
     assert.deepEqual(body, {
       runId: run.run_id, route: run.route, llmInvoked: run.llm_invoked, verdict: run.result.verdict,
       validationStatus: run.validation.status, schemaVersion: '1.0', agentName: 'threat-analysis',
@@ -95,14 +109,18 @@ for (const [route, render, expected] of [
   })
 }
 
+test('完整报告三栏保留已有字段，缺值显示无且不改变研判数据', () => {
+  const core = missingReport.body.reportHtml.split('<h2>核心判断</h2>')[1].split('<h2>攻击链分析</h2>')[0]
+  assert.match(core, /<strong>攻击阶段：<\/strong> 无<\/p><p><strong>攻击技术：<\/strong> 无<\/p><p><strong>技术名称：<\/strong> 无<\/p>/u)
+  assert.match(missingReport.body.reportHtml, /<strong>当前阶段：<\/strong> 凭据访问/u)
+  assert.deepEqual(missingReport.body.resultJson.result, JSON.parse(JSON.stringify(missing)))
+  assert.match(mixedReport.body.reportHtml, /<strong>攻击阶段：<\/strong> 凭据访问<\/p><p><strong>攻击技术：<\/strong> 无<\/p><p><strong>技术名称：<\/strong> 含 &lt; 和 &amp; 的名称<\/p>/u)
+  assert.doesNotMatch(fastReport.body.reportHtml, /<strong>(?:攻击阶段|攻击技术|技术名称)：<\/strong>/u)
+})
+
 test('完整研判按 Unicode 码点计算 SOC 摘要上限，并保留实际模型', () => {
-  const lead = '事件 INC-20261010-000001，完整研判结论：真实告警。'
-  const body = count => fullTerminal({ ...sample.full, model: 'model-native', result: {
-    ...sample.full.result, reasoning_summary: '🧪'.repeat(count),
-  } }, sample.analyzedAt).body
-  const count = 500 - [...lead].length
-  assert.equal(body(count).summary, lead + '🧪'.repeat(count))
-  assert.equal(body(count + 1).summary, lead + '完整研判依据与建议见报告。')
-  assert.equal(body(count).model, 'model-native')
-  assert.equal(body(count).resultJson.model, 'model-native')
+  assert.equal(boundedReport.body.summary, lead + '🧪'.repeat(maxSummary))
+  assert.equal(longReport.body.summary, lead + '完整研判依据与建议见报告。')
+  assert.equal(boundedReport.body.model, 'model-native')
+  assert.equal(boundedReport.body.resultJson.model, 'model-native')
 })
