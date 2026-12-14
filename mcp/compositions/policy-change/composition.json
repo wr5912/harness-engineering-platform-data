@@ -1,176 +1,28 @@
 {
   "id": "policy-change",
+  "published": {
+    "toolName": "policy_change",
+    "title": "策略变更",
+    "description": "策略变更：支持只读预览和保存草稿；在原生面板确认后，按同一预览送审、批准原待办、单次下发和回读。单条全局 IPv4 ACL 新增的 changes 业务对象支持两端非空地址数组（IPv4 或 CIDR），也兼容完整的旧单 IP 字段对，不能混传；复杂或批量使用完整变更数组。aclAdd 仅供旧调用兼容，原草稿用 taskId。",
+    "connectionId": "platform-compositions",
+    "readonly": false,
+    "implementation": "c44515aa01cc2657b70640c09e8a4645a1fd7fc6e9d2450d8f1344388a0a8dd1",
+    "workflow": "policy-change",
+    "connections": {
+      "ingest": "ai-soc-ingest",
+      "workflow": "ai-soc-framework"
+    },
+    "options": {
+      "autoApproveAndDispatch": true,
+      "workflowServiceAccount": "svc_mcp_ro"
+    },
+    "kind": "workflow",
+    "engine": "lfx",
+    "flowDigest": "2b412cfe8bb8169d04d5ece5725082f3735159cb68fe36b6154023522382f2b3",
+    "publishedAt": "2026-12-03T05:58:57.649Z"
+  },
+  "publishedVersionId": "6ce7aa06b312168f53a5480fac63a64dafee6e7d1f73d2ee8ffebeda67fe1829",
   "versions": [
-    {
-      "versionId": "d1e7e76495b0633a899cbf30d413ba6099ee27d98dbc55c4ea7e1d5abbf4b300",
-      "publishedAt": "2026-11-07T01:23:30.509Z",
-      "config": {
-        "toolName": "policy_change",
-        "title": "策略变更",
-        "description": "策略变更固定流程：发现合同、真实预览、保存原任务、提交及按原任务查询；stop控制停止位置",
-        "connectionId": "platform-compositions",
-        "readonly": false,
-        "implementation": "686bf9851a896365451a3a743f7c6bac5c40355adb2325ac63d22c44b9ec6a1b",
-        "workflow": "policy-change",
-        "connections": {
-          "ingest": "ai-soc-ingest"
-        },
-        "kind": "workflow",
-        "engine": "lfx",
-        "flowDigest": "3993ddafecf4194017441e8b7cf7021a06f909a29f632c6bb53f0a842ccf13fe"
-      },
-      "implementationDigest": "686bf9851a896365451a3a743f7c6bac5c40355adb2325ac63d22c44b9ec6a1b"
-    },
-    {
-      "versionId": "ae580a422cf607df8b24f7c84226983fa3cf80fa8b016e386a323ea2a0552ef8",
-      "publishedAt": "2026-11-12T04:51:21.129Z",
-      "config": {
-        "toolName": "policy_change",
-        "title": "策略变更",
-        "description": "策略变更固定流程：发现合同、真实预览、保存原任务、提交及按原任务查询；stop控制停止位置",
-        "connectionId": "platform-compositions",
-        "readonly": false,
-        "implementation": "5c35af4ae29747498b63d3bdc36c325e0db0a6c6371bda34d2a73de0917979e8",
-        "workflow": "policy-change",
-        "connections": {
-          "ingest": "ai-soc-ingest"
-        },
-        "kind": "workflow",
-        "engine": "lfx",
-        "flowDigest": "3993ddafecf4194017441e8b7cf7021a06f909a29f632c6bb53f0a842ccf13fe"
-      },
-      "implementationDigest": "5c35af4ae29747498b63d3bdc36c325e0db0a6c6371bda34d2a73de0917979e8"
-    },
-    {
-      "versionId": "a1b9013ba4b288257a9589367a3e6d77bd988a23ea1aa2fdbb90e200555c9ce3",
-      "publishedAt": "2026-11-19T07:09:22.340Z",
-      "config": {
-        "toolName": "policy_change",
-        "title": "策略变更",
-        "description": "策略变更固定流程：发现合同、真实预览、保存原任务、提交及按原任务查询；stop控制停止位置",
-        "connectionId": "platform-compositions",
-        "readonly": false,
-        "implementation": "aea91ec9fa9a53856ec75759a407be38776e06b90d3c22263ad69ec9be231266",
-        "workflow": "policy-change",
-        "connections": {
-          "ingest": "ai-soc-ingest"
-        },
-        "kind": "workflow",
-        "engine": "lfx",
-        "flowDigest": "95fac52b4b81fb80eefe214829e1eec10a003d52cb8b32034669ce084bf382f9"
-      },
-      "implementationDigest": "aea91ec9fa9a53856ec75759a407be38776e06b90d3c22263ad69ec9be231266"
-    },
-    {
-      "versionId": "dce0fcc15f3aae1c74e727f91a02995a6a2703ae90637c3b3fe1642a4c5c47ce",
-      "publishedAt": "2026-11-19T08:18:45.412Z",
-      "config": {
-        "toolName": "policy_change",
-        "title": "策略变更",
-        "description": "策略变更固定流程：发现合同、真实预览、保存原任务、提交及按原任务查询；stop控制停止位置",
-        "connectionId": "platform-compositions",
-        "readonly": false,
-        "implementation": "83421fbe84d66ff9a13b8b81d2c5539ae42a63496c388accf1ade96e9ce4b2a3",
-        "workflow": "policy-change",
-        "connections": {
-          "ingest": "ai-soc-ingest"
-        },
-        "kind": "workflow",
-        "engine": "lfx",
-        "flowDigest": "68c0ec49d3c33124f4a3d52ca650e7120cee2cf4f9cb31dd82391b653dab429d"
-      },
-      "implementationDigest": "83421fbe84d66ff9a13b8b81d2c5539ae42a63496c388accf1ade96e9ce4b2a3"
-    },
-    {
-      "versionId": "9a995a12258ae371843170abb98f599aa291db969ac59c4d1a5b6bce653f1bda",
-      "publishedAt": "2026-11-24T02:49:33.579Z",
-      "config": {
-        "toolName": "policy_change",
-        "title": "策略变更",
-        "description": "策略变更固定流程：发现合同、真实预览、保存原任务、提交及按原任务查询；stop 控制停止位置。需要风险确认时返回 riskReview，确认后用对应指纹与用户理由续办。",
-        "connectionId": "platform-compositions",
-        "readonly": false,
-        "implementation": "e7d891b4c6d9cd8a326f6a7278d2989d9ea97f4a0ae676b386dc8849abd8c038",
-        "workflow": "policy-change",
-        "connections": {
-          "ingest": "ai-soc-ingest"
-        },
-        "kind": "workflow",
-        "engine": "lfx",
-        "flowDigest": "c722ec511491c2fda4310b42ce031b62fb53ffebd9a8161e19c2b8b6e30439e4"
-      },
-      "implementationDigest": "e7d891b4c6d9cd8a326f6a7278d2989d9ea97f4a0ae676b386dc8849abd8c038"
-    },
-    {
-      "versionId": "fa75135807481c6a4d5921b1d14edf79303a368acef8569e13dd9be3f0cde231",
-      "publishedAt": "2026-11-24T12:05:25.927Z",
-      "config": {
-        "toolName": "policy_change",
-        "title": "策略变更",
-        "description": "策略变更：单条简单 IPv4 ACL 可用 aclAdd，由组合核对 SOC 合同并组装；复杂或批量规则用 changes，原任务用 taskId。支持只读预览及确认后续办。",
-        "connectionId": "platform-compositions",
-        "readonly": false,
-        "implementation": "c7acb217777595681f5a25de6f906aaf01bd9cc7f26e16fd9c6fdde2e0fafe05",
-        "workflow": "policy-change",
-        "connections": {
-          "ingest": "ai-soc-ingest"
-        },
-        "kind": "workflow",
-        "engine": "lfx",
-        "flowDigest": "aa059ce5e72021bfcebce14370e1cc47eb65c347c79e636b5c37fe7944a675aa"
-      },
-      "implementationDigest": "c7acb217777595681f5a25de6f906aaf01bd9cc7f26e16fd9c6fdde2e0fafe05"
-    },
-    {
-      "versionId": "1c7210ace6aa1a1732df0eecf7a44654bfcc4d716be16fa25c94e22867ecb990",
-      "publishedAt": "2026-11-26T08:38:31.108Z",
-      "config": {
-        "toolName": "policy_change",
-        "title": "策略变更",
-        "description": "策略变更：支持只读预览和保存草稿；业务调用方在原生面板确认后，可按同一预览执行，由编排通过现有 SOC 连接送审、批准原待办、单次下发和回读。简单 IPv4 ACL 使用 aclAdd，复杂或批量变更使用 changes，原草稿使用 taskId。",
-        "connectionId": "platform-compositions",
-        "readonly": false,
-        "implementation": "594a7b20bed72ed08dbc3d1abd0c3a992afbd33c58ec4c49a155259415df977b",
-        "workflow": "policy-change",
-        "connections": {
-          "ingest": "ai-soc-ingest",
-          "workflow": "ai-soc-framework"
-        },
-        "options": {
-          "autoApproveAndDispatch": true,
-          "workflowServiceAccount": "svc_mcp_ro"
-        },
-        "kind": "workflow",
-        "engine": "lfx",
-        "flowDigest": "97f16091e36ffd94fec26ad20627be2e68543e8969db3ef036a940dcf1901b8c"
-      },
-      "implementationDigest": "594a7b20bed72ed08dbc3d1abd0c3a992afbd33c58ec4c49a155259415df977b"
-    },
-    {
-      "versionId": "46be1749614a1963a3127564b6ad6bb0c3eb77993c824987b71bce02ca1a65ad",
-      "publishedAt": "2026-12-01T07:33:02.672Z",
-      "config": {
-        "toolName": "policy_change",
-        "title": "策略变更",
-        "description": "策略变更：支持只读预览和保存草稿；在原生面板确认后，按同一预览送审、批准原待办、单次下发和回读。单条点到点全局 IPv4 ACL 新增用 changes 业务对象，复杂或批量变更用完整数组；aclAdd 仅供旧调用兼容，原草稿用 taskId。",
-        "connectionId": "platform-compositions",
-        "readonly": false,
-        "implementation": "6a79a02ff6bdbd3dccae9d4a9f79383b2e066d522fef0617ac6c182788a777fb",
-        "workflow": "policy-change",
-        "connections": {
-          "ingest": "ai-soc-ingest",
-          "workflow": "ai-soc-framework"
-        },
-        "options": {
-          "autoApproveAndDispatch": true,
-          "workflowServiceAccount": "svc_mcp_ro"
-        },
-        "kind": "workflow",
-        "engine": "lfx",
-        "flowDigest": "12a0c87aa979bcba877fb3e0cf941b9d871a4f11cc3632fe4d56a4b7f0600322"
-      },
-      "implementationDigest": "6a79a02ff6bdbd3dccae9d4a9f79383b2e066d522fef0617ac6c182788a777fb"
-    },
     {
       "versionId": "6ce7aa06b312168f53a5480fac63a64dafee6e7d1f73d2ee8ffebeda67fe1829",
       "publishedAt": "2026-12-03T05:58:57.649Z",
@@ -196,27 +48,5 @@
       },
       "implementationDigest": "c44515aa01cc2657b70640c09e8a4645a1fd7fc6e9d2450d8f1344388a0a8dd1"
     }
-  ],
-  "published": {
-    "toolName": "policy_change",
-    "title": "策略变更",
-    "description": "策略变更：支持只读预览和保存草稿；在原生面板确认后，按同一预览送审、批准原待办、单次下发和回读。单条全局 IPv4 ACL 新增的 changes 业务对象支持两端非空地址数组（IPv4 或 CIDR），也兼容完整的旧单 IP 字段对，不能混传；复杂或批量使用完整变更数组。aclAdd 仅供旧调用兼容，原草稿用 taskId。",
-    "connectionId": "platform-compositions",
-    "readonly": false,
-    "implementation": "c44515aa01cc2657b70640c09e8a4645a1fd7fc6e9d2450d8f1344388a0a8dd1",
-    "workflow": "policy-change",
-    "connections": {
-      "ingest": "ai-soc-ingest",
-      "workflow": "ai-soc-framework"
-    },
-    "options": {
-      "autoApproveAndDispatch": true,
-      "workflowServiceAccount": "svc_mcp_ro"
-    },
-    "kind": "workflow",
-    "engine": "lfx",
-    "flowDigest": "2b412cfe8bb8169d04d5ece5725082f3735159cb68fe36b6154023522382f2b3",
-    "publishedAt": "2026-12-03T05:58:57.649Z"
-  },
-  "publishedVersionId": "6ce7aa06b312168f53a5480fac63a64dafee6e7d1f73d2ee8ffebeda67fe1829"
+  ]
 }
