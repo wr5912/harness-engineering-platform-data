@@ -24,7 +24,7 @@ if (process.argv.includes('--path')) {
   const records = (sources.extensions ?? []).filter(item => item?.id === 'security-operations-compositions')
   if (records.length !== 1 || typeof records[0].output !== 'string') throw new Error('组合扩展没有已构建制品记录；请先运行平台 prepare')
   const output = resolve(assetRoot, records[0].output), path = relative(assetRoot, output)
-  if (!['.local/build-cache/', 'mcp/.local/build-cache/'].some(prefix => path.startsWith(prefix))) throw new Error('组合扩展制品不属于当前数据工作区')
+  if (!['.hep/state/build-cache/', '.hep/state/mcp/build-cache/'].some(prefix => path.startsWith(prefix))) throw new Error('组合扩展制品不属于当前数据工作区')
   await access(join(output, 'plugin.js'))
   process.stdout.write(output + '\n')
   process.exit(0)
@@ -114,7 +114,7 @@ const sourceDigest = await digest([
   ...compositionContracts,
   join(programRoot, 'packages/host/hep-evaluation/contracts/model-attempt.ts'),
 ])
-const output = join(data, '.local/build-cache', sourceDigest)
+const output = join(data, '.hep/state/build-cache', sourceDigest)
 const pluginFile = join(output, 'plugin.js')
 const define = { __MCP_BUILD_DIGEST__: JSON.stringify(sourceDigest), __WORKFLOW_DIGESTS__: JSON.stringify(workflowDigests),
   __COMPOSITION_PROVIDER__: JSON.stringify(compositionProvider) }

@@ -39,7 +39,7 @@ function run(data, business) {
 
 test('生成物、依赖和测试会排除，当前数据的旧来源会报告', t => {
   const { business, data, commit } = fixture(t)
-  for (const path of ['.local/build-cache', 'node_modules/dependency', '.venv', '__pycache__', 'tests/fixtures']) {
+  for (const path of ['.hep/state/build-cache', 'node_modules/dependency', '.venv', '__pycache__', 'tests/fixtures']) {
     const directory = join(data, 'mcp', path)
     mkdirSync(directory, { recursive: true })
     writeFileSync(join(directory, 'plugin.js'), 'const fixture = "experiment:old";\n')

@@ -154,7 +154,7 @@ test('发现原生链：未启动、排队、首轮截止、重连、产物晚�
   assert.deepEqual(calls, before)
   assert.deepEqual(Object.fromEntries(Object.values(op).map(name => [name, calls.filter(([operation]) => operation === name).length])),
     { [op.plan]: 3, [op.scope]: 6, [op.start]: 3, [op.task]: 3 })
-  const runDir = join(root, 'mcp/.local/runs')
+  const runDir = join(root, '.hep/state/mcp/runs')
   const original = JSON.parse(await readFile(join(runDir, `${first}.json`), 'utf8'))
   assert.ok(Date.parse(original.nodes[terminalNode].updated_at) <= Date.parse(done.finished_at))
   const orphan = 'run-00000000-0000-4000-8000-000000000008'

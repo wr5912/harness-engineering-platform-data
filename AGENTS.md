@@ -8,7 +8,7 @@
 
 先读 README.md 与目标目录入口，只检查受影响的文件合同及实际装载。跨仓事项查阅父工作区 AGENTS.md（存在时）；不要假设开发工具自动继承父仓指令。提交前核对 diff、必要版本锁及实际验证范围。按用户授权提交和推送，推送后核对约定远端。
 
-本仓的生成投影、回执和运行记录沿用所属工具的 `.local/` 或运行权威。管理任务的中间文件与下载件位于父工作区 `.local/tasks/<UUID>/{tmp,out}`，由程序仓 `hep data task-files` 管理。整理已有资料前核对真实归属、活动任务和引用，按授权逐项处理。
+本仓的生成投影、回执和运行记录沿用所属工具的 `.hep/state/` 或运行权威。管理任务的中间文件与下载件分别位于本仓 `.tmp/tasks/<UUID>/` 和 `.hep/state/tasks/<UUID>/out/`，由程序仓 `hep data task-files` 管理。整理已有资料前核对真实归属、活动任务和引用，按授权逐项处理。
 
 完成任务前运行 `hep check`。检查失败先修复或登记附理由、期限的豁免，见[ADR-0002](../../harness-engineering-platform/docs/adr/0002-checks.md)。
 

@@ -75,7 +75,7 @@ test('安全运营扩展从当前 H01 管理 HOME 读取已登记的制品路径
   t.after(() => rm(root, { recursive: true, force: true }))
   const home = join(root, 'home'), assetRoot = join(root, 'data')
   const profile = join(home, 'profiles/harness-platform')
-  const output = 'mcp/.local/build-cache/fixture'
+  const output = '.hep/state/mcp/build-cache/fixture'
   const files = join(assetRoot, output)
   await mkdir(profile, { recursive: true })
   await mkdir(files, { recursive: true })

@@ -9,7 +9,7 @@ type Mapping = Record<string, unknown>
 type Report = { valid: boolean; errors: string[]; business_commit?: string; agent_count?: number }
 const sourceId = /^business:([a-z0-9]+(?:-[a-z0-9]+)*)@([0-9a-f]{40})$/
 const historical = /(?:experiment:|source_experiment|active_experiment|candidate_root|evolution\/experiments)/
-const generatedDirectories = new Set(['.git', '.local', '.venv', 'venv', 'node_modules', '__pycache__', '.pytest_cache', 'tests'])
+const generatedDirectories = new Set(['.git', '.local', '.hep', '.tmp', '.venv', 'venv', 'node_modules', '__pycache__', '.pytest_cache', 'tests'])
 const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true })
 const currentTool = fileURLToPath(import.meta.url)
 const isMap = (value: unknown): value is Mapping => value !== null && typeof value === 'object' && !Array.isArray(value)

@@ -73,7 +73,7 @@ test('真实 Cordis 和 MCP 原生 HTTP 分组支持不同领域并存及卸载�
     kind: 'workflow', workflow: sample.id, provider }, undefined, { contract, contractDigest: compositionContractDigest(contract), sourceDigest: provider.sourceDigest })
   writeCompositions(catalog, { schema_version: '1.0', compositions: [assetSample, sample] }, readCompositions(catalog).revision)
   const runId = 'run-11111111-1111-4111-8111-111111111111'
-  const runs = join(temporary, 'mcp/.local/runs')
+  const runs = join(temporary, '.hep/state/mcp/runs')
   await mkdir(runs, { recursive: true })
   await writeFile(join(runs, `${runId}.json`), JSON.stringify({ engine: 'workflow', run_id: runId, status: 'completed',
     composition_id: assetSample.id, nodes: {}, artifacts: [], result: { summary: '固定台账已读' } }))
