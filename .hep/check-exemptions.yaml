@@ -25,60 +25,6 @@
   },
   {
     "id": "C-REV-01",
-    "path": "mcp/compositions/journey-test-emergency-action/src/index.ts",
-    "reason": "核心旅程的隔离组合保留既有调用与证据边界。短期保留本文件实测的函数长度 1、认知复杂度 1、重复块 2，到期前用原套件复测并降低相关指标。",
-    "expires": "2026-12-09"
-  },
-  {
-    "id": "C-REV-01",
-    "path": "mcp/compositions/journey-test-inspection-reachability/src/index.ts",
-    "reason": "核心旅程的隔离组合保留既有调用与证据边界。短期保留本文件实测的嵌套深度 5、函数长度 1、认知复杂度 2，到期前用原套件复测并降低相关指标。",
-    "expires": "2026-12-09"
-  },
-  {
-    "id": "C-REV-01",
-    "path": "mcp/compositions/journey-test-policy-change/src/index.ts",
-    "reason": "核心旅程的隔离组合保留既有调用与证据边界。短期保留本文件实测的函数长度 1、重复块 6，到期前用原套件复测并降低相关指标。",
-    "expires": "2026-12-09"
-  },
-  {
-    "id": "C-REV-01",
-    "path": "mcp/compositions/journey-test-troubleshooting-business-access/src/business-evidence.ts",
-    "reason": "核心旅程的隔离组合保留既有调用与证据边界。短期保留本文件实测的认知复杂度 6、重复块 20，到期前用原套件复测并降低相关指标。",
-    "expires": "2026-12-09"
-  },
-  {
-    "id": "C-REV-01",
-    "path": "mcp/compositions/journey-test-troubleshooting-business-access/src/evidence-loop.ts",
-    "reason": "核心旅程的隔离组合保留既有调用与证据边界。短期保留本文件实测的函数长度 1、认知复杂度 1、重复块 13，到期前用原套件复测并降低相关指标。",
-    "expires": "2026-12-09"
-  },
-  {
-    "id": "C-REV-01",
-    "path": "mcp/compositions/journey-test-troubleshooting-business-access/src/index.ts",
-    "reason": "核心旅程的隔离组合保留既有调用与证据边界。短期保留本文件实测的嵌套深度 17、函数长度 1、认知复杂度 5、重复块 23，到期前用原套件复测并降低相关指标。",
-    "expires": "2026-12-09"
-  },
-  {
-    "id": "C-REV-01",
-    "path": "mcp/compositions/journey-test-troubleshooting-device-offline/src/index.ts",
-    "reason": "核心旅程的隔离组合保留既有调用与证据边界。短期保留本文件实测的嵌套深度 7、函数长度 1、认知复杂度 3、重复块 4，到期前用原套件复测并降低相关指标。",
-    "expires": "2026-12-09"
-  },
-  {
-    "id": "C-REV-01",
-    "path": "mcp/compositions/journey-test-xx-device-command/src/index.ts",
-    "reason": "核心旅程的隔离组合保留既有调用与证据边界。短期保留本文件实测的重复块 10，到期前用原套件复测并降低相关指标。",
-    "expires": "2026-12-09"
-  },
-  {
-    "id": "C-REV-01",
-    "path": "mcp/compositions/journey-test-xx-device-policy/src/index.ts",
-    "reason": "核心旅程的隔离组合保留既有调用与证据边界。短期保留本文件实测的函数长度 1、认知复杂度 1、重复块 13，到期前用原套件复测并降低相关指标。",
-    "expires": "2026-12-09"
-  },
-  {
-    "id": "C-REV-01",
     "path": "mcp/compositions/policy-change/src/index.ts",
     "reason": "主线及功能分支的组合步骤、受控调用和冻结回执仍需同批回归。短期保留本文件实测的嵌套深度 4、函数长度 1、认知复杂度 3，到期前用原套件复测并降低相关指标。",
     "expires": "2026-12-09"
@@ -167,19 +113,19 @@
     "reason": "原生资产发现整链依赖程序提交 b024d345 的 detail_nodes.discovery、progress.discovery 与产物 offset 分页。本分支实测可完成原 Run，平台仍未提供这些合同。保留完整用例，待程序合同可用后接回常规套件。",
     "expires": "2026-12-09"
   },
-    {
+  {
       "id": "C-REV-01",
       "path": "mcp/shared/fault-report-v3/verify-wiring.mjs",
       "reason": "主线增加故障报告接线校验，短期保留嵌套断言，待拆分接线校验。",
       "expires": "2026-12-11"
     },
-    {
+  {
       "id": "C-REV-01",
       "path": "mcp/compositions/troubleshooting-business-access/src/generated/fault-report/fault-report-artifacts.mjs",
       "reason": "主线引入公共故障报告生成物，暂保留两份生成文件中的长函数，修订生成源后重生成。",
       "expires": "2026-12-11"
     },
-    {
+  {
       "id": "C-REV-01",
       "path": "mcp/compositions/troubleshooting-device-offline/src/generated/fault-report/fault-report-artifacts.mjs",
       "reason": "主线引入公共故障报告生成物，暂保留两份生成文件中的长函数，修订生成源后重生成。",
