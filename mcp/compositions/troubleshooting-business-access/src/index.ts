@@ -97,32 +97,54 @@ function recordProgress(context: Context, value: Value) {
   try { context.progress(value) }
   catch (cause: any) { throw Object.assign(new Error(cause instanceof Error ? cause.message : String(cause)), { cause, persistenceFailure: true }) }
 }
-function store(context: Context, check: string, status: string, facts: Value, receipts: Value[] = [], compositionExecution?: 'completed' | 'unknown') {
-  context.signal.throwIfAborted()
-  const attemptedReceipts = receipts.filter(receipt => receipt.attempted === true)
-  const receivedReceipts = attemptedReceipts.filter(receipt => receipt.response_received === true)
-  const requestFailed = receipts.some(receipt => receipt.error)
-  const requestStarted = attemptedReceipts.length > 0
-  const sequence = ++context.shared.evidence_sequence
-  const id = `${context.runId}:${context.nodeId}:${sequence}`
+function observationClock(facts: Value) {
   // 快照asOf是读取快照时间，不冒充告警发生或终端观测时间。
   const sourceTimes = (facts.source_observations ?? []).map((entry: Value) => entry.observedAt)
   const times = sourceTimes.filter(isZonedObservationTime)
   const usesSocClock = facts.stateEvidence?.timeBasis === 'DATABASE_LOCAL' && sourceTimes.some(socLocalTime)
+  const observedAt = times.length === 1 ? times[0] : null
+  const timezone = observedAt ? observedAt.match(/(?:Z|[+-]\d{2}:\d{2})$/i)?.[0] : usesSocClock ? 'DATABASE_LOCAL' : 'unknown'
+  const gaps = !times.length && !usesSocClock ? [{ status: 'unknown', reason: '上游未提供可核观测时间；查询窗口和记录时间不替代观测时间' }] : []
+  return { observedAt, timezone, gaps }
+}
+
+function receiptOutcome(receipt: Value) {
+  if (!receipt.attempted) return 'not_executed'
+  if (receipt.error) return 'failed'
+  return receipt.response_received ? 'completed' : 'unknown'
+}
+
+function evidenceExecution(receipts: Value[], started: boolean, received: boolean, compositionExecution?: 'completed' | 'unknown') {
+  if (compositionExecution) return { executed: compositionExecution === 'completed' || received ? true : null, execution_status: compositionExecution }
+  if (!started) return { executed: false, execution_status: 'not_executed' }
+  if (receipts.some(receipt => receipt.error)) return { executed: received ? true : null, execution_status: 'failed' }
+  return { executed: received ? true : null, execution_status: received ? 'completed' : 'unknown' }
+}
+
+function requestAttempt(receipt: Value) {
+  return { id: receipt.id, source_id: receipt.serverId, name: receipt.operation, attempted: receipt.attempted,
+    response_received: receipt.response_received, status: receiptOutcome(receipt),
+    ...(receipt.error ? { error: receipt.error, error_code: receipt.error_code, http_status: receipt.http_status, mcp_status: receipt.mcp_status, stage: receipt.stage } : {}) }
+}
+
+function store(context: Context, check: string, status: string, facts: Value, receipts: Value[] = [], compositionExecution?: 'completed' | 'unknown') {
+  context.signal.throwIfAborted()
+  const attemptedReceipts = receipts.filter(receipt => receipt.attempted === true)
+  const receivedReceipts = attemptedReceipts.filter(receipt => receipt.response_received === true)
+  const requestStarted = attemptedReceipts.length > 0
+  const sequence = ++context.shared.evidence_sequence
+  const id = `${context.runId}:${context.nodeId}:${sequence}`
+  const clock = observationClock(facts)
+  const sources = receivedReceipts.map(receipt => ({ source_id: receipt.serverId, name: receipt.operation, id: receipt.id }))
   const fact = { ...redact(facts), id, node_id: context.nodeId, check, status, run_id: context.runId, recorded_at: new Date().toISOString(),
-    observed_at: times.length === 1 ? times[0] : null, source_timezone: times.length === 1 ? times[0].match(/(?:Z|[+-]\d{2}:\d{2})$/i)?.[0] : usesSocClock ? 'DATABASE_LOCAL' : 'unknown',
-    executed: compositionExecution === 'completed' || receivedReceipts.length > 0 ? true : requestStarted || compositionExecution ? null : false,
-    execution_status: compositionExecution ?? (!requestStarted ? 'not_executed' : requestFailed ? 'failed' : receivedReceipts.length ? 'completed' : 'unknown'),
+    observed_at: clock.observedAt, source_timezone: clock.timezone,
+    ...evidenceExecution(receipts, requestStarted, receivedReceipts.length > 0, compositionExecution),
     business_result: 'inconclusive', protocol: context.shared.input.protocol, port: context.shared.input.port,
-    execution_point: { kind: attemptedReceipts.length ? 'SOC_READONLY' : 'PLATFORM_ANALYSIS', services: [...new Set(attemptedReceipts.map(receipt => receipt.serverId))], message: 'SOC查询服务不是业务源终端执行点' },
-    applicability: facts.applicability ?? { status: attemptedReceipts.length ? 'applicable' : 'unknown', reason: '只对冻结对象读取既有SOC记录；不推定终端动作可用' },
-    source: redact(facts.source) ?? receivedReceipts.map(receipt => ({ source_id: receipt.serverId, name: receipt.operation, id: receipt.id })),
-    evidence_sources: receivedReceipts.map(receipt => ({ source_id: receipt.serverId, name: receipt.operation, id: receipt.id })),
-    request_attempts: receipts.map(receipt => ({ id: receipt.id, source_id: receipt.serverId, name: receipt.operation,
-      attempted: receipt.attempted, response_received: receipt.response_received,
-      status: !receipt.attempted ? 'not_executed' : receipt.error ? 'failed' : receipt.response_received ? 'completed' : 'unknown',
-      ...(receipt.error ? { error: receipt.error, error_code: receipt.error_code, http_status: receipt.http_status, mcp_status: receipt.mcp_status, stage: receipt.stage } : {}) })),
-    gaps: [...(facts.gaps ?? []), ...(!times.length && !usesSocClock ? [{ status: 'unknown', reason: '上游未提供可核观测时间；查询窗口和记录时间不替代观测时间' }] : [])],
+    execution_point: { kind: requestStarted ? 'SOC_READONLY' : 'PLATFORM_ANALYSIS', services: [...new Set(attemptedReceipts.map(receipt => receipt.serverId))], message: 'SOC查询服务不是业务源终端执行点' },
+    applicability: facts.applicability ?? { status: requestStarted ? 'applicable' : 'unknown', reason: '只对冻结对象读取既有SOC记录；不推定终端动作可用' },
+    source: redact(facts.source) ?? sources.map(source => ({ ...source })),
+    evidence_sources: sources, request_attempts: receipts.map(requestAttempt),
+    gaps: [...(facts.gaps ?? []), ...clock.gaps],
     conflicts: facts.conflicts ?? [], atoms: Array.isArray(facts.atoms) ? facts.atoms : [], raw_receipt_refs: attemptedReceipts.filter(receipt => receipt.response_received || receipt.error).map(receipt => ({ run_id: context.runId, node_id: context.nodeId, receipt_id: receipt.id })) }
   recordProgress(context, { status: 'completed', completed: 1, total: 1, result: { kind: 'fault-check', status, item_count: 1, items: [fact], raw_receipts: receipts } })
   if (context.shared.diagnostic_loop?.defer_append) {
@@ -134,56 +156,85 @@ function store(context: Context, check: string, status: string, facts: Value, re
   }
   return fact
 }
+function completedRead(context: Context, item: Value | undefined, check: string, operation: string) {
+  const { input } = context.shared
+  return item?.check === check && item.run_id === context.runId && item.execution_status === 'completed' && item.status === 'observed'
+    && item.protocol === input.protocol && item.port === input.port
+    && Array.isArray(item.evidence_sources) && item.evidence_sources.some((source: Value) => source?.name === operation)
+}
+
+function verifiedPathObservation(item: Value, traffic: Value | undefined, requestedFrom: number, to: number) {
+  if (!traffic?.connectionMatches || !traffic.windowMatches || traffic.requestedWindow?.startMs !== requestedFrom
+    || traffic.requestedWindow?.endMs !== to || !Array.isArray(traffic.observations)) return
+  const ref = item.event_ref
+  if (!ref?.index || !ref.id || !Array.isArray(item.detail_reads)) return
+  const sameRef = (row: Value) => row?.index === ref.index && row?.id === ref.id
+  if (!item.detail_reads.some((row: Value) => row?.status === 'VERIFIED' && sameRef(row))) return
+  return traffic.observations.find(sameRef)
+}
+
+function appliesToDeniedConnection(event: Value | undefined, input: Value, detail: Value, from: number, to: number) {
+  if (event?.match !== 'EXACT' || event.direction !== 'FORWARD' || event.action !== 'DENY') return false
+  if (event.srcIp !== input.source.ip || event.dstIp !== input.target.ip || event.dstPort !== input.port
+    || event.protocol !== input.protocol.toUpperCase()) return false
+  if (input.sourcePort !== undefined && event.srcPort !== input.sourcePort) return false
+  if (!event.observerIp || event.observerIp !== detail.observerIp || event.eventTimeMs !== detail.eventTimeMs) return false
+  return Number.isSafeInteger(event.eventTimeMs) && event.eventTimeMs >= from && event.eventTimeMs < to
+}
+
+function verifiedDenialAtoms(context: Context, items: Value[]) {
+  const { input, scope, facts } = context.shared
+  const window = scope.time.query_window ?? scope.time.initial_log_window
+  if (!window) return []
+  const requestedFrom = Date.parse(window.from)
+  const from = Math.max(requestedFrom, Date.parse(scope.time.fault_started_at ?? window.from))
+  const to = Date.parse(window.to)
+  return items.flatMap(item => {
+    if (!completedRead(context, item, 'path-event-detail', pathEventRead.operation) || !item.event_detail?.ruleId) return []
+    const parent = facts[item.path_fact_id]
+    if (!completedRead(context, parent, 'pathEvidence', pathTrafficRead.operation)) return []
+    const event = verifiedPathObservation(item, parent.path_traffic, requestedFrom, to)
+    if (!appliesToDeniedConnection(event, input, item.event_detail, from, to)) return []
+    // 仅支持候选；设备事件不是原客户端同次失败，也不产生确认原子。
+    return [{ id: item.id, object_id: `pair:${input.source.ip}->${input.target.ip}`, predicate: 'verified-path-event',
+      value: 'DENY', observed_at: new Date(event.eventTimeMs).toISOString(), applicability: 'applicable', result: 'observed', provenance_verified: true }]
+  })
+}
+
+const candidateMessages: Record<string, string> = {
+  supported: '已有适用、带来源和观测时间的原子支持候选，但尚无完整确认判据。',
+  refuted: '已有同对象、同适用时间范围内的反驳原子；仍保留原证据链。',
+  insufficient_capability: '仅因明确权限拒绝进入能力/权限不足；传输失败和NO_DATA不作此结论。',
+}
+
+function timedBusinessCauses(shared: Value, atoms: Value[]) {
+  const { input, scope, assets } = shared
+  const candidateObjects: Record<string, string> = {
+    'source-abnormal': `asset:${assets.source?.assetId}`,
+    'target-offline': `asset:${assets.target?.assetId}`,
+  }
+  return candidateRules.map(rule => {
+    const objectId = candidateObjects[rule.id] ?? `pair:${input.source.ip}->${input.target.ip}`
+    // SOC接入认证失败是本次取证停点，不能污染每个业务根因的六态。
+    // 当前业务组合没有同一后端的本机未监听与原失败请求到达的独立实证。端口标签或服务快照不能补齐判据。
+    const listener = rule.id === 'service-not-listening'
+    const window = listener ? scope.time.query_window ?? undefined : undefined
+    const evaluation = evaluateCandidate({ ...rule, confirm: listener ? [] : rule.confirm }, atoms, objectId, [], { window })
+    const message = rule.id === 'authentication'
+      ? '只有业务应用自身认证原子才可支持该候选；SOC通道401/403仅记录能力/权限缺口。'
+      : candidateMessages[evaluation.status] ?? '没有满足该候选判据的适用原子；未知不等于反驳。'
+    return { ...evaluation, message, support: { status: evaluation.status === 'supported' ? 'supported' : 'unknown', evidence_ids: evaluation.support_evidence_ids },
+      refutation: { status: evaluation.status === 'refuted' ? 'refuted' : 'unknown', evidence_ids: evaluation.refutation_evidence_ids } }
+  })
+}
+
 function reassess(context: Context, fact: Value) {
   const all = Object.values<Value>(context.shared.facts)
   const atoms = all.flatMap(item => Array.isArray(item.atoms)
     ? item.atoms.filter((atom: Value) => atom.predicate !== 'verified-path-event') : [])
-  const { input, scope, facts } = context.shared
-  const window = scope.time.query_window ?? scope.time.initial_log_window
-  if (window) {
-    const from = Math.max(Date.parse(window.from), Date.parse(scope.time.fault_started_at ?? window.from))
-    const to = Date.parse(window.to)
-    const completed = (item: Value, check: string, operation: string) => item?.check === check
-      && item.run_id === context.runId && item.execution_status === 'completed' && item.status === 'observed'
-      && item.protocol === input.protocol && item.port === input.port
-      && Array.isArray(item.evidence_sources) && item.evidence_sources.some((source: Value) => source?.name === operation)
-    for (const item of all) {
-      if (!completed(item, 'path-event-detail', pathEventRead.operation) || !item.event_ref || !item.event_detail?.ruleId) continue
-      const parent = facts[item.path_fact_id], traffic = parent?.path_traffic
-      if (!completed(parent, 'pathEvidence', pathTrafficRead.operation) || !traffic?.connectionMatches || !traffic.windowMatches
-        || traffic.requestedWindow?.startMs !== Date.parse(window.from) || traffic.requestedWindow?.endMs !== to
-        || !Array.isArray(traffic.observations) || !item.event_ref.index || !item.event_ref.id) continue
-      const sameRef = (row: Value) => row?.index === item.event_ref.index && row?.id === item.event_ref.id
-      if (!Array.isArray(item.detail_reads) || !item.detail_reads.some((row: Value) => row?.status === 'VERIFIED' && sameRef(row))) continue
-      const event = traffic.observations.find(sameRef), detail = item.event_detail
-      if (event?.match !== 'EXACT' || event.direction !== 'FORWARD' || event.action !== 'DENY'
-        || event.srcIp !== input.source.ip || event.dstIp !== input.target.ip || event.dstPort !== input.port || event.protocol !== input.protocol.toUpperCase()
-        || input.sourcePort !== undefined && event.srcPort !== input.sourcePort
-        || !event.observerIp || event.observerIp !== detail.observerIp || event.eventTimeMs !== detail.eventTimeMs
-        || !Number.isSafeInteger(event.eventTimeMs) || !(event.eventTimeMs >= from && event.eventTimeMs < to)) continue
-      // 仅支持候选；设备事件不是原客户端同次失败，也不产生确认原子。
-      atoms.push({ id: item.id, object_id: `pair:${input.source.ip}->${input.target.ip}`, predicate: 'verified-path-event',
-        value: 'DENY', observed_at: new Date(event.eventTimeMs).toISOString(), applicability: 'applicable', result: 'observed', provenance_verified: true })
-    }
-  }
-  const permissionGaps = all.filter(item => /(?:401|403|forbidden|unauthorized|权限拒绝)/i.test(JSON.stringify(item.error ?? item.message ?? ''))).map(item => item.id)
-  const timedCauses = candidateRules.map(rule => {
-    const objectId = rule.id === 'source-abnormal' ? `asset:${context.shared.assets.source?.assetId}`
-      : rule.id === 'target-offline' ? `asset:${context.shared.assets.target?.assetId}` : `pair:${context.shared.input.source.ip}->${context.shared.input.target.ip}`
-    // SOC接入认证失败是本次取证停点，不能污染每个业务根因的六态。
-    // 当前业务组合没有同一后端的本机未监听与原失败请求到达的独立实证。端口标签或服务快照不能补齐判据。
-    const listener = rule.id === 'service-not-listening'
-    const window = listener ? context.shared.scope.time.query_window ?? undefined : undefined
-    const evaluation = evaluateCandidate({ ...rule, confirm: listener ? [] : rule.confirm }, atoms, objectId, [], { window })
-    const message = rule.id === 'authentication'
-      ? '只有业务应用自身认证原子才可支持该候选；SOC通道401/403仅记录能力/权限缺口。'
-      : evaluation.status === 'supported' ? '已有适用、带来源和观测时间的原子支持候选，但尚无完整确认判据。'
-      : evaluation.status === 'refuted' ? '已有同对象、同适用时间范围内的反驳原子；仍保留原证据链。'
-      : evaluation.status === 'insufficient_capability' ? '仅因明确权限拒绝进入能力/权限不足；传输失败和NO_DATA不作此结论。'
-      : '没有满足该候选判据的适用原子；未知不等于反驳。'
-    return { ...evaluation, message, support: { status: evaluation.status === 'supported' ? 'supported' : 'unknown', evidence_ids: evaluation.support_evidence_ids },
-      refutation: { status: evaluation.status === 'refuted' ? 'refuted' : 'unknown', evidence_ids: evaluation.refutation_evidence_ids } }
-  })
+  atoms.push(...verifiedDenialAtoms(context, all))
+  const { input, scope } = context.shared
+  const timedCauses = timedBusinessCauses(context.shared, atoms)
   const causes = assessBusinessSupport({ run_id: context.runId, input, scope, items: all, causes: timedCauses })
   context.shared.causes = causes
   const round = { id: `round-${context.shared.rounds.length + 1}`, node_id: context.nodeId, recorded_at: new Date().toISOString(),
