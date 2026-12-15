@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { createRequire, registerHooks } from 'node:module'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import test from 'node:test'
@@ -13,6 +13,8 @@ const mcp = `${plugin}/src/mcp`
 const { lfxWorkflow } = await import(`${mcp}/lfx-runtime.ts`)
 const { loadLfxBundle } = await import(`${mcp}/lfx-assets.ts`)
 const { workflowRuns } = await import(`${mcp}/workflow-runs.ts`)
+const { publishCompositionVersion } = await import(`${mcp}/compositions.ts`)
+const { compositionContractDigest } = await import(`${mcp}/composition-contract.ts`)
 const esmUrl = source => 'data:text/javascript;base64,' + Buffer.from(source).toString('base64')
 
 // 与平台 MCP 测试同样用 esbuild 装载程序源码；内存加载，不构建或改动运行中的平台。
@@ -166,10 +168,20 @@ const { sourceIp, destinationIp, ...h3cCommonValues } = h3cValues
 const addressValues = { ...h3cCommonValues, sourceAddresses: [sourceIp], destinationAddresses: [destinationIp] }
 const addressPreview = { stop: 'preview', changes: addressValues }
 
-test('本地 MCP tools/list 公布 changes 对象内的两对地址及原完整数组', async () => {
-  // 只读既有索引来定位工具名，注入本地候选合同；不调用冻结发布版，不读取业务实例状态。
-  const isolated = resolve(tmpdir(), `policy-change-discovery-${randomUUID()}`)
-  const handler = platformMcp.createMcpHandler(isolated, { servers: () => [], extension, compositionsFile: resolve(root, 'mcp/compositions.json') })
+test('本地 MCP tools/list 公布 changes 对象内的两对地址及原完整数组', async t => {
+  const isolated = mkdtempSync(join(tmpdir(), 'policy-change-discovery-'))
+  t.after(() => rmSync(isolated, { recursive: true, force: true }))
+  // 将当前候选合同登记到测试目录，公开发现入口无需读取现场的冻结制品。
+  const { id, published } = JSON.parse(readFileSync(resolve(root, 'mcp/compositions/policy-change/composition.json'), 'utf8'))
+  const entry = { id }
+  const contract = { schemaVersion: 1, inputSchema: entryWorkflow.inputSchema, outputSchema: { type: 'object' }, responseMode: 'accepted' }
+  const contractDigest = compositionContractDigest(contract)
+  publishCompositionVersion(entry, { kind: 'workflow', workflow: id, toolName: published.toolName,
+    title: published.title, description: published.description, connections: published.connections },
+    undefined, { contract, contractDigest, sourceDigest: entryWorkflow.sourceDigest ?? contractDigest })
+  const compositionsFile = join(isolated, 'compositions.json')
+  writeFileSync(compositionsFile, JSON.stringify({ schema_version: '1.0', compositions: [entry] }))
+  const handler = platformMcp.createMcpHandler(isolated, { servers: () => [], extension, compositionsFile })
   const gateway = platformMcp.createMcpGatewayFetchHandler(isolated, (action, ...args) => {
     assert.equal(action, 'compositionTools')
     return handler(action, ...args)
@@ -180,8 +192,10 @@ test('本地 MCP tools/list 公布 changes 对象内的两对地址及原完整�
   assert.equal(response.status, 200)
   const listing = await response.json()
   assert.ok(listing.result, JSON.stringify(listing.error))
-  const tool = listing.result.tools.find(tool => tool.name === 'policy_change')
-  assert.deepEqual(tool?.inputSchema, entryWorkflow.inputSchema)
+  assert.equal(published.toolName, 'policy_change')
+  const tool = listing.result.tools.find(tool => tool.name === published.toolName)
+  assert.ok(tool, JSON.stringify(listing.result._meta?.unavailable))
+  assert.deepEqual(tool.inputSchema, entryWorkflow.inputSchema)
   const [business, full] = tool.inputSchema.properties.changes.oneOf
   assert.equal(business.type, 'object')
   assert.equal(full.type, 'array')
