@@ -38,6 +38,19 @@ test('同一 Run 的最新有效流量窗无命中时，报告可以生成并保
   assert.match(enrichBusinessConclusion(incomplete, previous).currentStatus, /SOC 已核日志 2 条/)
 })
 
+test('同 Run 流量窗按保存序号选取，报告按节点及文本 ID 排序仍取得最新结果', () => {
+  const older = check('pathEvidence', { path_traffic: { flowSummary: { exact: 2, allowed: 2, denied: 0 } } },
+    { id: `${run_id}:path:9`, node_id: 'path' })
+  const latest = check('pathEvidence', { path_traffic: { flowSummary: { exact: 0, allowed: 0, denied: 0 } } },
+    { id: `${run_id}:evidence-loop:10`, node_id: 'evidence-loop' })
+  const byId = [older, latest].sort((a, b) => a.id.localeCompare(b.id))
+  assert.equal(byId[0], latest)
+  const report = { run_id, input, items: byId, causes: [] }
+  assert.equal(selectBusinessEvidence(report).path_traffic, latest.path_traffic)
+  assert.equal(selectBusinessEvidence(report).flow_summary, null)
+  assert.equal(enrichBusinessConclusion(report, previous).currentStatus, '尚未核实该连接是否失败')
+})
+
 test('目标离线记录可支持本次报告候选，但不填观测时区、不确认故障因果', () => {
   const facts = target()
   assert.equal(facts.online, 'offline')

@@ -396,7 +396,30 @@ const savedItems = (report: Value) => records(report.items).filter(item => sameR
 const observedItems = (report: Value) => savedItems(report).filter(item => item.execution_status === 'completed' && !unusable(item))
 const usableFlow = (value: unknown): value is Value => object(value) && ['count', 'passed_count', 'failed_count'].every(key => Number.isSafeInteger(value[key]) && value[key] >= 0)
   && value.passed_count + value.failed_count <= value.count
-const last = (items: Value[], match: (item: Value) => boolean) => items.findLast(match)
+function factSequence(item: Value) {
+  const id = text(item.id), node = text(item.node_id), run = text(item.run_id)
+  const prefix = `${run}:${node}:`
+  if (!run || !node || !id.startsWith(prefix)) return
+  const suffix = id.slice(prefix.length)
+  const sequence = Number(suffix)
+  if (/^[1-9]\d*$/u.test(suffix) && Number.isSafeInteger(sequence)) return sequence
+}
+
+function last(items: Value[], match: (item: Value) => boolean) {
+  const matches = items.filter(match)
+  if (matches.length < 2) return matches[0]
+  // 事实 ID 末尾的保存序号跨节点递增，报告的文本排序独立于取证先后。
+  let latest = matches[0]!, sequence = factSequence(latest)
+  if (sequence === undefined) return matches.at(-1)
+  for (const item of matches.slice(1)) {
+    const current = factSequence(item)
+    if (current === undefined) return matches.at(-1)
+    if (current < sequence) continue
+    latest = item
+    sequence = current
+  }
+  return latest
+}
 const savedPath = (item: Value) => item.check === 'configuration-path' && object(item.business_path)
   && (item.execution_status === 'completed' && !unusable(item)
     // 本结点后继策略回执失败，不抹去已成功读取的独立路径回执；仅用于事实展示。
