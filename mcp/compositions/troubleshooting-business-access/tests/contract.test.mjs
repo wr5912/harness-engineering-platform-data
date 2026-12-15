@@ -90,6 +90,25 @@ async function runKnown(options = {}) {
   return { ...state, results, report }
 }
 
+test('报告摘要采用同 Run 最新端点复核与目标连接回执', async () => {
+  const state = await runKnown({ request: input(false) })
+  const run = state.report.run_id
+  const earlier = { status: 'unknown', reason: '早期端点记录' }
+  const later = { status: 'confirmed', reason: '最新端点记录' }
+  const facts = [
+    { run_id: run, node_id: 'target', id: `${run}:target:9`, check: 'targetConnection', message: '早期连接回执' },
+    { run_id: run, node_id: 'loop', id: `${run}:loop:10`, check: 'targetConnection', message: '最新连接回执' },
+    { run_id: run, node_id: 'verify', id: `${run}:verify:11`, check: 'endpointVerification', endpoint_verification: earlier },
+    { run_id: run, node_id: 'loop', id: `${run}:loop:12`, check: 'endpointVerification', endpoint_verification: later },
+    { run_id: 'unrelated-run', node_id: 'target', id: 'unrelated-run:target:900', check: 'targetConnection', message: '其他 Run 的回执' },
+  ]
+  for (const fact of facts) state.shared.facts[fact.id] = fact
+  const report = await state.invoke('summary', { items: state.results }, 'summary')
+  assert.equal(report.message, '最新连接回执')
+  assert.deepEqual(report.endpoint_verification, later)
+  assert.ok(report.items.some(item => item.id === facts[0].id))
+})
+
 test('冻结三路身份、对象和时间；历史窗口可省略', async () => {
   assert.deepEqual([...branchItems], expectedBranches)
   assert.equal(Object.isFrozen(branchItems), true)

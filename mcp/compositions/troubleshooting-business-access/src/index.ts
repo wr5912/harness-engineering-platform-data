@@ -6,7 +6,7 @@ import { businessAccessCandidateRules as candidateRules, candidateStates, diagno
 import { type Soc } from '@harness-platform/mcp/action-api'
 import { unpack, rows } from '@hep-extension/soc-receipt'
 import { faultReportArtifacts } from './generated/fault-report/index.mjs'
-import { assessBusinessSupport, candidateNetworkPath, candidatePolicyFacts, enrichBusinessConclusion, flowFacts, isZonedObservationTime, latestState, pathFacts, policyFacts, portFacts, selectBusinessEvidence, socLocalTime } from './business-evidence.ts'
+import { assessBusinessSupport, candidateNetworkPath, candidatePolicyFacts, enrichBusinessConclusion, flowFacts, isZonedObservationTime, latestRunFact, latestState, pathFacts, policyFacts, portFacts, selectBusinessEvidence, socLocalTime } from './business-evidence.ts'
 import { buildConclusion } from '@hep-extension/report-advice'
 import { eligiblePathTraffic, localTargetListener, pathEventRead, pathTrafficRead, policyFlowRead, sourceTcpAction, targetConnectionIdentity, targetConnectionRead, targetPortRead, toolPoolV1 } from './tool-pool-v1.ts'
 import { mergePathEventDetail, projectPathTraffic } from './path-traffic.ts'
@@ -251,7 +251,7 @@ function report(input: Value, context: Context, terminal: string) {
   const confirmed = !blocker && context.shared.causes.some((cause: Value) => cause.status === 'confirmed') && !context.shared.causes.some((cause: Value) => cause.status === 'conflict')
   const items = [...facts].sort((left, right) => left.id.localeCompare(right.id))
   const readonlyChecksExecuted = items.some(item => item.execution_point?.kind === 'SOC_READONLY' && item.execution_status !== 'not_executed')
-  const verification = items.findLast(item => item.check === 'endpointVerification')?.endpoint_verification
+  const verification = latestRunFact({ run_id: context.runId, input, items }, 'endpointVerification')?.endpoint_verification
   const result: Value = { kind: 'business-access', status: confirmed ? 'complete' : 'incomplete', conclusion: confirmed ? 'confirmed' : 'inconclusive', terminal, run_id: context.runId, diagnostic_id: context.shared.diagnostic_id ?? context.runId, generated_at: new Date().toISOString(), input, scope: context.shared.scope,
     execution_status: 'unverified', readonly_checks_executed: readonlyChecksExecuted, active_probes_executed: false,
     ...(identities ? { endpoint_identities: identities } : {}), ...(blocker ? { identity_blocker: blocker, unexecuted_checks: unexecuted } : {}),
@@ -269,7 +269,7 @@ function report(input: Value, context: Context, terminal: string) {
   const conclusionItems = blocker && !Object.values<Value>(identities ?? {}).some(item => item.status === 'failed')
     ? items.map(item => item.check === 'unique-endpoints' && item.status === 'partial' && item.execution_status === 'completed' ? { ...item, status: 'unknown' } : item)
     : items
-  const targetRead = items.findLast(item => item.check === targetConnectionCheck)
+  const targetRead = latestRunFact(result, targetConnectionCheck)
   if (targetRead) result.message = targetRead.message
   const conclusion = enrichBusinessConclusion(result, buildConclusion({ ...result, items: conclusionItems }))
   if (blocker) {

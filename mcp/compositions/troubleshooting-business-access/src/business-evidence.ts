@@ -420,6 +420,11 @@ function last(items: Value[], match: (item: Value) => boolean) {
   }
   return latest
 }
+
+export function latestRunFact(report: Value, check: string) {
+  return last(savedItems(report), item => item.check === check)
+}
+
 const savedPath = (item: Value) => item.check === 'configuration-path' && object(item.business_path)
   && (item.execution_status === 'completed' && !unusable(item)
     // 本结点后继策略回执失败，不抹去已成功读取的独立路径回执；仅用于事实展示。
