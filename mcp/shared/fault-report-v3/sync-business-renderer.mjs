@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join, sep } from 'node:path'
-import { fileURLToPath, pathToFileURL } from 'node:url'
+import { pathToFileURL } from 'node:url'
+import { faultReportScratch } from './scratch.mjs'
 
 const [repository, mode, commit, ...extra] = process.argv.slice(2)
 if (!repository || !['--write', '--check'].includes(mode) || !/^[a-f0-9]{40}$/u.test(commit ?? '') || extra.length) {
@@ -23,10 +24,7 @@ const files = {
   'business-html.mjs': readPinned(root + 'dsh/managed/business-html.mjs'),
 }
 // Read the renderer, its dependency and the template from the same Git snapshot.
-const temporaryRoot = fileURLToPath(new URL('../../../.local', import.meta.url))
-mkdirSync(temporaryRoot, { recursive: true })
-if (realpathSync(temporaryRoot) !== temporaryRoot) throw new Error('离线工作目录不得经过软链接')
-const prefix = join(temporaryRoot, 'fault-renderer-')
+const prefix = join(faultReportScratch(), 'fault-renderer-')
 const scratch = mkdtempSync(prefix)
 let source, template
 try {

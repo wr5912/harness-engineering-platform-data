@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto'
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, isAbsolute, join, resolve, sep } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { faultReportScratch } from './scratch.mjs'
 
 const [mode, ...args] = process.argv.slice(2)
 const commitFlag = args.indexOf('--business-commit')
@@ -36,15 +37,13 @@ async function render(bundle, result) {
 const noRetiredAlias = source => assert.doesNotMatch(source, /@mcp-shared\/fault-report-v3/u)
 const index = join(root, 'mcp/compositions.json')
 const { catalog } = readCompositions(index)
-const scratchRoot = join(root, '.local')
 const expectedSource = (await import(pathToFileURL(join(base(ids[0]), 'src/generated/fault-report/index.mjs')).href)).templateSource
 assert.match(expectedSource.commit, /^[a-f0-9]{40}$/u)
 if (businessCommit) assert.equal(expectedSource.commit, businessCommit, '包内模板来源与本次业务交付提交不一致')
 assert.deepEqual(expectedSource, (await import(pathToFileURL(join(base(ids[1]), 'src/generated/fault-report/index.mjs')).href)).templateSource)
 const offline = json(join(base(ids[0]), 'composition.json'))
 const requiredOfflineVersion = mode === '--published' ? offline.publishedVersionId : offlineVersion
-mkdirSync(scratchRoot, { recursive: true })
-assert.equal(realpathSync(scratchRoot), resolve(scratchRoot), '离线工作目录不得经过软链接')
+const scratchRoot = faultReportScratch()
 const scratch = mkdtempSync(join(scratchRoot, 'fault-report-wiring-'))
 const checks = []
 try {
