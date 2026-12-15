@@ -9,10 +9,10 @@ environments:
   acceptance-amd64:
     arch: amd64
     platform:
-      assetsDir: program:.local/deploy-platform-assets/amd64
-      imageArchive: program:.local/deploy-assets/amd64/images/dsh-runtime.tar
+      assetsDir: program:.hep/state/deploy-platform-assets/amd64
+      imageArchive: program:.hep/state/deploy-assets/amd64/images/dsh-runtime.tar
     agent:
-      resourcesDir: program:.local/deploy-assets/amd64
+      resourcesDir: program:.hep/state/deploy-assets/amd64
       mode: offline
     references:
       businessModel: data:config/business-model-default.json
@@ -22,10 +22,10 @@ environments:
   lab:
     arch: arm64
     platform:
-      assetsDir: program:.local/deploy-platform-assets/arm64
-      imageArchive: program:.local/deploy-assets/arm64/images/dsh-runtime.tar
+      assetsDir: program:.hep/state/deploy-platform-assets/arm64
+      imageArchive: program:.hep/state/deploy-assets/arm64/images/dsh-runtime.tar
     agent:
-      resourcesDir: program:.local/deploy-assets/arm64
+      resourcesDir: program:.hep/state/deploy-assets/arm64
       mode: online
     references:
       businessModel: data:config/business-model-default.json

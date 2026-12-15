@@ -106,6 +106,11 @@ test('发现原生链：未启动、排队、首轮截止、重连、产物晚�
     ...(execution && { _meta: { harness: { execution: { execution_id: execution } } } }) }, signal)
   const status = id => call(tool.run, { run_id: id })
   const artifact = id => call(tool.artifact, { run_id: id, artifactId: 'discovery' })
+  const completed = value => {
+    const run = envelope(value).result
+    assert.ok(!['failed', 'interrupted'].includes(run.status), JSON.stringify(run.error ?? run.result))
+    return run.status === 'completed'
+  }
 
   const listed = await rpc('tools/list')
   assert.ok(Object.values(tool).every(name => listed.result.tools.some(entry => entry.name === name)), JSON.stringify(listed.result._meta))
@@ -132,28 +137,24 @@ test('发现原生链：未启动、排队、首轮截止、重连、产物晚�
   assert.equal(calls.filter(([name]) => name === op.start).length, 2, '排队的第三个运行尚未执行')
   assert.deepEqual(envelope(await status(first)), envelope(afterReconnect))
   read.resolve()
-  const finished = await waitUntil(() => status(first), value => envelope(value).result.status === 'completed')
+  const finished = await waitUntil(() => status(first), completed)
   const done = envelope(finished).result
   assert.equal(done.result.status, 'completed')
   assert.equal(done.result.summary.taskId, taskId)
   assert.equal(done.result.summary.previewTaskId, previewId)
   assert.deepEqual(Object.keys(done.artifacts[0]).sort(), ['bytes', 'contentType', 'filename', 'id'])
-  const terminalEvidence = await call(tool.details, { run_id: first, node_id: 'root/observe/evidence-terminal' })
-  const [terminal] = envelope(terminalEvidence).result.items
+  const terminalNode = 'root/observe/evidence-terminal'
+  const terminalEvidence = envelope(await call(tool.details, { run_id: first, node_id: terminalNode })).result
+  assert.equal(terminalEvidence.node_id, terminalNode)
+  assert.equal(terminalEvidence.total, 1)
+  const [terminal] = terminalEvidence.items
   assert.equal(terminal.stage, 'terminal')
   assert.equal(terminal.status_observed, 'done')
   assert.equal(terminal.taskId, taskId)
   assert.equal(terminal.previewTaskId, previewId)
   assert.equal(terminal.previewHash, undefined)
-  assert.ok(done.detail_nodes.discovery.includes('root/observe/evidence-terminal'))
-  const checkpoint = done.progress.discovery.find(item => item.stage === 'terminal')
-  assert.equal(checkpoint.taskId, taskId)
-  assert.equal(checkpoint.previewTaskId, previewId)
-  assert.equal(checkpoint.status_observed, 'done')
-  assert.ok(Date.parse(checkpoint.observed_at) <= Date.parse(done.finished_at))
-  assert.equal(checkpoint.previewHash, undefined)
-  if (draftFixture) assert.deepEqual(checkpoint.counts, { total: 3, doneCount: 3, adoptedCount: 0, pendingCount: 1, unreachableCount: 2 })
-  else assert.equal(checkpoint.counts, undefined, '旧冻结包未记录计数时不能猜测')
+  if (draftFixture) assert.deepEqual(terminal.counts, { total: 3, doneCount: 3, adoptedCount: 0, pendingCount: 1, unreachableCount: 2 })
+  else assert.equal(terminal.counts, undefined, '旧冻结包未记录计数时不能猜测')
   const rawArtifact = await artifact(first)
   const payload = envelope(rawArtifact).result, body = JSON.parse(payload.body)
   assert.equal(Buffer.byteLength(payload.body), done.artifacts[0].bytes)
@@ -165,7 +166,7 @@ test('发现原生链：未启动、排队、首轮截止、重连、产物晚�
   assert.equal(body.autoAdopt, false)
   assert.equal(body.completion.complete, true)
   assert.ok(!payload.body.includes(testHash))
-  for (const id of [second, third]) await waitUntil(() => status(id), value => envelope(value).result.status === 'completed')
+  for (const id of [second, third]) await waitUntil(() => status(id), completed)
   const before = structuredClone(calls)
   assert.deepEqual(envelope(await status(first)), envelope(finished))
   assert.deepEqual(envelope(await artifact(first)), envelope(rawArtifact))
@@ -173,8 +174,10 @@ test('发现原生链：未启动、排队、首轮截止、重连、产物晚�
   assert.deepEqual(calls, before)
   assert.deepEqual(Object.fromEntries(Object.values(op).map(name => [name, calls.filter(([operation]) => operation === name).length])),
     { [op.plan]: 3, [op.scope]: 6, [op.start]: 3, [op.task]: 3 })
-  const runDir = join(root, 'mcp/.local/runs')
+  const runDir = join(root, '.hep/state/mcp/runs')
   const original = JSON.parse(await readFile(join(runDir, `${first}.json`), 'utf8'))
+  assert.deepEqual(original.nodes[terminalNode].result, terminal)
+  assert.ok(Date.parse(original.nodes[terminalNode].updated_at) <= Date.parse(done.finished_at))
   const orphan = 'run-00000000-0000-4000-8000-000000000008'
   await writeFile(join(runDir, `${orphan}.json`), JSON.stringify({ ...original, run_id: orphan, status: 'running', result: undefined, artifacts: [] }))
   const interrupted = await status(orphan)

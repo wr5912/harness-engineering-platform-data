@@ -5,6 +5,7 @@ import test from 'node:test'
 import { readCompositions } from '../../../../../../harness-engineering-platform/platform/plugin/src/mcp/compositions.ts'
 import { resolveComposition } from '../../../../../../harness-engineering-platform/platform/plugin/src/mcp/composition-version.ts'
 import { validateCompositionValue } from '../../../../../../harness-engineering-platform/platform/plugin/src/mcp/composition-contract.ts'
+import { threatSkillExamples } from '../skill-contract.mjs'
 
 const root = fileURLToPath(new URL('../../../..', import.meta.url))
 const noSoc = { lfxAdapter: async () => assert.fail('解析冻结合同时不访问 SOC') }
@@ -43,9 +44,10 @@ test('现行发布的取证和提交包共同支持精简研判及单字段修�
   assert.throws(() => validate({ kind: 'result', judgement: decision }))
   assert.throws(() => validate({ kind: 'repair_v2', failed_run_id: run_id, patch: { actions: [], facts: [] } }))
 
-  const skill = await readFile(new URL('../../../../../business-agents/agents/security-operations-expert/dsh/workspace/.agents/skills/threat-analysis/SKILL.md', import.meta.url), 'utf8')
-  for (const kind of ['result_v2', 'repair_v2']) assert.ok(skill.includes(`kind:"${kind}"`), `业务 Skill 缺少 ${kind}`)
-  assert.ok(skill.includes('prepare_threat_evidence({next_pending:true})'))
+  const skillDirectory = new URL('../../../../../business-agents/agents/security-operations-expert/dsh/workspace/.agents/skills/threat-analysis/', import.meta.url)
+  const [skill, reference] = await Promise.all(['SKILL.md', 'references/tool-contract.md']
+    .map(path => readFile(new URL(path, skillDirectory), 'utf8')))
+  for (const submission of threatSkillExamples(skill, reference)) validateCompositionValue(submit.contract, 'input', submission)
   for (const { bundle } of [prepare, submit]) {
     assert.match(bundle.typescript, /threat-evidence\/typescript-v1/)
     assert.doesNotMatch(bundle.typescript, /algorithms\.generated|threat_judgement_worker\.py/)

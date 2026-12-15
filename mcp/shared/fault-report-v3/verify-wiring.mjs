@@ -128,7 +128,7 @@ try {
     assert.ok(oldItems.find(item => item.id === 'report').body.includes(`name="fault-template-source" content="${oldDetails.report_template.commit}"`))
     // Synthetic terminal record only: the platform reads stored artifact bytes, not the current renderer.
     assert.equal(oldDetails.run_id, runId)
-    const stored = join(scratch, 'mcp/.local/runs', `${runId}.json`)
+    const stored = join(scratch, '.hep/state/mcp/runs', `${runId}.json`)
     mkdirSync(dirname(stored), { recursive: true })
     writeFileSync(stored, JSON.stringify({ engine: 'workflow', status: 'completed', run_id: runId,
       version: { versionId: prior.versionId }, result, nodes: {}, artifacts: oldItems }))

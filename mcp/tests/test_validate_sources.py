@@ -35,7 +35,7 @@ class TestCurrentSourceInputs:
             (data / "registry/agents/sample.yaml").write_text(json.dumps({
                 "agent_id": "sample", "source_ref": f"business:sample@{commit}", "source_commit": commit,
             }))
-            for name in (".local/build-cache", "node_modules/dependency", ".venv", "__pycache__", "tests/fixtures"):
+            for name in (".hep/state/build-cache", "node_modules/dependency", ".venv", "__pycache__", "tests/fixtures"):
                 folder = data / "mcp" / name
                 folder.mkdir(parents=True)
                 (folder / "plugin.js").write_text('const fixture = "experiment:old";\n')

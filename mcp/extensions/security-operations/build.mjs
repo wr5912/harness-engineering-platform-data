@@ -25,7 +25,7 @@ if (process.argv.includes('--path')) {
   const records = (sources.extensions ?? []).filter(item => item?.id === 'security-operations-compositions')
   if (records.length !== 1 || typeof records[0].output !== 'string') throw new Error('组合扩展没有已构建制品记录；请先运行平台 prepare')
   const output = resolve(assetRoot, records[0].output), path = relative(assetRoot, output)
-  if (!['.local/build-cache/', 'mcp/.local/build-cache/'].some(prefix => path.startsWith(prefix))) throw new Error('组合扩展制品不属于当前数据工作区')
+  if (!['.hep/state/build-cache/', '.hep/state/mcp/build-cache/'].some(prefix => path.startsWith(prefix))) throw new Error('组合扩展制品不属于当前数据工作区')
   await access(join(output, 'plugin.js'))
   process.stdout.write(output + '\n')
   process.exit(0)
@@ -96,7 +96,7 @@ const frameworkInputs = ['pnpm-lock.yaml', 'src/mcp/source-digest.ts', 'src/mcp/
   'src/mcp/definition.ts', 'src/mcp/extension.ts', 'src/mcp/soc.ts', 'src/mcp/diagnostic-proposal-service.ts',
   'src/evaluation/model-attempts.ts']
 const sourceDigest = await digest([...fixedSources.keys(), join(programRoot, 'platform/extensions/business-module.mts'), join(directory, 'src'), join(programRoot, 'platform/extensions/fixed-source.mts'), ...ids.map(id => join(data, `compositions/${id}/src`)), fileURLToPath(import.meta.url), ...workflowCompilerInputs, join(directory, 'package.json'), ...frameworkInputs.map(path => join(programRoot, 'platform/plugin', path))])
-const output = join(data, '.local/build-cache', sourceDigest)
+const output = join(data, '.hep/state/build-cache', sourceDigest)
 const pluginFile = join(output, 'plugin.js')
 const compiled = await build({ absWorkingDir: programRoot, entryPoints: [join(directory, 'src/index.ts')], outfile: pluginFile,
   bundle: true, write: false, metafile: true, platform: 'node', target: 'node24', format: 'esm', packages: 'external', logLevel: 'silent',

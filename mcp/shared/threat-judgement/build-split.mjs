@@ -3,6 +3,7 @@ import { createRequire } from 'node:module'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { nativeEvidenceAlgorithm } from './split.ts'
+import { threatSkillExamples } from './skill-contract.mjs'
 
 const [program, mode, business, commit, ...extra] = process.argv.slice(2)
 if (!program || (mode && (mode !== '--freeze' || !business || !/^[a-f0-9]{40}$/.test(commit ?? '') || extra.length))) {
@@ -13,11 +14,9 @@ const source = dirname(fileURLToPath(import.meta.url))
 const compositions = resolve(source, '../../compositions')
 const factories = { 'threat-evidence': 'prepareEvidence', 'threat-judgement-submit': 'submitJudgement' }
 if (mode === '--freeze') {
-  const skillPath = 'agents/security-operations-expert/dsh/workspace/.agents/skills/threat-analysis/SKILL.md'
-  const skill = execFileSync('git', ['-C', business, 'show', `${commit}:${skillPath}`], { encoding: 'utf8' })
-  for (const entry of ['kind:"result_v2"', 'kind:"repair_v2"', '"chain_stage"', '"chain_support_refs"', 'prepare_threat_evidence({next_pending:true})']) {
-    if (!skill.includes(entry)) throw new Error(`业务提交的 Skill 缺少 ${entry}`)
-  }
+  const skillPath = 'agents/security-operations-expert/dsh/workspace/.agents/skills/threat-analysis'
+  const readSkillFile = path => execFileSync('git', ['-C', business, 'show', `${commit}:${skillPath}/${path}`], { encoding: 'utf8' })
+  threatSkillExamples(readSkillFile('SKILL.md'), readSkillFile('references/tool-contract.md'))
 }
 for (const [id, factory] of Object.entries(factories)) {
   buildSync({ stdin: { contents: `export { ${factory} as create } from './split.ts'\n`, resolveDir: source, loader: 'ts' },
