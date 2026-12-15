@@ -23,6 +23,21 @@ function logs(actions) {
   return actions.map((action, index) => ({ srcIp: input.source.ip, dstIp: input.target.ip, dstPort: 8080, protocol: 'TCP', action, id: `record-${index}` }))
 }
 
+test('同一 Run 的最新有效流量窗无命中时，报告可以生成并保留此前的独立证据', () => {
+  const older = check('pathEvidence', { path_traffic: { flowSummary: { exact: 2, allowed: 2, denied: 0 } } }, { id: 'older-window' })
+  const latest = check('pathEvidence', { path_traffic: { flowSummary: { exact: 0, allowed: 0, denied: 0 } } }, { id: 'latest-window' })
+  const report = { run_id, input, items: [older, latest], causes: [] }
+  assert.equal(selectBusinessEvidence(report).flow_summary, null)
+  const enriched = enrichBusinessConclusion(report, previous)
+  assert.equal(enriched.currentStatus, '尚未核实该连接是否失败')
+  assert.equal(enriched.primaryRecommendation, previous.primaryRecommendation)
+  assert.equal(report.items[0], older)
+
+  const incomplete = { ...report, items: [older, { ...latest, status: 'partial' }] }
+  assert.deepEqual(selectBusinessEvidence(incomplete).flow_summary, { count: 2, passed_count: 2, failed_count: 0 })
+  assert.match(enrichBusinessConclusion(incomplete, previous).currentStatus, /SOC 已核日志 2 条/)
+})
+
 test('目标离线记录可支持本次报告候选，但不填观测时区、不确认故障因果', () => {
   const facts = target()
   assert.equal(facts.online, 'offline')
@@ -154,6 +169,17 @@ test('路径模型保留首跳缺口和 NAT 边界；只有明确顺序才逐段
   ] })] }
   assert.equal(selectBusinessEvidence(partialPath).business_path.complete, true)
   assert.equal(assessBusinessSupport(partialPath)[0].status, 'unknown')
+})
+
+test('路径回执的外层对象不一致时，内层配置判定不能支撑阻断候选', () => {
+  const upstream = { ...tuple, routeOnlyPath: ['swA'], diagnosis: { ...tuple, portEvaluated: true, verdict: 'DENY' } }
+  const supported = pathFacts(upstream, input)
+  assert.equal(supported.atoms[0]?.predicate, 'path-verdict')
+  const mismatch = pathFacts({ ...upstream, targetIp: '198.51.100.20' }, input)
+  assert.equal(mismatch.business_path.complete, false)
+  assert.deepEqual(mismatch.atoms, [])
+  const report = { run_id, input, items: [check('configuration-path', mismatch)], causes: [candidate('policy-block')] }
+  assert.equal(assessBusinessSupport(report)[0].status, 'unknown')
 })
 
 test('单对分析候选分段保留相邻接口与来源，互不串接，也不能确认故障段', () => {
