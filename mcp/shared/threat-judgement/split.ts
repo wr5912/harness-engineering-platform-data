@@ -655,7 +655,7 @@ export function submitJudgement(soc: Soc) {
       run_id: runId,
       outcome: {
         type: 'object',
-        description: 'JSON 对象。result_v2 只提交研判判断和本次冻结编号。repair_v2 使用明确失败的提交 Run，仅修正回执指定字段。fast 使用名单结论，failure 填写失败原因。',
+        description: 'JSON 对象。result_v2 只提交研判判断和本次冻结编号。「真实告警」须有证据支持原主张或独立的其他攻击发现。两者均缺时按证据重判为「可疑」或「误报」。repair_v2 使用明确失败的提交 Run，patch 只含回执 repair_field 指定的一个字段。fast 使用名单结论，failure 填写失败原因。',
         properties: Object.assign({}, ...outcomes.map(({ properties }) => properties), {
           kind: { type: 'string', enum: outcomes.map(item => item.properties.kind.const) },
         }),

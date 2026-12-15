@@ -887,7 +887,7 @@ function validateJudgement(input, evidence, secondaryEvidence = []) {
     requireRule(supporting.some((ref) => primaryBehavior(evidence, ref)), "key_claims \u7F3A\u5C11\u4E3B\u5B9E\u4F53\u951A\u70B9\u6216\u5173\u8054\u6D3B\u52A8\u6BB5\u7684\u884C\u4E3A\u8BC1\u636E");
     requireRule(target.claim_family !== "entity_relation" || supporting.some((ref) => stableRelation(evidence, ref)), "key_claims \u7F3A\u5C11\u5177\u6709\u7A33\u5B9A\u4F9D\u636E\u7684\u5B9E\u4F53\u5173\u7CFB\u8BC1\u636E");
   }
-  requireRule(verdict !== "\u771F\u5B9E\u544A\u8B66" || primary.result === "\u652F\u6301" || secondary !== null, "\u771F\u5B9E\u544A\u8B66\u9700\u8981\u652F\u6301\u7684\u539F\u4E3B\u5F20\u6216\u72EC\u7ACB\u6B21\u8981\u53D1\u73B0");
+  requireRule(verdict !== "\u771F\u5B9E\u544A\u8B66" || primary.result === "\u652F\u6301" || secondary !== null, "\u771F\u5B9E\u544A\u8B66\u9700\u8981\u652F\u6301\u7684\u539F\u4E3B\u5F20\u6216\u72EC\u7ACB\u6B21\u8981\u53D1\u73B0\u3002\u82E5\u4E24\u8005\u5747\u7F3A\uFF0C\u8BF7\u6309\u540C\u6848\u8BC1\u636E\u5728 decision \u4E2D\u5C06\u7ED3\u8BBA\u53CA\u6458\u8981\u6539\u4E3A\u53EF\u7591\u6216\u8BEF\u62A5\uFF0C\u5E76\u8BF4\u660E\u8BC1\u636E\u7F3A\u53E3");
   requireRule(exact(chain, ["current_stage", "observed_path", "possible_next_steps", "supporting_evidence"]) && Array.isArray(chain.observed_path) && Array.isArray(chain.supporting_evidence), "observed_path \u7ED3\u6784\u4E0D\u7B26\u5408\u5408\u540C");
   requireRule(verdict === "\u8BEF\u62A5" ? !chain.observed_path.length : chain.observed_path.length, "observed_path \u4E0E\u7814\u5224\u7ED3\u8BBA\u4E0D\u7B26");
   for (const [i, node] of chain.observed_path.entries()) {
@@ -1303,7 +1303,7 @@ SOC \u5931\u8D25\u72B6\u6001\u56DE\u5199\uFF1A${message}
       run_id: runId,
       outcome: {
         type: "object",
-        description: "JSON \u5BF9\u8C61\u3002result_v2 \u53EA\u63D0\u4EA4\u7814\u5224\u5224\u65AD\u548C\u672C\u6B21\u51BB\u7ED3\u7F16\u53F7\u3002repair_v2 \u4F7F\u7528\u660E\u786E\u5931\u8D25\u7684\u63D0\u4EA4 Run\uFF0C\u4EC5\u4FEE\u6B63\u56DE\u6267\u6307\u5B9A\u5B57\u6BB5\u3002fast \u4F7F\u7528\u540D\u5355\u7ED3\u8BBA\uFF0Cfailure \u586B\u5199\u5931\u8D25\u539F\u56E0\u3002",
+        description: "JSON \u5BF9\u8C61\u3002result_v2 \u53EA\u63D0\u4EA4\u7814\u5224\u5224\u65AD\u548C\u672C\u6B21\u51BB\u7ED3\u7F16\u53F7\u3002\u300C\u771F\u5B9E\u544A\u8B66\u300D\u987B\u6709\u8BC1\u636E\u652F\u6301\u539F\u4E3B\u5F20\u6216\u72EC\u7ACB\u7684\u5176\u4ED6\u653B\u51FB\u53D1\u73B0\u3002\u4E24\u8005\u5747\u7F3A\u65F6\u6309\u8BC1\u636E\u91CD\u5224\u4E3A\u300C\u53EF\u7591\u300D\u6216\u300C\u8BEF\u62A5\u300D\u3002repair_v2 \u4F7F\u7528\u660E\u786E\u5931\u8D25\u7684\u63D0\u4EA4 Run\uFF0Cpatch \u53EA\u542B\u56DE\u6267 repair_field \u6307\u5B9A\u7684\u4E00\u4E2A\u5B57\u6BB5\u3002fast \u4F7F\u7528\u540D\u5355\u7ED3\u8BBA\uFF0Cfailure \u586B\u5199\u5931\u8D25\u539F\u56E0\u3002",
         properties: Object.assign({}, ...outcomes.map(({ properties }) => properties), {
           kind: { type: "string", enum: outcomes.map((item) => item.properties.kind.const) }
         }),

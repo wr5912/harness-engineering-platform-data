@@ -273,7 +273,7 @@ export function validateJudgement(input: Value, evidence: Value, secondaryEviden
     requireRule(supporting.some(ref => primaryBehavior(evidence, ref)), 'key_claims 缺少主实体锚点或关联活动段的行为证据')
     requireRule(target.claim_family !== 'entity_relation' || supporting.some(ref => stableRelation(evidence, ref)), 'key_claims 缺少具有稳定依据的实体关系证据')
   }
-  requireRule(verdict !== '真实告警' || primary.result === '支持' || secondary !== null, '真实告警需要支持的原主张或独立次要发现')
+  requireRule(verdict !== '真实告警' || primary.result === '支持' || secondary !== null, '真实告警需要支持的原主张或独立次要发现。若两者均缺，请按同案证据在 decision 中将结论及摘要改为可疑或误报，并说明证据缺口')
   requireRule(exact(chain, ['current_stage', 'observed_path', 'possible_next_steps', 'supporting_evidence']) &&
     Array.isArray(chain.observed_path) && Array.isArray(chain.supporting_evidence), 'observed_path 结构不符合合同')
   requireRule(verdict === '误报' ? !chain.observed_path.length : chain.observed_path.length, 'observed_path 与研判结论不符')
