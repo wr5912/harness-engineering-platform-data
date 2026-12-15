@@ -1,4 +1,4 @@
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 import { createRequire } from 'node:module'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -13,10 +13,13 @@ const source = dirname(fileURLToPath(import.meta.url))
 const compositions = resolve(source, '../../compositions')
 const factories = { 'threat-evidence': 'prepareEvidence', 'threat-judgement-submit': 'submitJudgement' }
 if (mode === '--freeze') {
-  const skillPath = 'agents/security-operations-expert/dsh/workspace/.agents/skills/threat-analysis/SKILL.md'
-  const skill = execFileSync('git', ['-C', business, 'show', `${commit}:${skillPath}`], { encoding: 'utf8' })
-  for (const entry of ['kind:"result_v2"', 'kind:"repair_v2"', '"chain_stage"', '"chain_support_refs"', 'prepare_threat_evidence({next_pending:true})']) {
-    if (!skill.includes(entry)) throw new Error(`业务提交的 Skill 缺少 ${entry}`)
+  const base = `${commit}:agents/security-operations-expert/dsh`
+  const native = `${base}/skills/threat-analysis/references/tool-contract.md`
+  const contractPath = spawnSync('git', ['-C', business, 'cat-file', '-e', native]).status === 0
+    ? native : `${base}/workspace/.agents/skills/threat-analysis/SKILL.md`
+  const contract = execFileSync('git', ['-C', business, 'show', contractPath], { encoding: 'utf8' })
+  for (const entry of [/"?kind"?\s*:\s*"result_v2"/, /"?kind"?\s*:\s*"repair_v2"/, /"chain_stage"/, /"chain_support_refs"/, /prepare_threat_evidence.*next_pending:\s*true/]) {
+    if (!entry.test(contract)) throw new Error(`业务提交的威胁研判工具合同缺少 ${entry}`)
   }
 }
 for (const [id, factory] of Object.entries(factories)) {

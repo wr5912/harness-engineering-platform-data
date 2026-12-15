@@ -43,9 +43,9 @@ test('现行发布的取证和提交包共同支持精简研判及单字段修�
   assert.throws(() => validate({ kind: 'result', judgement: decision }))
   assert.throws(() => validate({ kind: 'repair_v2', failed_run_id: run_id, patch: { actions: [], facts: [] } }))
 
-  const skill = await readFile(new URL('../../../../../business-agents/agents/security-operations-expert/dsh/workspace/.agents/skills/threat-analysis/SKILL.md', import.meta.url), 'utf8')
-  for (const kind of ['result_v2', 'repair_v2']) assert.ok(skill.includes(`kind:"${kind}"`), `业务 Skill 缺少 ${kind}`)
-  assert.ok(skill.includes('prepare_threat_evidence({next_pending:true})'))
+  const contract = await readFile(new URL('../../../../../business-agents/agents/security-operations-expert/dsh/skills/threat-analysis/references/tool-contract.md', import.meta.url), 'utf8')
+  for (const kind of ['result_v2', 'repair_v2']) assert.match(contract, new RegExp(`"?kind"?\\s*:\\s*"${kind}"`))
+  assert.match(contract, /prepare_threat_evidence.*next_pending:\s*true/)
   for (const { bundle } of [prepare, submit]) {
     assert.match(bundle.typescript, /threat-evidence\/typescript-v1/)
     assert.doesNotMatch(bundle.typescript, /algorithms\.generated|threat_judgement_worker\.py/)
