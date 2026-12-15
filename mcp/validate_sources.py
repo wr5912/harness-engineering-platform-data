@@ -15,7 +15,7 @@ import yaml
 
 SOURCE = re.compile(r"^business:([a-z0-9]+(?:-[a-z0-9]+)*)@([0-9a-f]{40})$")
 LEGACY = re.compile(r"(?:experiment:|source_experiment|active_experiment|candidate_root|evolution/experiments)")
-GENERATED_DIRS = {".git", ".local", ".venv", "venv", "node_modules", "__pycache__", ".pytest_cache", "tests"}
+GENERATED_DIRS = {".git", ".hep", ".local", ".tmp", ".venv", "venv", "node_modules", "__pycache__", ".pytest_cache", "tests"}
 
 
 def fail(errors: list[str], message: str) -> None:
