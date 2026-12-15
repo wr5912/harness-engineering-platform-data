@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { execFileSync } from 'node:child_process'
 import { tmpdir } from 'node:os'
-import { basename, join, relative } from 'node:path'
+import { basename, dirname, join, relative } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { createRequire } from 'node:module'
 import test, { after } from 'node:test'
@@ -75,7 +75,7 @@ const inventory = () => ({ code: 200, rows: [asset], total: 1 })
 test('删除旧包及当前编排后仍可构建，剩余 LFX 合同从原冻结包装载', async t => {
   const fixture = await mkdtemp(join(tmpdir(), 'mcp-deleted-build-'))
   t.after(() => rm(fixture, { recursive: true, force: true }))
-  await cp(root, join(fixture, 'mcp'), {recursive:true,filter: path => !['.local','node_modules'].includes(basename(path))})
+  await cp(root, join(fixture, 'mcp'), {recursive:true,filter: path => !['.hep','.tmp','.local','node_modules'].includes(basename(path))})
   await cp(join(assets, 'workspace.json'), join(fixture, 'workspace.json'))
   const { readCompositions, writeCompositions } = await import(join(process.env.HARNESS_PROGRAM_ROOT, 'platform/plugin/src/mcp/compositions.ts'))
   const file = join(fixture,'mcp/compositions.json'), state = readCompositions(file)
@@ -83,6 +83,7 @@ test('删除旧包及当前编排后仍可构建，剩余 LFX 合同从原冻结
   writeCompositions(file,state.catalog,state.revision,'inspection-deep')
   await rm(join(fixture,'mcp/compositions/security-asset-related-alerts-readonly'),{recursive:true,force:true})
   const output = execFileSync(process.execPath,[join(fixture,buildScript)],{encoding:'utf8',env:{...process.env,HARNESS_ASSET_ROOT:fixture}}).trim()
+  assert.equal(dirname(output), join(fixture, '.hep/state/mcp/build-cache'))
   const plugin = await import(pathToFileURL(join(output,'plugin.js')).href)
   const extension = {}, cleanup = []
   const previous = process.env.HARNESS_ASSET_ROOT
