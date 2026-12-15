@@ -37,6 +37,50 @@ async function render(bundle, result) {
 const noRetiredAlias = source => assert.doesNotMatch(source, /@mcp-shared\/fault-report-v3/u)
 const index = join(root, 'mcp/compositions.json')
 const { catalog } = readCompositions(index)
+
+function verifyPairedOfflineReport(config, offlineDigest, requiredVersion) {
+  const dependencies = config.options?.fixedDependencies?.filter(item => item.compositionId === ids[0])
+  assert.equal(dependencies?.length, 1, '业务访问必须且仅固定一个设备离线版本')
+  const [{ versionId }] = dependencies
+  const child = versionConfig(catalog, ids[0], versionId)
+  assert.equal(lfxDigest(loadLfxBundle(root, ids[0], child, catalog)), child.flowDigest)
+  if (requiredVersion) {
+    assert.equal(versionId, requiredVersion, '业务访问未绑定配套设备离线发布版本')
+    assert.equal(child.flowDigest, offlineDigest, '配套设备离线发布包与已验收候选不一致')
+  }
+  return { version: versionId, digest: child.flowDigest, paired: versionId === requiredVersion && child.flowDigest === offlineDigest }
+}
+
+function verifyReportMetadata(compositionId, artifacts, source, time) {
+  const meta = {
+    'fault-template-source': source.commit,
+    'fault-template-renderer-sha256': source.rendererSha256,
+    'report-template-source': `${source.source}@${source.commit}`,
+    'report-template-sha256': source.sha256,
+  }
+  for (const { id, body } of artifacts) {
+    if (time) {
+      const data = body.match(/<script id="fault-presentation-data" type="application\/json">([\s\S]*?)<\/script>/u)?.[1]
+      assert.deepEqual(JSON.parse(data).report.scope.time, time, `${compositionId}/${id} 未保留近期日志初查窗口`)
+    }
+    for (const [name, value] of Object.entries(meta)) {
+      assert.deepEqual([...body.matchAll(new RegExp(`<meta name="${name}" content="([^"]+)">`, 'gu'))].map(match => match[1]),
+        [value], `${compositionId}/${id} 的 ${name} 不一致`)
+    }
+  }
+}
+
+function verifyReportScripts(report, chat, rendererSha256) {
+  assert.ok(report.includes('Content-Security-Policy') && !chat.includes('Content-Security-Policy'))
+  for (const name of ['renderer', 'runtime']) {
+    const pattern = new RegExp(`<script data-fault-${name}>([\\s\\S]*?)<\\/script>`, 'u')
+    const script = report.match(pattern)?.[1]
+    assert.ok(script && chat.match(pattern)?.[1] === script)
+    assert.ok(report.includes(`'sha256-${createHash('sha256').update(script).digest('base64')}'`))
+    if (name === 'renderer') assert.equal(sha(script), rendererSha256)
+  }
+}
+
 const expectedSource = (await import(pathToFileURL(join(base(ids[0]), 'src/generated/fault-report/index.mjs')).href)).templateSource
 assert.match(expectedSource.commit, /^[a-f0-9]{40}$/u)
 if (businessCommit) assert.equal(expectedSource.commit, businessCommit, '包内模板来源与本次业务交付提交不一致')
@@ -58,18 +102,7 @@ try {
     const fixed = { ...config, flowDigest: digest }
     if (mode !== '--check') assert.deepEqual(loadLfxBundle(root, id, fixed, catalog), bundle)
     if (id === ids[1]) {
-      const dependencies = config.options?.fixedDependencies?.filter(item => item.compositionId === ids[0])
-      assert.equal(dependencies?.length, 1, '业务访问必须且仅固定一个设备离线版本')
-      const [dependency] = dependencies
-      const child = versionConfig(catalog, ids[0], dependency.versionId)
-      const childBundle = loadLfxBundle(root, ids[0], child, catalog)
-      assert.equal(lfxDigest(childBundle), child.flowDigest)
-      if (requiredOfflineVersion) {
-        assert.equal(dependency.versionId, requiredOfflineVersion, '业务访问未绑定配套设备离线发布版本')
-        assert.equal(child.flowDigest, checks[0].digest, '配套设备离线发布包与已验收候选不一致')
-      }
-      checks[0].referencedByBusinessAccess = { version: dependency.versionId, digest: child.flowDigest,
-        paired: dependency.versionId === requiredOfflineVersion && child.flowDigest === checks[0].digest }
+      checks[0].referencedByBusinessAccess = verifyPairedOfflineReport(config, checks[0].digest, requiredOfflineVersion)
     }
     noRetiredAlias(bundle.typescript)
     const kind = id.slice('troubleshooting-'.length)
@@ -87,31 +120,10 @@ try {
       const artifactHashes = items => items.map(({ body, ...fields }) => ({ ...fields, sha256: sha(body) }))
       assert.deepEqual(artifactHashes(fromFrozen), artifactHashes(await render(loadLfxBundle(root, id, { ...config, flowDigest: undefined }, catalog), result)), `${id} 冻结制品与候选入口不一致`)
     }
-    for (const { id: artifactId, body } of [report, chat]) {
-      if (kind === 'business-access') {
-        const data = body.match(/<script id="fault-presentation-data" type="application\/json">([\s\S]*?)<\/script>/u)?.[1]
-        assert.deepEqual(JSON.parse(data).report.scope.time, time, `${id}/${artifactId} 未保留近期日志初查窗口`)
-      }
-      for (const [name, value] of Object.entries({
-        'fault-template-source': source.commit,
-        'fault-template-renderer-sha256': source.rendererSha256,
-        'report-template-source': `${source.source}@${source.commit}`,
-        'report-template-sha256': source.sha256,
-      })) {
-        assert.deepEqual([...body.matchAll(new RegExp(`<meta name="${name}" content="([^"]+)">`, 'gu'))].map(match => match[1]),
-          [value], `${id}/${artifactId} 的 ${name} 不一致`)
-      }
-    }
+    verifyReportMetadata(id, [report, chat], source, kind === 'business-access' ? time : undefined)
     assert.equal(detailsBody.run_id, result.run_id)
     assert.ok(Buffer.byteLength(chat.body) <= 256 * 1024)
-    assert.ok(report.body.includes('Content-Security-Policy') && !chat.body.includes('Content-Security-Policy'))
-    for (const name of ['renderer', 'runtime']) {
-      const pattern = new RegExp(`<script data-fault-${name}>([\\s\\S]*?)<\\/script>`, 'u')
-      const script = report.body.match(pattern)?.[1]
-      assert.ok(script && chat.body.match(pattern)?.[1] === script)
-      assert.ok(report.body.includes(`'sha256-${createHash('sha256').update(script).digest('base64')}'`))
-      if (name === 'renderer') assert.equal(sha(script), source.rendererSha256)
-    }
+    verifyReportScripts(report.body, chat.body, source.rendererSha256)
     const historical = record.versions.map(item => {
       const cfg = versionConfig(catalog, id, item.versionId)
       assert.ok(cfg.flowDigest)
