@@ -387,7 +387,9 @@ test('原生流程保留四个出口、规则与提案回边以及独立终态',
     assert.equal(edges.some(edge => edge.source === id), false, `终态 ${id} 不得存在出边`)
   }
 })
-test('离线原件与聊天共用固定 v3 模板并保留同 Run 回执', () => {
+const faultPayload = body => JSON.parse(body.match(/<script id="fault-presentation-data" type="application\/json">([\s\S]*?)<\/script>/u)[1])
+
+test('离线原件与聊天共用固定 v4 模板并保留同 Run 回执', () => {
   const workflow = create(async () => { throw new Error('渲染不调用SOC') })
   const run = 'offline-artifact-fixture', tag = '<b>原错</b>'
   const result = { kind: 'device-offline', run_id: run, status: 'incomplete', input: originalInput(),
@@ -400,11 +402,9 @@ test('离线原件与聊天共用固定 v3 模板并保留同 Run 回执', () =>
   for (const [key, value] of Object.entries(result)) assert.deepEqual(detail[key], value)
   const script = (html, name) => html.match(new RegExp(`<script data-fault-${name}>([\\s\\S]*?)<\\/script>`, 'u'))?.[1]
   for (const { body } of [report, chat]) {
-    assert.match(body, /data-fault-template="fault-diagnosis\/v3"/u)
-    assert.match(body, /id="next-section"[\s\S]*class="next-list"/u)
-    assert.match(body, /<input type="checkbox" data-print-raw>含原始证据/u)
-    assert.doesNotMatch(body, /fault-diagnosis\/v2|fault-gaps|checks\.append\(gaps\.content\)|<b>原错|unpublished-fixture|跨次证据不可渲染/u)
-    const payload = JSON.parse(body.match(/<script id="fault-presentation-data" type="application\/json">([\s\S]*?)<\/script>/u)[1])
+    assert.match(body, /data-fault-template="fault-diagnosis\/v4"/u)
+    assert.doesNotMatch(body, /id="report-print-payload"|<b>原错|unpublished-fixture|跨次证据不可渲染/u)
+    const payload = faultPayload(body)
     assert.equal(payload.report.run_id, run)
     assert.equal(payload.report.kind, 'device-offline')
     assert.equal(payload.report.items[0].totalAlerts, 2)
@@ -423,13 +423,11 @@ test('离线原件与聊天共用固定 v3 模板并保留同 Run 回执', () =>
 function renderFaultArtifact({ body, filename }) {
   const renderer = body.match(/<script data-fault-renderer>([\s\S]*?)<\/script>/u)?.[1]
   const textContent = body.match(/<script id="fault-presentation-data" type="application\/json">([\s\S]*?)<\/script>/u)?.[1]
-  const parts = [...body.matchAll(/<template data-fault-part="([^"]+)">([\s\S]*?)<\/template>/gu)]
-    .map(([, faultPart, innerHTML]) => ({ dataset: { faultPart }, innerHTML }))
-  assert.ok(renderer && textContent && parts.length, `${filename} 缺少正式渲染输入`)
+  assert.ok(renderer && textContent, `${filename} 缺少正式渲染输入`)
   const fragment = { content: {}, innerHTML: '' }
-  const mount = { closest: () => null, replaceWith: content => assert.equal(content, fragment.content) }
+  const mount = { replaceWith: content => assert.equal(content, fragment.content) }
   const document = {
-    querySelectorAll: selector => selector === 'template[data-fault-part]' ? parts : [],
+    documentElement: { dataset: { faultView: body.match(/<html[^>]*\bdata-fault-view="([^"]+)"/u)?.[1] } },
     getElementById: id => id === 'fault-presentation-data' ? { textContent } : id === 'fault-mount' ? mount : null,
     createElement: tag => { assert.equal(tag, 'template'); return fragment },
   }
@@ -438,10 +436,12 @@ function renderFaultArtifact({ body, filename }) {
   return fragment.innerHTML
 }
 
-function renderedSection(html, id) {
-  const section = html.match(new RegExp(`<section\\b[^>]*\\bid="${id}"[^>]*>([\\s\\S]*?)<\\/section>`, 'u'))?.[1]
-  assert.ok(section, `渲染后缺少 ${id}`)
-  return section
+function renderedSections(html) {
+  const overview = html.indexOf('aria-labelledby="overview-title"')
+  const records = html.indexOf('aria-labelledby="records-title"')
+  const advice = html.indexOf('aria-labelledby="advice-title"')
+  assert.ok(overview >= 0 && overview < records && records < advice, '正文应依次展示概况、排查记录和处置建议')
+  return { overview: html.slice(overview, records), records: html.slice(records, advice), advice: html.slice(advice) }
 }
 
 // 仅检查传入正文片段的逐项文案；允许编号、字段名和值使用独立标签。
@@ -501,78 +501,68 @@ async function offlineRenderFixture() {
   return { artifacts, gaps, recommendation, conclusion, managementId: manage.id, runId, foreign, foreignReceipt, ip: input.asset.ip }
 }
 
-describe('离线正式报告的 VM 渲染', () => {
+describe('离线正式报告的 v4 渲染', () => {
   let fixture
   before(async () => { fixture = await offlineRenderFixture() })
 
-  test('真实离线终态为管理建议引用本 Run 的管理观测', () => {
+  test('离线终态为管理建议引用本 Run 的管理观测', () => {
     assert.ok(fixture.conclusion.primaryRecommendation.evidenceRefs?.includes(fixture.managementId))
   })
 
   for (const artifactId of ['report', 'chat']) {
     describe(artifactId, () => {
-      let html, overview, checks, next
+      let html, sections, payload
       before(() => {
         const artifact = fixture.artifacts.find(({ id }) => id === artifactId)
         assert.ok(artifact, `缺少正式 ${artifactId} 制品`)
+        payload = faultPayload(artifact.body)
         html = renderFaultArtifact(artifact)
-        overview = renderedSection(html, 'overview-section')
-        checks = renderedSection(html, 'checks-section')
-        next = renderedSection(html, 'next-section')
+        sections = renderedSections(html)
       })
 
-      test('建议依据逐条显示三个同 Run 来源，各保留自己的证据编号', () => {
-        const [first] = next.split(/(?=<li\b[^>]*class="next-item")/u).filter(part => part.includes(fixture.recommendation.title))
-        assert.ok(first, '缺少首要建议')
-        const lines = renderedLines(first)
-        const expected = [['F2', /SOC\s*状态|状态记录|SOC.{0,8}离线/u], ['F3', /告警/u], ['F4', /管理.{0,4}(?:观测|观察)/u]]
-        for (const [number, source] of expected) {
-          assert.ok(lines.some(line => source.test(line) && [...new Set(line.match(/\bF\d+\b/gu))].join() === number),
-            `建议依据未逐行显示 ${number} 及其来源；实际编号行：${lines.filter(line => line.includes(number)).join(' / ') || '无'}`)
-        }
+      test('处置建议的三项来源来自本 Run，正文呈现处理步骤', () => {
+        const recommendation = payload.report.unified_conclusion.primaryRecommendation
+        assert.deepEqual(recommendation.evidenceRefs, fixture.recommendation.evidenceRefs.filter(id => id !== fixture.foreign.id))
+        assert.equal(recommendation.state, 'PENDING')
+        assert.match(sections.advice, /3\. 处置建议[\s\S]*class="advice-title"/u)
+        assert.doesNotMatch(sections.advice, /<pre\b|本次合成状态原始回执/u)
       })
 
-      test('结构化缺口逐条呈现在正文，不只藏在回执里或合并成一行', () => {
-        const lines = [overview, checks, next].flatMap(renderedLines)
+      test('排查记录逐条显示未覆盖范围', () => {
+        assert.deepEqual(payload.report.items.find(item => item.check === 'alerts').gaps, fixture.gaps)
+        const lines = renderedLines(sections.records)
         const reasons = fixture.gaps.map(({ reason }) => reason)
         for (const reason of reasons) {
           assert.ok(lines.some(line => line.includes(reason) && reasons.filter(entry => line.includes(entry)).length === 1),
-            `未独立显示缺口：${reason}`)
+            `排查记录须独立显示：${reason}`)
         }
         assert.doesNotMatch(lines.join('\n'), /\[object Object\]/u)
       })
 
-      test('同一设备的 SOC 状态和业务影响分别展示，状态原码附中文', () => {
-        const lines = renderedLines(overview)
-        assert.ok(overview.includes(fixture.ip), '缺少冻结设备地址')
-        const state = lines.find(line => /SOC|设备.{0,8}状态/u.test(line) && line.includes('离线'))
-        const impact = lines.find(line => /(?:业务影响|影响等级|影响范围).*(?:待评估|待核实|未核实|未知)/u.test(line))
-        assert.ok(state, '概况未呈现本次同对象的 SOC 离线记录')
-        assert.ok(impact, `概况未单独显示尚待评估的业务影响；实际可见行：${lines.join(' / ')}`)
-        assert.notEqual(state, impact, '设备状态与业务影响不能合并为同一行')
-        assert.doesNotMatch(impact, /OFFLINE|业务已中断/u)
-        assert.match(overview + checks + next, /OFFLINE\s*[（(]\s*离线\s*[）)]/u, '证据应保留 SOC 原码并附中文说明')
+      test('显示同一设备的离线记录，业务影响仍保留待评估状态', () => {
+        assert.ok(sections.overview.includes(fixture.ip), '概况缺少冻结设备地址')
+        assert.match(sections.overview, /SOC.{0,22}离线/u)
+        const details = JSON.parse(fixture.artifacts.find(({ id }) => id === 'details').body)
+        assert.equal(details.unified_conclusion.impactLevel.level, 'UNKNOWN')
+        assert.doesNotMatch(html, /业务已中断/u)
       })
 
-      test('建议尚未执行；不露出跨 Run 内容；保留原始回执入口且打印默认未选', () => {
-        assert.ok(html.includes(`data-fault-run="${fixture.runId}"`), '未绑定本次 Run')
-        assert.match(next, /建议.{0,20}(?:尚未|未)执行/u)
+      test('只呈现本 Run 的原始回执，并使用对应视图的交互入口', () => {
+        assert.ok(html.includes(`data-fault-run="${fixture.runId}"`))
         const { foreign, foreignReceipt } = fixture
+        assert.ok(payload.report.items.every(item => item.run_id === fixture.runId && item.id !== foreign.id))
+        assert.ok(payload.receipts.every(receipt => receipt.id !== foreignReceipt.id))
         for (const value of [foreign.run_id, foreign.id, foreign.message, foreignReceipt.id, foreignReceipt.receipt]) {
           assert.ok(!html.includes(value), '渲染结果混入其他 Run 的事实或回执')
         }
-        assert.doesNotMatch(html, /data-evidence-(?:ref|record)="F5"/u)
-        assert.match(html, /<button\b[^>]*data-evidence-index[^>]*>完整证据目录<\/button>/u)
-        assert.match(html, /<button\b[^>]*data-evidence-expand[^>]*>展开原始证据<\/button>/u)
-        const statusEvidence = html.match(/<article\b[^>]*data-evidence-record="F2"[^>]*>([\s\S]*?)<\/article>/u)?.[1]
-        assert.ok(statusEvidence, '证据目录缺少本 Run 的 F2 状态证据')
-        assert.match(statusEvidence, /data-evidence-raw[^>]*\bhidden\b[\s\S]*本次合成状态原始回执/u)
-        assert.match(html, /data-fault-resource="download"[^>]*>下载<\/button>/u)
-        assert.match(html, /data-fault-resource="print"[^>]*>打印/u)
-        const printRaw = html.match(/<input\b[^>]*\bdata-print-raw\b[^>]*>/u)?.[0]
-        assert.ok(printRaw, '缺少打印的原始证据选项')
-        assert.match(printRaw, /\btype="checkbox"/u)
-        assert.doesNotMatch(printRaw, /\schecked(?:\s|=|\/?>)/iu, '打印默认不含原始回执')
+        assert.match(sections.records, /<pre[^>]*>[\s\S]*本次合成状态原始回执/u)
+        if (artifactId === 'chat') {
+          assert.match(sections.overview, /data-report-preview>预览报告/u)
+          assert.match(sections.records, /data-evidence="\d+" aria-expanded="false" aria-controls="evidence-\d+"/u)
+        } else {
+          assert.match(html, /data-report-download[\s\S]*data-report-print>打印/u)
+          assert.match(sections.records, /class="report-evidence"[\s\S]*role="region"/u)
+        }
       })
     })
   }
