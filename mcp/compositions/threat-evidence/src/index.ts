@@ -1608,7 +1608,16 @@ var detail = {
   technique: text2,
   technique_name: text2,
   uncertainty: text2,
-  secondary: shape({ type: text2, description: text2 })
+  secondary: shape({
+    type: { ...text2, description: "\u5177\u4F53\u89C2\u5BDF\u5230\u7684\u72EC\u7ACB\u884C\u4E3A\uFF0C\u81EA\u7136\u8BED\u8A00\u63CF\u8FF0\uFF0C\u4E0D\u4F9D\u8D56\u56FA\u5B9A\u5173\u952E\u8BCD\u3002" },
+    description: { ...text2, description: "\u8BF4\u660E\u540C\u6848\u89C2\u5BDF\u53CA\u5176\u4E3A\u4F55\u662F\u72EC\u7ACB\u53D1\u73B0\u3002" },
+    evidence_refs: {
+      ...list3(evidenceRef, 6),
+      minItems: 1,
+      uniqueItems: true,
+      description: "\u586B\u5199\u5176\u4ED6\u653B\u51FB\u53D1\u73B0\u65F6\u5FC5\u5E26\uFF1B\u76F4\u63A5\u652F\u6491\u8BE5\u53D1\u73B0\u7684\u540C\u6848\u51BB\u7ED3\u7F16\u53F7\uFF0C\u540C\u5728\u63CF\u8FF0\u8BE5\u53D1\u73B0\u7684\u4E00\u6761 claims[].refs \u4E2D\u3002\u81F3\u5C11\u4E00\u9879\u6765\u81EA\u5173\u8054\u56FE\u3001\u7EC8\u7AEF\u660E\u7EC6\u6216\u5A01\u80C1\u60C5\u62A5\u3002"
+    }
+  }, ["type", "description"])
 };
 var decisionSchema = shape({
   verdict: { type: "string", enum: ["\u771F\u5B9E\u544A\u8B66", "\u8BEF\u62A5", "\u53EF\u7591"] },

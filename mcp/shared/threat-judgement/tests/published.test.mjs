@@ -44,7 +44,7 @@ test('现行发布的取证和提交包共同支持精简研判及单字段修�
   assert.throws(() => validate({ kind: 'result', judgement: decision }))
   assert.throws(() => validate({ kind: 'repair_v2', failed_run_id: run_id, patch: { actions: [], facts: [] } }))
 
-  const skillDirectory = new URL('../../../../../business-agents/agents/security-operations-expert/dsh/workspace/.agents/skills/threat-analysis/', import.meta.url)
+  const skillDirectory = new URL('../../../../../business-agents/agents/security-operations-expert/dsh/skills/threat-analysis/', import.meta.url)
   const [skill, reference] = await Promise.all(['SKILL.md', 'references/tool-contract.md']
     .map(path => readFile(new URL(path, skillDirectory), 'utf8')))
   for (const submission of threatSkillExamples(skill, reference)) validateCompositionValue(submit.contract, 'input', submission)

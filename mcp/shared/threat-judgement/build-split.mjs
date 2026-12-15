@@ -1,4 +1,4 @@
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 import { createRequire } from 'node:module'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -14,8 +14,11 @@ const source = dirname(fileURLToPath(import.meta.url))
 const compositions = resolve(source, '../../compositions')
 const factories = { 'threat-evidence': 'prepareEvidence', 'threat-judgement-submit': 'submitJudgement' }
 if (mode === '--freeze') {
-  const skillPath = 'agents/security-operations-expert/dsh/workspace/.agents/skills/threat-analysis'
-  const readSkillFile = path => execFileSync('git', ['-C', business, 'show', `${commit}:${skillPath}/${path}`], { encoding: 'utf8' })
+  const base = `${commit}:agents/security-operations-expert/dsh`
+  const native = `${base}/skills/threat-analysis`
+  const skill = spawnSync('git', ['-C', business, 'cat-file', '-e', `${native}/SKILL.md`]).status === 0
+    ? native : `${base}/workspace/.agents/skills/threat-analysis`
+  const readSkillFile = path => execFileSync('git', ['-C', business, 'show', `${skill}/${path}`], { encoding: 'utf8' })
   threatSkillExamples(readSkillFile('SKILL.md'), readSkillFile('references/tool-contract.md'))
 }
 for (const [id, factory] of Object.entries(factories)) {
