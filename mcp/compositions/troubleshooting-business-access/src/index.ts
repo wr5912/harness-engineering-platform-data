@@ -1,11 +1,12 @@
 import { isIP } from 'node:net'
+import { collectAlertEvidence, type AlertEvidence } from './alert-evidence.ts'
 import { alertWindow, endpointIdentities, endpointVerificationNeeded, evidenceLoop, identityBlocker, identityBlockedChecks } from './evidence-loop.ts'
 import { controlledDiagnosticProposal } from '@harness-platform/mcp/controlled-diagnostic-proposal'
 import { businessAccessCandidateRules as candidateRules, candidateStates, diagnosticTime, evaluateCandidate, normalizeDiagnosticAtoms } from '@hep-extension/diagnostic-evidence'
 import { type Soc } from '@harness-platform/mcp/action-api'
 import { unpack, rows } from '@hep-extension/soc-receipt'
 import { faultReportArtifacts } from './generated/fault-report/index.mjs'
-import { assessBusinessSupport, candidateNetworkPath, candidatePolicyFacts, enrichBusinessConclusion, flowFacts, latestState, pathFacts, policyFacts, portFacts, selectBusinessEvidence, socLocalTime } from './business-evidence.ts'
+import { assessBusinessSupport, candidateNetworkPath, candidatePolicyFacts, enrichBusinessConclusion, flowFacts, isZonedObservationTime, latestState, pathFacts, policyFacts, portFacts, selectBusinessEvidence, socLocalTime } from './business-evidence.ts'
 import { buildConclusion } from '@hep-extension/report-advice'
 import { eligiblePathTraffic, localTargetListener, pathEventRead, pathTrafficRead, policyFlowRead, sourceTcpAction, targetConnectionIdentity, targetConnectionRead, targetPortRead, toolPoolV1 } from './tool-pool-v1.ts'
 import { mergePathEventDetail, projectPathTraffic } from './path-traffic.ts'
@@ -75,7 +76,6 @@ export const inputSchema = { type: 'object', additionalProperties: false, requir
   includeEventDetail: { type: 'boolean', description: '需核实防火墙接口、进出方向或日志规则原文时才设为 true；最多按索引和事件 ID 回读一条匹配的已有记录，不搜索、不探测。' },
   sourcePort: { type: 'integer', minimum: 1, maximum: 65535, description: '可选，已知原请求源端口，用于收窄目标侧历史 TCP 观察；不是客户端失败证明。' },
 } }
-const timed = (value: unknown): value is string => typeof value === 'string' && /T.*(?:Z|[+-]\d{2}:\d{2})$/i.test(value) && Number.isFinite(Date.parse(value))
 const object = (value: any): value is Value => value !== null && typeof value === 'object' && !Array.isArray(value)
 const assetId = (value: any): value is number => Number.isSafeInteger(value) && value > 0
 const assetType = (asset: Value) => typeof asset.assetType === 'string' ? asset.assetType.trim().toLowerCase() : ''
@@ -107,7 +107,7 @@ function store(context: Context, check: string, status: string, facts: Value, re
   const id = `${context.runId}:${context.nodeId}:${sequence}`
   // 快照asOf是读取快照时间，不冒充告警发生或终端观测时间。
   const sourceTimes = (facts.source_observations ?? []).map((entry: Value) => entry.observedAt)
-  const times = sourceTimes.filter(timed)
+  const times = sourceTimes.filter(isZonedObservationTime)
   const usesSocClock = facts.stateEvidence?.timeBasis === 'DATABASE_LOCAL' && sourceTimes.some(socLocalTime)
   const fact = { ...redact(facts), id, node_id: context.nodeId, check, status, run_id: context.runId, recorded_at: new Date().toISOString(),
     observed_at: times.length === 1 ? times[0] : null, source_timezone: times.length === 1 ? times[0].match(/(?:Z|[+-]\d{2}:\d{2})$/i)?.[0] : usesSocClock ? 'DATABASE_LOCAL' : 'unknown',
@@ -427,69 +427,24 @@ export function create(soc: Soc) {
     const window = alertWindow(context.shared.scope.time)
     if (!window) return store(context, `${which}-alerts`, 'not_checked', { executed: false, gaps: [{ status: 'not_checked', reason: '没有可用的告警查询时段，设备状态仍会检查' }] })
     const { from, to } = window
-    const receipts: Value[] = [], asset = context.shared.assets[which], groups: Value[] = [], members: Value[] = []
-    let snapshotId: string | undefined, expected: number | undefined, expectedAlerts: number | undefined, asOf: string | undefined
-    const groupKeys = new Set<string>()
+    const receipts: Value[] = [], asset = context.shared.assets[which]
+    const evidence: AlertEvidence = { groups: [], members: [] }
     try {
-      for (let pageNum = 1; ; pageNum++) {
-        const reply = await read('detect', 'list_detect_alert', { req: { assetId: String(asset.assetId), from, to, pageNum, pageSize: 100, ...(snapshotId ? { snapshotId } : {}) } }, config, context, receipts)
-        const page = reply.data
-        if (!object(page) || !Array.isArray(page.groups) || !Number.isSafeInteger(page.totalGroups) || page.totalGroups < 0 || page.truncated !== false || typeof page.snapshotId !== 'string' || !timed(page.asOf)) throw new Error('告警缺少完整分页、快照或明确时间合同')
-        if (snapshotId && snapshotId !== page.snapshotId || expected !== undefined && expected !== page.totalGroups) throw new Error('告警快照或总组数发生变化')
-        if (asOf && asOf !== page.asOf) throw new Error('告警快照观测时间发生变化')
-        snapshotId = page.snapshotId; expected = page.totalGroups; asOf = page.asOf
-        if (!Number.isSafeInteger(page.totalAlerts) || page.totalAlerts < 0 || expectedAlerts !== undefined && expectedAlerts !== page.totalAlerts) throw new Error('告警总条数缺失或变化')
-        expectedAlerts = page.totalAlerts
-        for (const group of page.groups) {
-          if (typeof group.groupKey !== 'string' || groupKeys.has(group.groupKey)) throw new Error('告警组缺少唯一groupKey，未猜字段或去重')
-          groupKeys.add(group.groupKey); groups.push(group)
-        }
-        if (groups.length > expected || !page.groups.length && groups.length < expected) throw new Error('告警组分页未完整返回')
-        if (groups.length === expected) break
-      }
-      let memberCount = 0
-      for (const group of groups) {
-        const collected: any[] = [], seenCursors = new Set<string>(), seenMembers = new Set<string>()
-        const memberRecord = { groupKey: group.groupKey, items: collected, complete: false }
-        members.push(memberRecord)
-        let cursor: string | undefined, total: number | undefined
-        for (let pageNum = 1; ; pageNum++) {
-          const reply = await read('detect', 'get_detect_alert_group_members', { req: { assetId: String(asset.assetId), from, to, snapshotId, groupKey: group.groupKey, pageNum, pageSize: 100, ...(cursor ? { cursor } : {}) } }, config, context, receipts)
-          const page = reply.data
-          if (!object(page) || page.truncated === true || page.snapshotId !== undefined && page.snapshotId !== snapshotId || page.groupKey !== undefined && page.groupKey !== group.groupKey) throw new Error('告警成员返回截断、错组或快照变化')
-          // 只接受明确且不冲突的结构化列表；无法核清输出合同就保留partial，不猜成空结果。
-          const listFields = ['items', 'members', 'rows', 'records'].filter(key => Array.isArray(page[key]))
-          if (listFields.length !== 1) throw new Error('告警成员列表合同未知或歧义；原回执已保存，未宣称成员完整')
-          const list = page[listFields[0]], pageTotal = page.total ?? page.totalAlerts
-          if (pageTotal !== undefined) {
-            if (!Number.isSafeInteger(pageTotal) || pageTotal < 0 || total !== undefined && total !== pageTotal) throw new Error('告警成员总数无效或变化')
-            total = pageTotal
-          }
-          for (const member of list) {
-            const key = typeof member.alertId === 'string' || Number.isSafeInteger(member.alertId) ? `alert:${member.alertId}` : typeof member.id === 'string' || Number.isSafeInteger(member.id) ? `id:${member.id}` : JSON.stringify(member)
-            if (seenMembers.has(key)) throw new Error('告警成员跨页重复，未以去重掩盖分页异常')
-            seenMembers.add(key); collected.push(member)
-          }
-          if (total !== undefined && collected.length > total) throw new Error('告警成员条数超过声明总数')
-          if (Object.hasOwn(page, 'nextCursor')) {
-            const next = page.nextCursor
-            if (next !== null && next !== '' && next !== undefined) {
-              if (typeof next !== 'string' || !list.length || seenCursors.has(next)) throw new Error('告警成员游标无效、重复或未推进')
-              seenCursors.add(next); cursor = next; continue
-            }
-            if (total !== undefined && collected.length !== total) throw new Error('告警成员游标提前结束，未完整返回')
-            break
-          }
-          if (total === undefined) throw new Error('告警成员没有可核终止游标或总数，不将首页当完整结果')
-          if (collected.length === total) break
-          if (!list.length) throw new Error('告警成员分页提前为空，未完整返回')
-        }
-        memberRecord.complete = true; memberCount += collected.length
-      }
-      if (memberCount !== expectedAlerts) throw new Error('完整组成员数与快照总告警数不一致，保留覆盖缺口')
-      return store(context, `${which}-alerts`, 'observed', { assetId: asset.assetId, ip: asset.ip, snapshotId, asOf, totalGroups: expected, totalAlerts: expectedAlerts, groups, groupMemberResponses: members, member_count: memberCount,
-        from, to, message: groups.length ? '已查完整时段的告警。是否与本次故障有关，需结合连接证据核实。' : '所查时段内未查到该设备的告警。' }, receipts)
-    } catch (error: any) { if (error?.persistenceFailure) throw error; context.signal.throwIfAborted(); return store(context, `${which}-alerts`, 'partial', { assetId: asset.assetId, ip: asset.ip, snapshotId: snapshotId ?? null, groups, groupMemberResponses: members, totalGroups: expected ?? null, totalAlerts: expectedAlerts ?? null, message: String(error.message) }, receipts) }
+      const memberCount = await collectAlertEvidence(async (operation, req) => {
+        const reply = await read('detect', operation, { req }, config, context, receipts)
+        return reply.data
+      }, { assetId: String(asset.assetId), from, to }, evidence)
+      const { snapshotId, asOf, expected, expectedAlerts, groups, members } = evidence
+      return store(context, `${which}-alerts`, 'observed', { assetId: asset.assetId, ip: asset.ip, snapshotId, asOf,
+        totalGroups: expected, totalAlerts: expectedAlerts, groups, groupMemberResponses: members, member_count: memberCount, from, to,
+        message: groups.length ? '已查完整时段的告警。是否与本次故障有关，需结合连接证据核实。' : '所查时段内未查到该设备的告警。' }, receipts)
+    } catch (error: any) {
+      if (error?.persistenceFailure) throw error
+      context.signal.throwIfAborted()
+      const { snapshotId, expected, expectedAlerts, groups, members } = evidence
+      return store(context, `${which}-alerts`, 'partial', { assetId: asset.assetId, ip: asset.ip, snapshotId: snapshotId ?? null,
+        groups, groupMemberResponses: members, totalGroups: expected ?? null, totalAlerts: expectedAlerts ?? null, message: String(error.message) }, receipts)
+    }
   }
   function summary(input: Value, _config: Value, context: Context) {
     const values = input.values ?? input.items

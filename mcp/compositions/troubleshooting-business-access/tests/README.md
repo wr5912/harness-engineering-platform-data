@@ -5,13 +5,12 @@
 - [业务证据](business-evidence.test.mjs)：覆盖状态、放行/阻断、无监听记录、路径缺口与根因证据边界。
 - [目标侧连接证据](target-connection.test.mjs)：使用[合成 SOC 夹具](target-connection-fixture.mjs)验证目标身份、方向、端口、时间窗、缺失绑定和不确认根因的边界。
 
-设 `program_root` 为实际已安装程序根、`workspace_root` 为含 `tools/with-env.sh` 的工作区根，然后从数据仓根目录运行：
+从 hep-lab 工作区根目录运行。
 
-```sh
-HARNESS_PROGRAM_ROOT="$program_root" HARNESS_ASSET_ROOT="$PWD" \
-  "$workspace_root/tools/with-env.sh" node \
-  --import "$program_root/platform/mcp/security-operations/test-bootstrap.mjs" \
-  --test mcp/compositions/troubleshooting-business-access/tests/*.test.mjs
+```bash
+source ./tools/hep-env.sh --inherit
+"$HEP_NODE" --import "$HARNESS_PROGRAM_ROOT/platform/plugin/src/mcp/composition-fixtures.mjs" \
+  --test manager-workspace/harness-engineering-platform-data/mcp/compositions/troubleshooting-business-access/tests/*.test.mjs
 ```
 
 组件回归复用已安装的 esbuild 做内存构建；外部 SOC 由 Mock 替代，不安装依赖、不访问线上。结果不证明官方 LFX 调度、平台装载或真实业务结论。发布验证按[编排合同](../docs/contract.md#验证)办理。

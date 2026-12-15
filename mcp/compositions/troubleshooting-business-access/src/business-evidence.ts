@@ -9,7 +9,8 @@ const object = (v: unknown): v is Value => v !== null && typeof v === 'object' &
 const records = (v: unknown): Value[] => Array.isArray(v) ? v.filter(object) : []
 const text = (v: unknown) => typeof v === 'string' ? v.trim() : ''
 const enumOf = (v: unknown) => text(v).toUpperCase()
-const timed = (v: unknown): v is string => typeof v === 'string' && /T.*(?:Z|[+-]\d{2}:\d{2})$/i.test(v) && Number.isFinite(Date.parse(v))
+export const isZonedObservationTime = (v: unknown): v is string =>
+  typeof v === 'string' && /T.*(?:Z|[+-]\d{2}:\d{2})$/i.test(v) && Number.isFinite(Date.parse(v))
 export const socLocalTime = (v: unknown): v is string => typeof v === 'string'
   && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?$/u.test(v) && Number.isFinite(Date.parse(`${v}Z`))
 const pairId = (input: Value) => `pair:${input.source.ip}->${input.target.ip}`
@@ -39,7 +40,7 @@ function currentProbe(signal: Value, evidence: Value) {
   const clock = [signal.observedAt, evidence.evaluatedAt, signal.validUntil]
   // Z is only an ordering aid for three values on the same SOC clock. Keep the original timestamps.
   const values = evidence.timeBasis === 'DATABASE_LOCAL' && clock.every(socLocalTime)
-    ? clock.map(value => Date.parse(`${value}Z`)) : clock.map(value => timed(value) ? Date.parse(value) : NaN)
+    ? clock.map(value => Date.parse(`${value}Z`)) : clock.map(value => isZonedObservationTime(value) ? Date.parse(value) : NaN)
   const [observed, evaluated, validUntil] = values
   return observed <= evaluated && evaluated < validUntil
 }
@@ -51,7 +52,7 @@ export function latestState(which: Side, current: unknown, asset: Value) {
   const signals = bound ? records(evidence?.signals) : []
   const source_observations = signals.map(signal => ({ source: signal.source, observedAt: signal.observedAt, outcome: signal.outcome,
     validity: signal.validity, validUntil: signal.validUntil, supportsOnline: signal.supportsOnline }))
-  const observedSignals = valid ? signals.filter(signal => signal.validity === 'VALID' && timed(signal.observedAt) && typeof signal.supportsOnline === 'boolean') : []
+  const observedSignals = valid ? signals.filter(signal => signal.validity === 'VALID' && isZonedObservationTime(signal.observedAt) && typeof signal.supportsOnline === 'boolean') : []
   const online = valid ? onlineValue(p.online) : null
   const evidenceOnline = onlineValue(evidence?.online)
   const currentProbes = valid && evidence ? signals.filter(signal => currentProbe(signal, evidence)) : []
@@ -88,7 +89,7 @@ export function portFacts(payload: unknown, input: Value, atoms: readonly Value[
   // 在 NO_RECORD 或错对象回执中看到混入的原子也不判监听；原回执由调用方保留。
   const checkedAtoms = usable && !['NO_RECORD', 'CLOSED', 'OPEN'].includes(state) ? atoms.filter(atom => atom.object_id === pairId(input)
     && ['listener-state', 'service-state'].includes(atom.predicate) && atom.applicability === 'applicable'
-    && atom.result === 'observed' && atom.provenance_verified === true && timed(atom.observed_at)) : []
+    && atom.result === 'observed' && atom.provenance_verified === true && isZonedObservationTime(atom.observed_at)) : []
   const listenerAtoms = checkedAtoms.filter(atom => atom.predicate === 'listener-state')
   // 端口视图没有可核的本机采样来源时，扫描 CLOSED/OPEN 或聚合状态不能替代本机监听观察。
   const reported = bound && usable && state === 'LISTENING' ? 'listening' : null
@@ -321,7 +322,7 @@ export function selectBusinessEvidence(report: Value) {
 
 const observedAtom = (item: Value, objectId: string, predicate: string, read: (value: unknown) => boolean) => records(item.atoms).some(atom =>
   atom.object_id === objectId && atom.predicate === predicate && atom.result === 'observed' && atom.applicability === 'applicable'
-  && atom.provenance_verified === true && (atom.observation_mode === SOC_LATEST || timed(atom.observed_at)) && read(atom.value))
+  && atom.provenance_verified === true && (atom.observation_mode === SOC_LATEST || isZonedObservationTime(atom.observed_at)) && read(atom.value))
 const boundState = (report: Value, item: Value, side: Side, value: boolean) => {
   const endpoint = report.input?.[side], assetId = report.scope?.[side]?.assetId ?? endpoint?.assetId
   return item.check === `${side}-soc-state` && item.ip === endpoint?.ip && Number.isSafeInteger(assetId) && item.assetId === assetId
