@@ -16,6 +16,6 @@ LFX Code 节点及其调用的业务函数和共用模块全部使用 Python。�
 
 在 `flow.json` 的 `metadata.hep.contract` 声明 `schemaVersion: 1`、输入输出 Schema 和 `responseMode`。`metadata.hep.modules` 显式登记 Python 业务模块，组合内模块使用相对路径，跨组合公共源码使用 `@mcp/shared/` 路径。`complete` 返回同步业务结果，`accepted` 先返回运行受理回执。
 
-平台用同一候选完成试跑和发布，把合同、流程、Python 源码和固定子组合写入按 `flowDigest` 寻址的制品。父子组合在同一批次核对固定依赖后生效。新发布完成后，目录只登记当前版本并回收被替换的制品。每次 Run 的结果、回执和产物按原运行 ID 查询。
+平台用同一候选完成试跑和发布，把合同、流程、Python 源码和固定子组合写入按 `flowDigest` 寻址的制品。父子组合在同一批次核对固定依赖后生效。各编排通过 `publishedVersionId` 指向当前发布，`versions` 保留历史版本及冻结制品引用。每次 Run 的结果、回执和产物按原运行 ID 查询。
 
 威胁取证和提交共用 `mcp/shared/threat-judgement/` 的证据合同。发布时对照业务 Skill 的原生工具入口、两份输入合同和取证链字段，运行成对合同及 LFX 回归。

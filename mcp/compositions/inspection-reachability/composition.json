@@ -1,5 +1,28 @@
 {
   "id": "inspection-reachability",
+  "published": {
+    "toolName": "inspection_reachability",
+    "title": "可达性检查",
+    "description": "按SOC启用规则、实际分层与冻结资产匹配互联对象并读取路径ACL；完整无匹配为无适用检查对，真实失败和证据缺失独立保留。",
+    "connectionId": "platform-compositions",
+    "implementation": "73def7719b9be9b6722e2de6bada6b5970e8d713d9945a03608a42ceb01b9ac4",
+    "workflow": "inspection-reachability",
+    "connections": {
+      "master": "ai-soc-master",
+      "graph": "ai-soc-graph"
+    },
+    "provider": {
+      "namespace": "security-operations",
+      "id": "security-operations-compositions",
+      "version": "sha256:ff9ca7d7f761e0a09d5729285d8def72071658a8594ec6db0e08ba03e365c836",
+      "sourceDigest": "ff9ca7d7f761e0a09d5729285d8def72071658a8594ec6db0e08ba03e365c836"
+    },
+    "kind": "workflow",
+    "engine": "lfx",
+    "flowDigest": "73f2fccb349a18b4e69183f54022d0b5563b199dabbd8e77559223050c6d944b",
+    "publishedAt": "2026-12-16T21:05:09.685Z"
+  },
+  "publishedVersionId": "fc02d99fb5bb9971582759bb5d4c090a73a36e43a56ffd53c617db9f9a2cafc6",
   "versions": [
     {
       "versionId": "c82fa1cb24b31fe689ceac7fca9a211cab28cbab0f2820a264130ec94c2035b7",
@@ -132,23 +155,32 @@
         "flowDigest": "141a9957c48ee236aecb458a5bc08280380fade815c0a61ed173a99fb7cfe75d"
       },
       "implementationDigest": "e2b1c33845b22909d64776f54f8118b0cadb82a717ca4b06fa9ae9ea50ae77b8"
-    }
-  ],
-  "published": {
-    "toolName": "inspection_reachability",
-    "title": "可达性检查",
-    "description": "按SOC启用规则、实际分层与冻结资产匹配互联对象并读取路径ACL；完整无匹配为无适用检查对，真实失败和证据缺失独立保留。",
-    "connectionId": "platform-compositions",
-    "implementation": "e2b1c33845b22909d64776f54f8118b0cadb82a717ca4b06fa9ae9ea50ae77b8",
-    "workflow": "inspection-reachability",
-    "connections": {
-      "master": "ai-soc-master",
-      "graph": "ai-soc-graph"
     },
-    "kind": "workflow",
-    "engine": "lfx",
-    "flowDigest": "141a9957c48ee236aecb458a5bc08280380fade815c0a61ed173a99fb7cfe75d",
-    "publishedAt": "2026-11-10T11:49:26.688Z"
-  },
-  "publishedVersionId": "f01d952b24d7125d801379765f06a0cb34ee88243fbea4ed184a241575161886"
+    {
+      "versionId": "fc02d99fb5bb9971582759bb5d4c090a73a36e43a56ffd53c617db9f9a2cafc6",
+      "publishedAt": "2026-12-16T21:05:09.685Z",
+      "config": {
+        "toolName": "inspection_reachability",
+        "title": "可达性检查",
+        "description": "按SOC启用规则、实际分层与冻结资产匹配互联对象并读取路径ACL；完整无匹配为无适用检查对，真实失败和证据缺失独立保留。",
+        "connectionId": "platform-compositions",
+        "implementation": "73def7719b9be9b6722e2de6bada6b5970e8d713d9945a03608a42ceb01b9ac4",
+        "workflow": "inspection-reachability",
+        "connections": {
+          "master": "ai-soc-master",
+          "graph": "ai-soc-graph"
+        },
+        "provider": {
+          "namespace": "security-operations",
+          "id": "security-operations-compositions",
+          "version": "sha256:ff9ca7d7f761e0a09d5729285d8def72071658a8594ec6db0e08ba03e365c836",
+          "sourceDigest": "ff9ca7d7f761e0a09d5729285d8def72071658a8594ec6db0e08ba03e365c836"
+        },
+        "kind": "workflow",
+        "engine": "lfx",
+        "flowDigest": "73f2fccb349a18b4e69183f54022d0b5563b199dabbd8e77559223050c6d944b"
+      },
+      "implementationDigest": "73def7719b9be9b6722e2de6bada6b5970e8d713d9945a03608a42ceb01b9ac4"
+    }
+  ]
 }

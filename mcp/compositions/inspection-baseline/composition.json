@@ -1,5 +1,28 @@
 {
   "id": "inspection-baseline",
+  "published": {
+    "toolName": "inspection_baseline",
+    "title": "基线检查",
+    "description": "按SOC原子状态检查：未绑定模板和未采集数据为明确业务结论，不作为通过，也不单凭unknown认定未完成；失败独立保留。",
+    "connectionId": "platform-compositions",
+    "implementation": "469a45fe765acaee3b244765f8d41a4df86e1e168b46e16714a513a9fc0abf89",
+    "workflow": "inspection-baseline",
+    "connections": {
+      "master": "ai-soc-master",
+      "ingest": "ai-soc-ingest"
+    },
+    "provider": {
+      "namespace": "security-operations",
+      "id": "security-operations-compositions",
+      "version": "sha256:ff9ca7d7f761e0a09d5729285d8def72071658a8594ec6db0e08ba03e365c836",
+      "sourceDigest": "ff9ca7d7f761e0a09d5729285d8def72071658a8594ec6db0e08ba03e365c836"
+    },
+    "kind": "workflow",
+    "engine": "lfx",
+    "flowDigest": "2aacad9fad0481e6b2a8eba66a0264c1d91ab9a20bdf0cb35ee547ef92da3ff3",
+    "publishedAt": "2026-12-16T21:05:09.369Z"
+  },
+  "publishedVersionId": "19ae2e4b5c874ff05751cbd9dcb29c037876a6bf4bdec1405893297de44d5047",
   "versions": [
     {
       "versionId": "606f2aec5388f8e432aeda3de556845a81638f5cb17ce0c6452792a6286b95cf",
@@ -152,23 +175,32 @@
         "flowDigest": "2b2fc0fc3ac1779167cc1e693ffe099533d9ce7b4ad312896f438bfe6af8f3bd"
       },
       "implementationDigest": "0cd2620edc7abfcd2f7552f2e0f09fce618ba5e1393261c6f8a4611081828011"
-    }
-  ],
-  "published": {
-    "toolName": "inspection_baseline",
-    "title": "基线检查",
-    "description": "按SOC原子状态检查：未绑定模板和未采集数据为明确业务结论，不作为通过，也不单凭unknown认定未完成；失败独立保留。",
-    "connectionId": "platform-compositions",
-    "implementation": "0cd2620edc7abfcd2f7552f2e0f09fce618ba5e1393261c6f8a4611081828011",
-    "workflow": "inspection-baseline",
-    "connections": {
-      "master": "ai-soc-master",
-      "ingest": "ai-soc-ingest"
     },
-    "kind": "workflow",
-    "engine": "lfx",
-    "flowDigest": "2b2fc0fc3ac1779167cc1e693ffe099533d9ce7b4ad312896f438bfe6af8f3bd",
-    "publishedAt": "2026-11-10T11:50:29.096Z"
-  },
-  "publishedVersionId": "e4dd7c70914257a879a856491fbcade4deb9aa5ee1bbdcde7cc9bd517e0306d3"
+    {
+      "versionId": "19ae2e4b5c874ff05751cbd9dcb29c037876a6bf4bdec1405893297de44d5047",
+      "publishedAt": "2026-12-16T21:05:09.369Z",
+      "config": {
+        "toolName": "inspection_baseline",
+        "title": "基线检查",
+        "description": "按SOC原子状态检查：未绑定模板和未采集数据为明确业务结论，不作为通过，也不单凭unknown认定未完成；失败独立保留。",
+        "connectionId": "platform-compositions",
+        "implementation": "469a45fe765acaee3b244765f8d41a4df86e1e168b46e16714a513a9fc0abf89",
+        "workflow": "inspection-baseline",
+        "connections": {
+          "master": "ai-soc-master",
+          "ingest": "ai-soc-ingest"
+        },
+        "provider": {
+          "namespace": "security-operations",
+          "id": "security-operations-compositions",
+          "version": "sha256:ff9ca7d7f761e0a09d5729285d8def72071658a8594ec6db0e08ba03e365c836",
+          "sourceDigest": "ff9ca7d7f761e0a09d5729285d8def72071658a8594ec6db0e08ba03e365c836"
+        },
+        "kind": "workflow",
+        "engine": "lfx",
+        "flowDigest": "2aacad9fad0481e6b2a8eba66a0264c1d91ab9a20bdf0cb35ee547ef92da3ff3"
+      },
+      "implementationDigest": "469a45fe765acaee3b244765f8d41a4df86e1e168b46e16714a513a9fc0abf89"
+    }
+  ]
 }
