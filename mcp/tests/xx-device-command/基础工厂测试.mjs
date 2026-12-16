@@ -47,12 +47,21 @@ test('隔离 LFX 核对当前未配置合同，预览和执行均停在查主机
   const program = join(process.env.HARNESS_PROGRAM_ROOT, 'packages/host/hep-mcp')
   const load = path => import(pathToFileURL(join(program, path)).href)
   const { resolveComposition } = await load('src/composition-version.ts')
+  const { createCompositionProviderRegistry } = await load('src/composition-providers.ts')
   const { readCompositions } = await load('contracts/composition-catalog.ts')
   const root = process.env.HARNESS_ASSET_ROOT
   const { catalog } = readCompositions(join(root, 'mcp/compositions.json'))
   const entry = catalog.compositions.find(item => item.id === 'xx-device-command')
+  const providers = createCompositionProviderRegistry('unconfigured-device-offline-fixture')
+  providers.register({
+    ...entry.published.provider,
+    contractVersion: 1,
+    ownerId: 'unconfigured-device-offline-fixture',
+    lfxWorkflows: [entry.published.workflow],
+    runtime: { lfxAdapter: () => assert.fail('未配置的设备指令不访问上游') },
+  })
   const { config, workflow } = await resolveComposition(root, entry.published, catalog,
-    { lfxAdapter: () => assert.fail('未配置的设备指令不访问上游') }, { candidate: true })
+    { providerSnapshot: providers.snapshot }, { published: true })
   for (const stop of ['preview', 'apply']) {
     const input = { stop, hostIp: '192.0.2.8', commandid: Object.keys(commands)[0] }
     const signal = AbortSignal.timeout(20_000), call = fn => fn(), seen = []
