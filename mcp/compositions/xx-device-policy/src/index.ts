@@ -1,7 +1,7 @@
 import { api, prepare as prepareSoc, type Soc } from '@harness-platform/mcp/action-api'
 import { data } from '@hep-extension/soc-receipt'
-import policySchema from '../assets/policy-schema.json' with { type: 'json' }
-import realToolContract from '../assets/real-tool-contract.json' with { type: 'json' }
+import policySchema from './assets/policy-schema.json' with { type: 'json' }
+import realToolContract from './assets/real-tool-contract.json' with { type: 'json' }
 
 type MapName = keyof typeof policySchema.maps
 type StringMap = Record<string, string>

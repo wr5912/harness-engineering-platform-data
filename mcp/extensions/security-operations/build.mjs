@@ -1,8 +1,8 @@
 import { createHash } from 'node:crypto'
 import { realpathSync } from 'node:fs'
 import { access, mkdir, readFile, readdir, symlink, writeFile } from 'node:fs/promises'
-import { createRequire, isBuiltin, registerHooks } from 'node:module'
-import { dirname, join, relative, resolve } from 'node:path'
+import { createRequire, isBuiltin } from 'node:module'
+import { dirname, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const directory = dirname(fileURLToPath(import.meta.url))
@@ -10,33 +10,31 @@ const programRoot = process.env.HARNESS_PROGRAM_ROOT ? realpathSync(process.env.
 if (!programRoot) throw new Error('构建扩展需要 HARNESS_PROGRAM_ROOT')
 const assetRoot = process.env.HARNESS_ASSET_ROOT
 if (!assetRoot) throw new Error('构建扩展需要 HARNESS_ASSET_ROOT')
-registerHooks({ resolve(specifier, context, next) {
-  if (specifier === '@harness-platform/mcp/business-module') return next(pathToFileURL(join(programRoot, 'platform/extensions/business-module.mts')).href, context)
-  if (specifier === '@harness-platform/mcp/fixed-source') return next(pathToFileURL(join(programRoot, 'platform/extensions/fixed-source.mts')).href, context)
-  if (specifier.startsWith('@harness-platform/mcp/')) {
-    const relativePath = specifier.slice('@harness-platform/mcp/'.length)
-    return next(pathToFileURL(join(programRoot, 'platform/plugin/src/mcp', relativePath.endsWith('.ts') ? relativePath : relativePath + '.ts')).href, context)
-  }
-  return next(specifier, context)
-} })
-const { managerHome } = await import(join(programRoot, 'platform/manager-home.mts'))
-const { workspaceLocalPath, workspaceLocalRelativePath } = await import(join(programRoot, 'platform/paths.mts'))
-const cacheRoots = ['build-cache', 'mcp/build-cache'].map(path => workspaceLocalRelativePath(path) + '/')
+const programRequire = createRequire(join(programRoot, 'platform/plugin/package.json'))
+function programModuleFile(owner, specifier) {
+  const resolveFromOwner = createRequire(join(programRoot, 'packages/host', owner, 'package.json'))
+  const file = realpathSync(resolveFromOwner.resolve(specifier))
+  if (!file.startsWith(programRoot + sep)) throw new Error(`扩展依赖不属于当前程序根：${specifier}`)
+  return file
+}
 if (process.argv.includes('--path')) {
+  const managerHomeFile = programModuleFile('hep-context', '@harness-engineering-platform/hep-context/manager-home')
+  const { managerHome } = await import(pathToFileURL(managerHomeFile).href)
   const sources = JSON.parse(await readFile(join(managerHome(assetRoot), 'profiles/harness-platform/harness-platform.sources.json'), 'utf8'))
   const records = (sources.extensions ?? []).filter(item => item?.id === 'security-operations-compositions')
   if (records.length !== 1 || typeof records[0].output !== 'string') throw new Error('组合扩展没有已构建制品记录；请先运行平台 prepare')
   const output = resolve(assetRoot, records[0].output), path = relative(assetRoot, output)
-  if (!cacheRoots.some(prefix => path.startsWith(prefix))) throw new Error('组合扩展制品不属于当前数据工作区')
+  if (!['.hep/state/build-cache/', '.hep/state/mcp/build-cache/'].some(prefix => path.startsWith(prefix))) throw new Error('组合扩展制品不属于当前数据工作区')
   await access(join(output, 'plugin.js'))
   process.stdout.write(output + '\n')
   process.exit(0)
 }
 const data = join(assetRoot, 'mcp')
+const businessModuleFile = programModuleFile('hep-assets', '@harness-engineering-platform/hep-assets/business-module')
 const { ASSET_ALERTS_IMPORT, DIAGNOSTIC_PROPOSAL_PROMPT_IMPORT, REPORT_DOCUMENT_IMPORT, assertReportModuleImports,
-  businessModule, reportModuleBindings } = await import(join(programRoot, 'platform/extensions/business-module.mts'))
-const workflowImportsFile = join(programRoot, 'platform/plugin/src/mcp/workflow-imports.ts')
-const { workflowImports, workflowSourceDirectory } = await import(workflowImportsFile)
+  businessModule, reportModuleBindings } = await import(pathToFileURL(businessModuleFile).href)
+const workflowImportsFile = programModuleFile('hep-mcp', '@harness-engineering-platform/hep-mcp/workflow-imports')
+const { workflowImports, workflowSourceDirectory } = await import(pathToFileURL(workflowImportsFile).href)
 const { modules, unresolved, aliases: reportAliases } = reportModuleBindings(assetRoot)
 const extensionLeaves = [
   [ASSET_ALERTS_IMPORT, '资产告警'],
@@ -46,16 +44,14 @@ const extensionLeaves = [
 if (unresolved.has(REPORT_DOCUMENT_IMPORT)) throw unresolved.get(REPORT_DOCUMENT_IMPORT)
 const fixedSources = new Map([...modules.values(), ...extensionLeaves].map(entry => [entry.file, 'business/' + entry.path]))
 const fixedRoots = Object.fromEntries([...fixedSources].map(([file, name]) => [name, file]))
-const imports = workflowImports(programRoot)
-const aliases = { ...imports.aliases, ...reportAliases,
-  '@harness-platform/mcp/business-module': join(programRoot, 'platform/extensions/business-module.mts'),
-  '@harness-platform/mcp/fixed-source': join(programRoot, 'platform/extensions/fixed-source.mts'),
-}
+const imports = workflowImports(programRoot, assetRoot)
+const aliases = { ...imports.aliases, ...reportAliases }
 const workflowFiles = new Set([...modules.values()].map(entry => entry.file))
 const workflowCompilerInputs = [workflowImportsFile, ...imports.declarations]
-const programRequire = createRequire(join(programRoot, 'platform/plugin/package.json'))
-const { sourceTreeDigest } = await import(join(programRoot, 'platform/plugin/src/mcp/source-digest.ts'))
-const { readCompositions } = await import(join(programRoot, 'platform/plugin/src/mcp/compositions.ts'))
+const sourceRoots = { program: programRoot, 'data/mcp/extensions/security-operations': directory, data: assetRoot }
+const sourceTreeDigestFile = programModuleFile('hep-context', '@harness-engineering-platform/hep-context/source-tree-digest')
+const { sourceTreeDigest } = await import(pathToFileURL(sourceTreeDigestFile).href)
+const { readCompositions } = await import(join(programRoot, 'packages/host/hep-mcp/contracts/composition-catalog.ts'))
 async function digest(paths) {
   const hash = createHash('sha256')
   async function visit(path, name) {
@@ -64,18 +60,26 @@ async function digest(paths) {
     for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name))) await visit(join(path, entry.name), `${name}/${entry.name}`)
   }
   for (const path of paths) {
-    const source = fixedSources.get(path) ?? (path.startsWith(programRoot + '/') ? 'program/' + path.slice(programRoot.length + 1)
-      : 'data/' + path.slice(assetRoot.length + 1))
-    await visit(path, source)
+    const fixed = fixedSources.get(path)
+    if (fixed) {
+      await visit(path, fixed)
+      continue
+    }
+    const origin = Object.entries(sourceRoots).find(([, root]) => path.startsWith(root + sep))
+    if (!origin) throw new Error('扩展实现来源不在登记的程序或数据目录中')
+    await visit(path, `${origin[0]}/${relative(origin[1], path)}`)
   }
   return hash.digest('hex')
 }
 const { catalog } = readCompositions(join(data, 'compositions.json'))
+const { compositionProvider } = JSON.parse(await readFile(join(directory, 'package.json'), 'utf8'))
+const socSource = join(directory, 'src/soc.ts')
 const workflowEntry = id => join(data, 'compositions', id, 'src', 'index.ts')
-// LFX 工厂由各自的制品装载；扩展只编译仍使用非 LFX 执行入口的工厂。
 const ids = [...new Set(catalog.compositions.flatMap(entry => [entry.draft, entry.published,
   ...(entry.versions ?? []).filter(version => version.legacyContract).map(version => version.config)])
-  .filter(config => config?.workflow && config.engine !== 'lfx').map(config => config.workflow))].sort()
+  .filter(config => config?.workflow && config.engine !== 'lfx' && (config.provider
+    ? config.provider.namespace === compositionProvider.namespace && config.provider.id === compositionProvider.id
+    : compositionProvider.lfxWorkflows.includes(config.workflow))).map(config => config.workflow))].sort()
 const { build } = programRequire('esbuild')
 const workflowDigests = Object.fromEntries(await Promise.all(ids.map(async id => {
   const own = workflowSourceDirectory(data, id)
@@ -90,20 +94,34 @@ const workflowDigests = Object.fromEntries(await Promise.all(ids.map(async id =>
       throw new Error('LFX TypeScript 依赖超出本编排或平台 MCP 框架，业务模块只允许已登记业务导出')
     }
   }
-  return [id, sourceTreeDigest({ program: programRoot, data: assetRoot, ...fixedRoots },
-    [...paths, ...workflowCompilerInputs, join(programRoot, 'platform/plugin/src/mcp/soc.ts'), fileURLToPath(import.meta.url)])]
+  return [id, sourceTreeDigest({ ...sourceRoots, ...fixedRoots },
+    [...paths, ...workflowCompilerInputs, socSource, fileURLToPath(import.meta.url)])]
 })))
-const frameworkInputs = ['pnpm-lock.yaml', 'src/mcp/source-digest.ts', 'src/mcp/workflow-graph.ts',
-  'src/mcp/composition-contract.ts', 'src/mcp/json-canonical.ts', 'src/mcp/compositions.ts',
-  'src/mcp/definition.ts', 'src/mcp/extension.ts', 'src/mcp/soc.ts', 'src/mcp/diagnostic-proposal-service.ts',
-  'src/evaluation/model-attempts.ts']
-const sourceDigest = await digest([...fixedSources.keys(), join(programRoot, 'platform/extensions/business-module.mts'), join(directory, 'src'), join(programRoot, 'platform/extensions/fixed-source.mts'), ...ids.map(id => join(data, `compositions/${id}/src`)), fileURLToPath(import.meta.url), ...workflowCompilerInputs, join(directory, 'package.json'), ...frameworkInputs.map(path => join(programRoot, 'platform/plugin', path))])
-const output = workspaceLocalPath(assetRoot, 'mcp', 'build-cache', sourceDigest)
+const frameworkInputs = ['platform/plugin/pnpm-lock.yaml', relative(programRoot, sourceTreeDigestFile),
+  'packages/host/hep-mcp/src/workflow-graph.ts']
+const compositionContracts = ['composition-catalog.ts', 'composition-config.ts', 'composition-contract.ts',
+  'composition-definition.ts', 'composition-queries.ts', 'composition-runtime.ts', 'connections.ts', 'json-canonical.ts']
+  .map(file => join(programRoot, 'packages/host/hep-mcp/contracts', file))
+const sourceDigest = await digest([
+  ...fixedSources.keys(),
+  businessModuleFile,
+  join(directory, 'src'),
+  ...ids.map(id => join(data, `compositions/${id}/src`)),
+  fileURLToPath(import.meta.url),
+  ...workflowCompilerInputs,
+  join(directory, 'package.json'),
+  ...frameworkInputs.map(path => join(programRoot, path)),
+  ...compositionContracts,
+  join(programRoot, 'packages/host/hep-evaluation/contracts/model-attempt.ts'),
+])
+const output = join(assetRoot, '.hep/state/mcp/build-cache', sourceDigest)
 const pluginFile = join(output, 'plugin.js')
+const define = { __MCP_BUILD_DIGEST__: JSON.stringify(sourceDigest), __WORKFLOW_DIGESTS__: JSON.stringify(workflowDigests),
+  __COMPOSITION_PROVIDER__: JSON.stringify(compositionProvider) }
 const compiled = await build({ absWorkingDir: programRoot, entryPoints: [join(directory, 'src/index.ts')], outfile: pluginFile,
   bundle: true, write: false, metafile: true, platform: 'node', target: 'node24', format: 'esm', packages: 'external', logLevel: 'silent',
   alias: { ...aliases, ...Object.fromEntries(extensionLeaves.map(({ specifier, file }) => [specifier, file])) },
-  define: { __MCP_BUILD_DIGEST__: JSON.stringify(sourceDigest), __WORKFLOW_DIGESTS__: JSON.stringify(workflowDigests) },
+  define,
   plugins: [{ name: 'mcp-contract', setup(builder) {
     builder.onResolve({ filter: /^@mcp\/workflows$/ }, () => ({ path: 'workflows', namespace: 'registered-workflows' }))
     builder.onLoad({ filter: /.*/, namespace: 'registered-workflows' }, () => ({ contents:
@@ -112,7 +130,6 @@ const compiled = await build({ absWorkingDir: programRoot, entryPoints: [join(di
   } }],
 })
 const compiledInputs = new Map(Object.entries(compiled.metafile.inputs).map(([path, input]) => [resolve(programRoot, path), input]))
-// 组合内部模块随制品交付，只有程序仓声明的依赖和内置模块可以留作外部导入。
 const platformManifest = programRequire('./package.json')
 const platformDependencies = new Set(['dependencies', 'optionalDependencies', 'peerDependencies', 'devDependencies']
   .flatMap(field => Object.keys(platformManifest[field] ?? {})))
@@ -121,10 +138,10 @@ for (const { path, external } of Object.values(compiled.metafile.outputs).flatMa
   const packageName = path.split('/').slice(0, path.startsWith('@') ? 2 : 1).join('/')
   if (!platformDependencies.has(packageName)) throw new Error(`安全运营扩展引用了未声明的外部依赖：${path}；组合内部模块应随制品打包`)
 }
-// esbuild 将对象常量记为虚拟导入，静态业务导出无额外模块依赖。
+const virtualDefines = new Set(Object.keys(define).map(name => `<define:${name}>`))
 for (const { file, label } of extensionLeaves) {
   const input = compiledInputs.get(file)
-  if (!input || input.imports.some(entry => entry.path !== '<define:__WORKFLOW_DIGESTS__>')) {
+  if (!input || input.imports.some(entry => !virtualDefines.has(entry.path))) {
     throw new Error(`${label}业务模块必须为无依赖的固定导出`)
   }
 }

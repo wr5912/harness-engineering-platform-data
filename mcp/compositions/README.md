@@ -1,25 +1,21 @@
 # 工具组合编排
 
-组合登记以 [`../compositions.json`](../compositions.json) 为唯一入口，当前状态由 `hep mcp catalog` 从当前组合定义计算。各组合的定义、实现、版本和测试材料只保存在对应目录中。
+组合登记以 [`../compositions.json`](../compositions.json) 为唯一入口，当前状态由 `hep mcp catalog` 从组合定义计算。各组合的定义、实现、当前发布制品和测试材料保存在对应目录中。
 
-已知 ID 时直接读取 `<id>/composition.json`；固定发布快照从该对象登记的版本定位。有运行 ID 时查询该次运行，按需取对应产物。需要盘点或检查依赖闭包时，运行以下命令生成完整清单。
+已知 ID 时直接读取 `<id>/composition.json`，按 `publishedVersionId` 定位当前冻结制品。有运行 ID 时查询该次运行及其产物。运行以下命令盘点目录和依赖闭包。
 
 ```bash
-python3 mcp/validate_catalog.py --json
+node mcp/validate-catalog.mts --json
 ```
 
-没有 `composition.json` 的目录会标记为 `unregistered`，不会被平台组合目录加载。`published`、`draft`、依赖闭包、LLM 需求、外部依赖和副作用以清单字段为准；历史 Run 与历史资料保持原样。
+没有 `composition.json` 的目录在盘点中显示为 `unregistered`。`published`、`draft`、依赖闭包、LLM 需求、外部依赖和副作用以清单字段为准。
 
 ## 发布版本
 
-在本组合源码中维护输入和业务输出 Schema。TypeScript 编排在工厂中声明 `inputSchema` 和 `outputSchema`，纯 Python LFX 编排在 `flow.json` 的 `metadata.hep.contract` 声明 `schemaVersion: 1`、两份 Schema 和 `responseMode`。`responseMode` 取 `complete` 或 `accepted`，分别对应同步完成和先返回运行受理回执。平台试跑并发布同一候选，把合同、流程和执行代码一并写入按 `flowDigest` 寻址的制品。日常更新从草稿重新发布，保留原有版本记录和包字节。
+LFX Code 节点及其调用的业务函数和共用模块全部使用 Python。节点保留接收输入、调用模块和返回结果的短代码，通过 `hep_lfx.business("模块名")` 显式使用冻结模块。平台宿主管理 MCP 连接、Run 和产物交付。`hep check --strict --id C-LFX-01` 核对当前草稿、嵌套节点及共用代码，发布入口执行同一校验并核对固定子组合。
 
-已有 TypeScript 归档从校验过的原包提取合同。纯 Python 和非 LFX 历史版本如需恢复调用，根据对应历史证据向 `versions` 的指定记录一次性补录 `legacyContract`。其中 `contract` 保存原输入输出及返回模式，`contractDigest` 使用平台 `compositionContractDigest` 计算，`sourceDigest` 填原冻结包的 `flowDigest` 或已核实的非 LFX 运行器源码摘要。保留原 `versionId`。缺少对应证据的历史记录可继续用于查询，执行会报告该版本不可用。
+在 `flow.json` 的 `metadata.hep.contract` 声明 `schemaVersion: 1`、输入输出 Schema 和 `responseMode`。`metadata.hep.modules` 显式登记 Python 业务模块，组合内模块使用相对路径，跨组合公共源码使用 `@mcp/shared/` 路径。`complete` 返回同步业务结果，`accepted` 先返回运行受理回执。
 
-威胁取证和提交使用同一份 TypeScript 证据合同，共用的实现位于 `mcp/shared/threat-judgement/`。指定同批交付的业务 Skill 提交，成对冻结两份编排。
+平台用同一候选完成试跑和发布，把合同、流程、Python 源码和固定子组合写入按 `flowDigest` 寻址的制品。父子组合在同一批次核对固定依赖后生效。新发布完成后，目录只登记当前版本并回收被替换的制品。每次 Run 的结果、回执和产物按原运行 ID 查询。
 
-```bash
-node mcp/shared/threat-judgement/build-split.mjs ../../harness-engineering-platform --freeze ../business-agents "$business_commit"
-```
-
-冻结命令读取指定提交中的 Skill，校验两份候选的输入合同和取证实现标识，再一次保存两个发布指针。工作区正式发布继续运行成对合同及 LFX 执行回归。验收同时使用新版 Skill 和两份候选。
+威胁取证和提交共用 `mcp/shared/threat-judgement/` 的证据合同。发布时对照业务 Skill 的原生工具入口、两份输入合同和取证链字段，运行成对合同及 LFX 回归。
