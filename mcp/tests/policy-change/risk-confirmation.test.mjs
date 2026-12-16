@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict'
 import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { resolve } from 'node:path'
 import test from 'node:test'
+import { pathToFileURL } from 'node:url'
 
 const root = resolve(import.meta.dirname, '../../..')
 const mcp = resolve(process.env.HARNESS_PROGRAM_ROOT, 'packages/host/hep-mcp')
@@ -12,7 +14,8 @@ const { createMcpHandler } = await import(`${mcp}/src/composition-handler.ts`)
 const { createMcpGatewayFetchHandler } = await import(`${mcp}/src/composition-protocol.ts`)
 const { compositionInput: validateInput } = await import(`${mcp}/src/executor.ts`)
 const { workflowRuns } = await import(`${mcp}/contracts/workflow-runs.ts`)
-const { background } = await import('@harness-engineering-platform/hep-context/background')
+const requireFromProgram = createRequire(resolve(process.env.HARNESS_PROGRAM_ROOT, 'package.json'))
+const { background } = await import(pathToFileURL(requireFromProgram.resolve('@harness-engineering-platform/hep-context/background')).href)
 const change = { deviceId: 'fw-test', configKind: 'ACL', operation: 'ADD', payload: { action: 'permit', port: 443 } }
 const report = {
   deviceId: change.deviceId, status: 'HAS_OPT', changeIntroducesHard: false,
