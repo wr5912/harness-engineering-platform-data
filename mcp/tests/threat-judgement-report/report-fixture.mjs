@@ -5,8 +5,9 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 const root = fileURLToPath(new URL('../../..', import.meta.url))
 const program = process.env.HEP_PROGRAM_ROOT ?? fileURLToPath(new URL('../../../../../harness-engineering-platform', import.meta.url))
 const host = path => import(pathToFileURL(join(program, 'packages/host/hep-mcp', path)).href)
-const [{ readCompositions }, { resolveComposition }, { validateCompositionValue }] = await Promise.all([
+const [{ readCompositions }, { resolveComposition }, { validateCompositionValue }, { createCompositionProviderRegistry }] = await Promise.all([
   host('contracts/composition-catalog.ts'), host('src/composition-version.ts'), host('contracts/composition-contract.ts'),
+  host('src/composition-providers.ts'),
 ])
 const { catalog } = readCompositions(join(root, 'mcp/compositions.json'))
 const { published } = catalog.compositions.find(item => item.id === 'threat-judgement-report')
@@ -48,7 +49,15 @@ export function fixture({ historyReply = history(page([row])), reportReply = res
       return describe?.(description, operation) ?? description
     },
   })
-  const resolved = resolveComposition(root, published, catalog, { lfxAdapter: adapter }, { candidate: true, publishing: true })
+  const providers = createCompositionProviderRegistry('historical-report-offline-fixture')
+  providers.register({
+    ...published.provider,
+    contractVersion: 1,
+    ownerId: 'historical-report-offline-fixture',
+    lfxWorkflows: [published.workflow],
+    runtime: { lfxAdapter: adapter },
+  })
+  const resolved = resolveComposition(root, published, catalog, { providerSnapshot: providers.snapshot }, { published: true })
   const context = { runId, nodeId: 'root', signal: controller.signal, call: fn => fn(),
     progress(value) {
       progress.push([this.nodeId, value.status])
