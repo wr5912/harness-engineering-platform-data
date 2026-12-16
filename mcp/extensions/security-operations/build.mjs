@@ -10,7 +10,7 @@ const programRoot = process.env.HARNESS_PROGRAM_ROOT ? realpathSync(process.env.
 if (!programRoot) throw new Error('构建扩展需要 HARNESS_PROGRAM_ROOT')
 const assetRoot = process.env.HARNESS_ASSET_ROOT
 if (!assetRoot) throw new Error('构建扩展需要 HARNESS_ASSET_ROOT')
-const programRequire = createRequire(join(programRoot, 'platform/plugin/package.json'))
+const programRequire = createRequire(join(programRoot, 'packages/tooling/hep-deploy/platform-support/plugin/package.json'))
 function programModuleFile(owner, specifier) {
   const resolveFromOwner = createRequire(join(programRoot, 'packages/host', owner, 'package.json'))
   const file = realpathSync(resolveFromOwner.resolve(specifier))
@@ -97,7 +97,7 @@ const workflowDigests = Object.fromEntries(await Promise.all(ids.map(async id =>
   return [id, sourceTreeDigest({ ...sourceRoots, ...fixedRoots },
     [...paths, ...workflowCompilerInputs, socSource, fileURLToPath(import.meta.url)])]
 })))
-const frameworkInputs = ['platform/plugin/pnpm-lock.yaml', relative(programRoot, sourceTreeDigestFile),
+const frameworkInputs = ['packages/tooling/hep-deploy/platform-support/plugin/pnpm-lock.yaml', relative(programRoot, sourceTreeDigestFile),
   'packages/host/hep-mcp/src/workflow-graph.ts']
 const compositionContracts = ['composition-catalog.ts', 'composition-config.ts', 'composition-contract.ts',
   'composition-definition.ts', 'composition-queries.ts', 'composition-runtime.ts', 'connections.ts', 'json-canonical.ts']
@@ -149,5 +149,5 @@ await mkdir(output, { recursive: true })
 await writeFile(pluginFile, compiled.outputFiles[0].contents)
 const { name, version } = JSON.parse(await readFile(join(directory, 'package.json'), 'utf8'))
 await writeFile(join(output, 'package.json'), JSON.stringify({ type: 'module', name, version }))
-try { await symlink(join(programRoot, 'platform/plugin/node_modules'), join(output, 'node_modules'), 'dir') } catch (error) { if (error.code !== 'EEXIST') throw error }
+try { await symlink(join(programRoot, 'packages/tooling/hep-deploy/platform-support/plugin/node_modules'), join(output, 'node_modules'), 'dir') } catch (error) { if (error.code !== 'EEXIST') throw error }
 process.stdout.write(output + '\n')

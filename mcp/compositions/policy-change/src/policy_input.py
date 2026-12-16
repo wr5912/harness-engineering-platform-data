@@ -193,7 +193,7 @@ async def report_issue(error, node_id, lookup, choice, position, mode, configs, 
         await progress(node_id, status="running", parameterIssue=issue)
 
 
-async def resolve_change(change, position, mode, payload, devices, node_id):
+async def resolve_change(change, position, mode, payload, devices, node_id, *, preview):
     soc = business("policy_soc")
     simple = mode != "changes-array"
     device = [item for item in devices[change["configKind"]] if item.get("deviceId") == change["deviceId"]]
@@ -226,7 +226,8 @@ async def resolve_change(change, position, mode, payload, devices, node_id):
     try:
         validate_fields(fields, body, simple, mode == "aclAdd")
     except FieldError as error:
-        await report_issue(error, node_id, lookup, choice, position, mode, configs, receipt, requested_key)
+        if preview:
+            await report_issue(error, node_id, lookup, choice, position, mode, configs, receipt, requested_key)
         raise
     result = {**change, "payload": body, "policyConfigKey": selected_key}
     return {**result, **{key: device[0][key] for key in ("vendor", "deviceType") if key in device[0]}}
@@ -259,6 +260,6 @@ async def resolve(value, node_id):
     else:
         requested, payload = source, None
     devices = await load_devices(requested, simple)
-    changes = await asyncio.gather(*(resolve_change(change, index, mode, payload, devices, node_id)
+    changes = await asyncio.gather(*(resolve_change(change, index, mode, payload, devices, node_id, preview=value["stop"] == "preview")
                                       for index, change in enumerate(requested)))
     return {**value, "changes": changes}

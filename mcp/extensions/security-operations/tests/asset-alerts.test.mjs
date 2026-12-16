@@ -12,18 +12,18 @@ import { build } from 'esbuild'
 
 async function loadMcpModule(t, native) {
   const program = process.env.HARNESS_PROGRAM_ROOT
-  const plugin = pathToFileURL(join(program, 'platform/plugin/'))
+  const plugin = pathToFileURL(join(program, 'packages/tooling/hep-deploy/platform-support/plugin/'))
   const { managerSources } = await import(pathToFileURL(join(program, 'packages/tooling/hep-deploy/build/runtime-bundles.mts')).href)
   const outdir = await mkdtemp(join(tmpdir(), 'mcp-module-'))
   t.after(() => rm(outdir, { recursive: true, force: true }))
   const outfile = join(outdir, 'index.mjs')
   await symlink(new URL('node_modules', plugin), join(outdir, 'node_modules'), 'dir')
-  const handler = native ? "export { createManagedMcpHandler } from '../../packages/host/hep-mcp/src/managed-composition.ts'"
-    : "export { createMcpHandler } from '../../packages/host/hep-mcp/src/composition-handler.ts'"
+  const handler = native ? "export { createManagedMcpHandler } from './packages/host/hep-mcp/src/managed-composition.ts'"
+    : "export { createMcpHandler } from './packages/host/hep-mcp/src/composition-handler.ts'"
   await build({
     stdin: { contents: [handler,
-      "export { createMcpGatewayFetchHandler } from '../../packages/host/hep-mcp/src/composition-protocol.ts'",
-    ].join('\n'), resolveDir: fileURLToPath(plugin), loader: 'ts' },
+      "export { createMcpGatewayFetchHandler } from './packages/host/hep-mcp/src/composition-protocol.ts'",
+    ].join('\n'), resolveDir: program, loader: 'ts' },
     outfile,
     bundle: true,
     platform: 'node',
@@ -156,8 +156,9 @@ test('SOC 双服务编排在独立与原生适配器中正确编码、校验业�
     try {
       const published = { toolName: 'query_asset_related_alerts', title: '资产相关告警只读查询', description: '', connectionId: 'old-api' }
       const draft = { ...published, flow: 'soc-asset-alerts', connectionId: 'master', alertsConnectionId: 'detect' }
-      const compositionsFile = join(temp, native ? 'platform/mcp-compositions.json' : 'compositions.json')
-      await mkdir(join(temp, 'platform'), { recursive: true })
+      const compositionsFile = join(temp, native ? 'mcp/compositions.json' : 'compositions.json')
+      await mkdir(join(temp, 'mcp'), { recursive: true })
+      if (native) await writeFile(join(temp, 'mcp/manager.json'), '{}')
       await writeFile(compositionsFile, JSON.stringify({ schema_version: '1.0', compositions: [{ id: 'asset-alerts', published, draft }] }))
       const servers = ['master', 'detect', 'old-api'].map(id => ({ id, enabled: true, specUrl: `${baseUrl}/${id}-spec`, authType: 'credential', authHeader: 'X-API-Key', apiKey: 'fixture-soc-key' }))
       const handler = extension => native ? module.createManagedMcpHandler(temp, () => servers, { extension })

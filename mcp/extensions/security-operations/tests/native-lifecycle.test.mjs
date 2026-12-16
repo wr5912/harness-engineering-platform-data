@@ -82,14 +82,14 @@ test('真实 Cordis 和 MCP 原生 HTTP 分组支持不同领域并存及卸载�
   const managedRpc = '@harness-engineering-platform/hep-business-control/managed-rpc'
   const managedRpcSource = platformPluginTypeSources(program)[managedRpc]?.[0]
   assert.ok(managedRpcSource, '生命周期回归需要 H04 管理 RPC 的登记源码')
-  await symlink(join(program, 'platform/plugin/node_modules'), join(temporary, 'node_modules'), 'dir')
+  await symlink(join(program, 'packages/tooling/hep-deploy/platform-support/plugin/node_modules'), join(temporary, 'node_modules'), 'dir')
   const module = join(temporary, 'lib', 'manager.mjs')
   await build({ stdin: { contents: [
-    "export * from '../../packages/host/hep-mcp/src/index.ts'",
-    "export { createPlatformContext } from '../../packages/host/hep-context/src/index.ts'",
+    "export * from './packages/host/hep-mcp/src/index.ts'",
+    "export { createPlatformContext } from './packages/host/hep-context/src/index.ts'",
     "export { managementDispatch } from '@harness-engineering-platform/hep-business-control/runtime-control'",
   ].join('\n'),
-    resolveDir: join(program, 'platform/plugin'), loader: 'ts' },
+    resolveDir: program, loader: 'ts' },
     outfile: module, bundle: true, platform: 'node', format: 'esm', packages: 'external',
     alias: { [managedRpc]: managedRpcSource }, plugins: [managerSources] })
   const manager = await import(pathToFileURL(module).href)

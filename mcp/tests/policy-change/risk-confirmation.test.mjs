@@ -1,17 +1,18 @@
 import assert from 'node:assert/strict'
 import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { resolve } from 'node:path'
 import test from 'node:test'
 
 const root = resolve(import.meta.dirname, '../../..')
-const plugin = resolve(process.env.HARNESS_PROGRAM_ROOT, 'platform/plugin')
-const mcp = resolve(plugin, '../../packages/host/hep-mcp')
+const mcp = resolve(process.env.HARNESS_PROGRAM_ROOT, 'packages/host/hep-mcp')
 const { resolveComposition } = await import(`${mcp}/src/composition-version.ts`)
 const { readCompositions } = await import(`${mcp}/contracts/composition-catalog.ts`)
 const { createMcpHandler } = await import(`${mcp}/src/composition-handler.ts`)
 const { createMcpGatewayFetchHandler } = await import(`${mcp}/src/composition-protocol.ts`)
 const { compositionInput: validateInput } = await import(`${mcp}/src/executor.ts`)
+const { workflowRuns } = await import(`${mcp}/contracts/workflow-runs.ts`)
+const { background } = await import('@harness-engineering-platform/hep-context/background')
 const change = { deviceId: 'fw-test', configKind: 'ACL', operation: 'ADD', payload: { action: 'permit', port: 443 } }
 const report = {
   deviceId: change.deviceId, status: 'HAS_OPT', changeIntroducesHard: false,
@@ -57,7 +58,7 @@ const h3cFields = [
 
 const mcpReceipt = value => ({ content: [{ type: 'text', text: JSON.stringify(value) }] })
 
-function fixture({ risky = true, hard = false, altered = false, noFingerprint = false, previewBlocked = false, previewError, initialStatus = 'DRAFT', fields = [], render = '规则预览', configs = [{ value: 'ACL', inputMode: 'PARAMETERS' }], devices = [{ deviceId: change.deviceId }], controlled = false, missingWorkflow = false, lostApproval = false, approvalBody = { code: 200, success: true }, lostExecute = false, wrongReadbackId = false, changedDraftAtSubmit = false } = {}) {
+function fixture({ risky = true, hard = false, altered = false, noFingerprint = false, previewBlocked = false, previewError, initialStatus = 'DRAFT', fields = [], render = '规则预览', configs = [{ value: 'ACL', inputMode: 'PARAMETERS' }], devices = [{ deviceId: change.deviceId }], controlled = false, missingWorkflow = false, lostApproval = false, approvalBody = { code: 200, success: true }, lostExecute = false, wrongReadbackId = false, changedDraftAtSubmit = false, wrapReceipt = mcpReceipt } = {}) {
   const account = 'svc_mcp_ro', taskNo = 'PDTEST-0123', instanceId = 'workflow-test', approvalId = 'approval-test'
   const runConfig = controlled ? { ...config, options: { autoApproveAndDispatch: true, workflowServiceAccount: account }, connections: { ...config.connections, ...(!missingWorkflow ? { workflow: 'workflow' } : {}) } } : config
   let approvalUsed = false
@@ -79,7 +80,7 @@ function fixture({ risky = true, hard = false, altered = false, noFingerprint = 
       writes.push({ name, args })
       if (approvalBody?.success !== false) { status = 'APPROVED'; approvalUsed = true }
       if (lostApproval) throw new Error('审批回执超时')
-      return mcpReceipt(approvalBody)
+      return wrapReceipt(approvalBody)
     }
     if (['get_ingest_dispatch_dispatchable_devices', 'get_admin_dispatch_task_policy_configs', 'get_admin_dispatch_task_input_fields'].includes(name)) preparation.push({ name, args })
     if (name === 'preview_admin_dispatch_task') {
@@ -115,10 +116,19 @@ function fixture({ risky = true, hard = false, altered = false, noFingerprint = 
       : name === 'submit_admin_dispatch_task' ? (status = 'PENDING_APPROVAL', {})
       : name === 'execute_admin_dispatch_task' ? (status = 'EXECUTING', {})
       : assert.fail(`未预期调用 ${name}`)
-    return mcpReceipt({ code: 200, data: result })
+    return wrapReceipt({ code: 200, data: result })
   }
   const selected = candidate(runConfig, invoke)
-  return { writes, calls, preparation, previews, taskReads, async run(input, validate = true) {
+  return { writes, calls, preparation, previews, taskReads, progress, async storedRun(input, directory) {
+    const { workflow, sourceDigest, contractDigest } = await selected
+    const version = { implementationDigest: sourceDigest, contractDigest }
+    const store = workflowRuns(directory, background)
+    const accepted = await store.start({ config: runConfig, input, catalog, version,
+      compositionId: 'policy-change', executionId: 'policy-validation-test' }, { ...workflow, responseMode: 'complete' },
+    async context => ({ result: await workflow.execute(input, runConfig, context) }),
+    preparation => workflow.prepare(input, runConfig, AbortSignal.timeout(60_000), preparation))
+    return store.read(accepted.run_id)
+  }, async run(input, validate = true) {
     const { workflow } = await selected
     if (validate) input = compositionInput(input)
     const signal = AbortSignal.timeout(60000)
@@ -127,7 +137,10 @@ function fixture({ risky = true, hard = false, altered = false, noFingerprint = 
     let nodeError
     try {
       return await workflow.execute(input, runConfig, { signal, shared, runId: 'test-no-soc', nodeId: 'root', call,
-        map: (items, fn) => Promise.all(items.map(fn)), progress(event) { if (event.error) nodeError = event.error } })
+        map: (items, fn) => Promise.all(items.map(fn)), progress(event) {
+          progress.push({ ...event, node: this.nodeId })
+          if (event.error) nodeError = event.error
+        } })
     } catch (error) {
       if (nodeError) throw new Error(nodeError, { cause: error })
       throw error
@@ -521,9 +534,8 @@ test('同次实时校验可返回必填、枚举和格式证据，仍停在原�
 })
 
 test('策略参数证据随失败运行回执保留，不把预览变成成功', async t => {
-  const directory = mkdtempSync(join(tmpdir(), 'policy-validation-run-'))
-  assert.equal(resolve(directory, '../../compositions/policy-change'), resolve(tmpdir()))
-  t.after(() => rmSync(directory, { recursive: true, force: true }))
+  const directory = await mkdtemp(resolve(tmpdir(), 'policy-validation-run-'))
+  t.after(() => rm(directory, { recursive: true, force: true }))
   const input = { stop: 'preview', changes: { ...h3cValues, positionMode: 'FIRST' } }
   const f = fixture({ fields: h3cFields, risky: false })
   const run = await f.storedRun(input, directory)
@@ -531,8 +543,9 @@ test('策略参数证据随失败运行回执保留，不把预览变成成功',
   assert.equal(run.status, 'failed')
   assert.deepEqual(run.input, input)
   assert.equal(run.result, undefined)
-  assert.match(run.error, /不在当前枚举中：position_mode/u)
+  assert.equal(run.error, 'LFX 流程执行失败，请查看节点进度')
   assert.equal(run.nodes['root/resolve'].status, 'failed')
+  assert.match(run.nodes['root/resolve'].error, /不在当前枚举中：position_mode/u)
   assert.deepEqual(run.nodes['root/resolve'].parameterIssue.allowedValues, ['LAST'])
   assert.equal(run.metrics.requests, 3)
   assert.deepEqual([f.previews, f.writes], [[], []])
