@@ -74,6 +74,36 @@ def verify_frozen(snapshot):
     return evidence
 
 
+def event_entity_identities(entity, rows):
+    ips = [entity.get("ip"), entity.get("value") if entity.get("entity_type") == "ip" else None]
+    hosts = [entity.get("host_name") or entity.get("hostname"), entity.get("value") if entity.get("entity_type") == "hostname" else None]
+    for alias in rows(entity.get("aliases")):
+        if alias.get("type") == "ip":
+            ips.append(alias.get("value"))
+        if alias.get("type") == "hostname":
+            hosts.append(alias.get("value"))
+    for ip in list(filter(readable, ips)) or [None]:
+        for host in list(filter(readable, hosts)) or [None]:
+            yield {"ip": ip, "host_name": host, "asset_id": entity.get("asset_id")}
+
+
+def endpoint_identity(value):
+    identity = {key: value[key] for key in ("asset_id", "host_name", "ip") if isinstance(value.get(key), str) and value[key].strip()}
+    # 保持已登记目标字段的固定顺序，用于生成稳定编号。
+    asset_id = value.get("asset_id")
+    if type(asset_id) is int and 0 < asset_id < 2**53:
+        identity = {"asset_id": str(asset_id), **identity}
+    return identity if identity.get("ip") or identity.get("asset_id") else None
+
+
+def network_observations(graph, edr, rows):
+    for key in ("firewall_sessions", "ids_probe_alerts", "login_sequence"):
+        yield from rows(graph.get(key))
+    for entity in [*rows(edr.get("assets")), *rows(edr.get("entities"))]:
+        for segment in rows(entity.get("activity_segments")):
+            yield from rows(segment.get("network_details"))
+
+
 def observed_endpoints(evidence):
     helper = business("records")
     context = evidence["enriched_context"]
@@ -81,12 +111,8 @@ def observed_endpoints(evidence):
     identities, ports = [], {}
 
     def add(value):
-        identity = {key: value[key] for key in ("asset_id", "host_name", "ip") if isinstance(value.get(key), str) and value[key].strip()}
-        # 保持已登记目标字段的固定顺序，用于生成稳定编号。
-        asset_id = value.get("asset_id")
-        if type(asset_id) is int and 0 < asset_id < 2**53:
-            identity = {"asset_id": str(asset_id), **identity}
-        if identity.get("ip") or identity.get("asset_id"):
+        identity = endpoint_identity(value)
+        if identity is not None:
             identities.append(identity)
 
     def port(ip, number):
@@ -94,16 +120,8 @@ def observed_endpoints(evidence):
             ports.setdefault(ip, set()).add(int(number))
 
     for entity in helper.rows(evidence["event_snapshot"].get("entities")):
-        ips = [entity.get("ip"), entity.get("value") if entity.get("entity_type") == "ip" else None]
-        hosts = [entity.get("host_name") or entity.get("hostname"), entity.get("value") if entity.get("entity_type") == "hostname" else None]
-        for alias in helper.rows(entity.get("aliases")):
-            if alias.get("type") == "ip":
-                ips.append(alias.get("value"))
-            if alias.get("type") == "hostname":
-                hosts.append(alias.get("value"))
-        for ip in list(filter(readable, ips)) or [None]:
-            for host in list(filter(readable, hosts)) or [None]:
-                add({"ip": ip, "host_name": host, "asset_id": entity.get("asset_id")})
+        for value in event_entity_identities(entity, helper.rows):
+            add(value)
     for row in [*helper.rows(asset.get("entities")), *helper.rows(graph.get("related_hosts"))]:
         add({**row, "host_name": row.get("host_name") or row.get("hostname")})
     for hint in helper.rows(graph.get("path_hints")):
@@ -111,11 +129,7 @@ def observed_endpoints(evidence):
             add({"ip": hint.get(f"{side}_ip"), "asset_id": hint.get(f"{side}_asset_id"), "host_name": hint.get(f"{side}_host")})
         for number in helper.array(hint.get("dst_ports")):
             port(hint.get("dst_ip"), number)
-    network = [row for key in ("firewall_sessions", "ids_probe_alerts", "login_sequence") for row in helper.rows(graph.get(key))]
-    for entity in [*helper.rows(edr.get("assets")), *helper.rows(edr.get("entities"))]:
-        for segment in helper.rows(entity.get("activity_segments")):
-            network.extend(helper.rows(segment.get("network_details")))
-    for row in network:
+    for row in network_observations(graph, edr, helper.rows):
         for side in ("source", "destination"):
             ip = row.get(f"{side}_ip")
             if isinstance(ip, str) and ip:

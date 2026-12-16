@@ -93,17 +93,24 @@ function describe(root: string, id: string, path: string | null) {
     closure_digest: closureDigest(base, [source, ...files, ...frozen]) }
 }
 
+function publicationErrors(value: ObjectValue, published: ObjectValue | undefined, hasFrozen: boolean) {
+  if (!published) return []
+  const errors: string[] = []
+  if (published.engine === 'lfx' && !hasFrozen) errors.push('published_asset_missing')
+  if (!value.publishedVersionId) errors.push('published_version_id_missing')
+  if (typeof published.publishedAt !== 'string') errors.push('published_at_missing')
+  return errors
+}
+
 /** 对象元数据独立于包含它的磁盘目录与字节摘要。 */
 function definitionFields(value: ObjectValue, hasSource: boolean, hasFrozen: boolean, id: string) {
-  const errors: string[] = []
-  if (value.id !== id) errors.push('composition_id_mismatch')
   const published = object(value.published) ? value.published : undefined
   const draft = object(value.draft) ? value.draft : undefined
   const config = published ?? draft ?? {}
+  const errors: string[] = []
+  if (value.id !== id) errors.push('composition_id_mismatch')
   if (!hasSource && (draft || !hasFrozen)) errors.push('runtime_source_missing')
-  if (published?.engine === 'lfx' && !hasFrozen) errors.push('published_asset_missing')
-  if (published && !value.publishedVersionId) errors.push('published_version_id_missing')
-  if (published && typeof published.publishedAt !== 'string') errors.push('published_at_missing')
+  errors.push(...publicationErrors(value, published, hasFrozen))
   const defaultEffect = config.readonly === true ? 'read_only' : config.readonly === false ? 'write' : 'unknown'
   return { status: published ? 'published' : draft ? 'draft' : 'registered', registered: true,
     published: Boolean(published), draft: Boolean(draft), published_version_id: value.publishedVersionId ?? null,
