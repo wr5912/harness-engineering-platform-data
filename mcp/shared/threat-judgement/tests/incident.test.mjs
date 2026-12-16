@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import test from 'node:test'
 import { readCompositions } from '../../../../../../harness-engineering-platform/packages/host/hep-mcp/contracts/composition-catalog.ts'
+import { createCompositionProviderRegistry } from '../../../../../../harness-engineering-platform/packages/host/hep-mcp/src/composition-providers.ts'
 import { resolveComposition } from '../../../../../../harness-engineering-platform/packages/host/hep-mcp/src/composition-version.ts'
 import { evidenceReferences, pythonFixture } from './python-fixture.mjs'
 
@@ -69,11 +70,23 @@ const lfxTest = { skip: !process.env.HEP_LFX_PYTHON, timeout: 90_000 }
 function publishedRunner(soc, progress = () => {}, callerModel) {
   const root = fileURLToPath(new URL('../../../..', import.meta.url))
   const { catalog } = readCompositions(join(root, 'mcp/compositions.json'))
+  const configurations = new Map(['threat-evidence', 'threat-judgement-submit'].map(id =>
+    [id, catalog.compositions.find(entry => entry.id === id).published]))
+  const provider = configurations.get('threat-evidence').provider
+  assert.deepEqual(configurations.get('threat-judgement-submit').provider, provider)
+  const providers = createCompositionProviderRegistry('threat-judgement-offline-fixture')
+  providers.register({
+    ...provider,
+    contractVersion: 1,
+    ownerId: 'threat-judgement-offline-fixture',
+    lfxWorkflows: [...configurations.keys()],
+    runtime: { lfxAdapter: soc },
+  })
   const terminal = new Map()
   const signal = AbortSignal.timeout(80_000)
   return async (id, input, inputArtifact, sessionScoped = true) => {
-    const { published } = catalog.compositions.find(entry => entry.id === id)
-    const { config, workflow } = await resolveComposition(root, published, catalog, { lfxAdapter: soc }, { candidate: true, publishing: true })
+    const { config, workflow } = await resolveComposition(root, configurations.get(id), catalog,
+      { providerSnapshot: providers.snapshot }, { published: true })
     const runId = 'run-' + randomUUID()
     const staged = [], failures = []
     const context = {

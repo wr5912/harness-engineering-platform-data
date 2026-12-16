@@ -11,8 +11,10 @@ const noSoc = { lfxAdapter: async () => assert.fail('解析冻结合同时不访
 test('取证和提交的纯 Python 冻结候选共同支持精简研判及单字段修正', async () => {
   const { catalog } = readCompositions(`${root}/mcp/compositions.json`)
   const entries = ['threat-evidence', 'threat-judgement-submit'].map(id => catalog.compositions.find(entry => entry.id === id))
-  const [prepare, submit] = await Promise.all(entries.map(({ draft, published }) =>
-    resolveComposition(root, draft ?? published, catalog, noSoc, { candidate: true, publishing: true })))
+  const [prepare, submit] = await Promise.all(entries.map(({ draft, published }) => {
+    const { provider: _provider, ...candidate } = draft ?? published
+    return resolveComposition(root, candidate, catalog, noSoc, { candidate: true, publishing: true })
+  }))
   assert.equal(prepare.config.toolName, 'prepare_threat_evidence')
   assert.equal(submit.config.toolName, 'submit_threat_judgement')
   assert.doesNotThrow(() => validateCompositionValue(prepare.contract, 'input', { incident_id: 'INC-20261010-000001' }))
