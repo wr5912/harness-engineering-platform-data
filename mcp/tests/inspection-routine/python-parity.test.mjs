@@ -74,7 +74,7 @@ const load = file => import(pathToFileURL(join(program, 'packages/host/hep-mcp',
 
 async function candidateWorkspace(t) {
   const [{ readCompositions, publishCompositionVersion }, { loadFrozenLfxBundle }, { persistLfxBundle },
-    { persistCompositionCandidate, resolveComposition }, { validateCompositionValue }] = await Promise.all([
+    { prepareCompositionCandidate, resolveComposition }, { validateCompositionValue }] = await Promise.all([
     load('contracts/composition-catalog.ts'), load('contracts/lfx-frozen-assets.ts'), load('src/lfx-assets.ts'),
     load('src/composition-version.ts'), load('contracts/composition-contract.ts'),
   ])
@@ -99,7 +99,7 @@ async function candidateWorkspace(t) {
   const template = 'mcp/shared/security-report-acceptance/inspection-template.generated.json'
   mkdirSync(join(root, 'mcp/shared/security-report-acceptance'))
   cpSync(join(assetRoot, template), join(root, template))
-  return { root, historical, catalog, persistCompositionCandidate, publishCompositionVersion, resolveComposition, validateCompositionValue }
+  return { root, historical, catalog, prepareCompositionCandidate, publishCompositionVersion, resolveComposition, validateCompositionValue }
 }
 
 const withoutObservations = value => {
@@ -156,7 +156,7 @@ async function freezeCandidates(state) {
     assert.equal(candidate.bundle.schemaVersion, 2)
     assert.equal(candidate.bundle.typescript, undefined)
     assert.ok(Object.keys(candidate.bundle.modules).length >= 4)
-    state.persistCompositionCandidate(state.root, candidate, state.catalog)
+    state.prepareCompositionCandidate(state.root, candidate, state.catalog)
     state.publishCompositionVersion(entry, candidate.config)
     published.set(id, entry.publishedVersionId)
     candidates.set(id, { config: entry.published, versionId: entry.publishedVersionId, bundle: candidate.bundle })
