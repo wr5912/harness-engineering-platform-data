@@ -1,5 +1,29 @@
 {
   "id": "emergency-action",
+  "published": {
+    "toolName": "emergency_action",
+    "title": "应急动作",
+    "description": "应急动作固定流程：发现动作与执行点，归一化用户目标和参数；EDR或多设备候选返回选择并等待用户选择；按授权真实预览、仅创建任务或执行，并查询原请求",
+    "connectionId": "platform-compositions",
+    "readonly": false,
+    "implementation": "df8d6b51bb4eb42de2ac74c794ae216285a58729f1279598dbeafbf06fddc921",
+    "workflow": "emergency-action",
+    "connections": {
+      "ingest": "ai-soc-ingest",
+      "response": "ai-soc-response"
+    },
+    "provider": {
+      "namespace": "security-operations",
+      "id": "security-operations-compositions",
+      "version": "sha256:ff9ca7d7f761e0a09d5729285d8def72071658a8594ec6db0e08ba03e365c836",
+      "sourceDigest": "ff9ca7d7f761e0a09d5729285d8def72071658a8594ec6db0e08ba03e365c836"
+    },
+    "kind": "workflow",
+    "engine": "lfx",
+    "flowDigest": "c8932a075b6c74ad8fb4001171248aad34ab42ab347197b1e9f60a69683da6f1",
+    "publishedAt": "2026-12-16T22:39:54.748Z"
+  },
+  "publishedVersionId": "ea35e09b3ef462f95c3b6fe94484d9ae996ab8db73f8d155cb31f3a4514cb117",
   "versions": [
     {
       "versionId": "43a03bc99cd871342d1d377c4ea1c38684e2851bb8d7b21d6129f881b98f8ef0",
@@ -84,24 +108,33 @@
         "flowDigest": "16008c05b3978f46b9fa5b22283d8aca52be2be732bae33c9a5c598d498222d3"
       },
       "implementationDigest": "f4e1d90d91fda96b068080a6d9fcea737d2dc08eb2253c242b25b53a88d47ec8"
-    }
-  ],
-  "published": {
-    "toolName": "emergency_action",
-    "title": "应急动作",
-    "description": "应急动作固定流程：发现动作与执行点，归一化用户目标和参数；EDR或多设备候选返回选择并等待用户选择；按授权真实预览、仅创建任务或执行，并查询原请求",
-    "connectionId": "platform-compositions",
-    "readonly": false,
-    "implementation": "f4e1d90d91fda96b068080a6d9fcea737d2dc08eb2253c242b25b53a88d47ec8",
-    "workflow": "emergency-action",
-    "connections": {
-      "ingest": "ai-soc-ingest",
-      "response": "ai-soc-response"
     },
-    "kind": "workflow",
-    "engine": "lfx",
-    "flowDigest": "16008c05b3978f46b9fa5b22283d8aca52be2be732bae33c9a5c598d498222d3",
-    "publishedAt": "2026-11-11T01:58:16.875Z"
-  },
-  "publishedVersionId": "cfec7bb0e085588582800101a7e157e3a3781fcfbdb11c99cf83b17df699ee95"
+    {
+      "versionId": "ea35e09b3ef462f95c3b6fe94484d9ae996ab8db73f8d155cb31f3a4514cb117",
+      "publishedAt": "2026-12-16T22:39:54.748Z",
+      "config": {
+        "toolName": "emergency_action",
+        "title": "应急动作",
+        "description": "应急动作固定流程：发现动作与执行点，归一化用户目标和参数；EDR或多设备候选返回选择并等待用户选择；按授权真实预览、仅创建任务或执行，并查询原请求",
+        "connectionId": "platform-compositions",
+        "readonly": false,
+        "implementation": "df8d6b51bb4eb42de2ac74c794ae216285a58729f1279598dbeafbf06fddc921",
+        "workflow": "emergency-action",
+        "connections": {
+          "ingest": "ai-soc-ingest",
+          "response": "ai-soc-response"
+        },
+        "provider": {
+          "namespace": "security-operations",
+          "id": "security-operations-compositions",
+          "version": "sha256:ff9ca7d7f761e0a09d5729285d8def72071658a8594ec6db0e08ba03e365c836",
+          "sourceDigest": "ff9ca7d7f761e0a09d5729285d8def72071658a8594ec6db0e08ba03e365c836"
+        },
+        "kind": "workflow",
+        "engine": "lfx",
+        "flowDigest": "c8932a075b6c74ad8fb4001171248aad34ab42ab347197b1e9f60a69683da6f1"
+      },
+      "implementationDigest": "df8d6b51bb4eb42de2ac74c794ae216285a58729f1279598dbeafbf06fddc921"
+    }
+  ]
 }

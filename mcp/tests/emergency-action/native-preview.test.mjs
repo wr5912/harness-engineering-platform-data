@@ -7,8 +7,8 @@ import test from 'node:test'
 const root = fileURLToPath(new URL('../../..', import.meta.url))
 const program = process.env.HARNESS_PROGRAM_ROOT ?? fileURLToPath(new URL('../../../../../harness-engineering-platform', import.meta.url))
 const host = path => import(pathToFileURL(join(program, 'packages/host/hep-mcp', path)).href)
-const [{ readCompositions }, { resolveComposition }] = await Promise.all([
-  host('contracts/composition-catalog.ts'), host('src/composition-version.ts'),
+const [{ readCompositions }, { resolveComposition }, { createCompositionProviderRegistry }] = await Promise.all([
+  host('contracts/composition-catalog.ts'), host('src/composition-version.ts'), host('src/composition-providers.ts'),
 ])
 const { catalog } = readCompositions(join(root, 'mcp/compositions.json'))
 const { published } = catalog.compositions.find(item => item.id === 'emergency-action')
@@ -31,7 +31,16 @@ function fixture(targets) {
 }
 
 async function run({ adapter }, stop) {
-  const { config, workflow } = await resolveComposition(root, published, catalog, { lfxAdapter: adapter }, { candidate: true, publishing: true })
+  const providers = createCompositionProviderRegistry('emergency-preview-offline-fixture')
+  providers.register({
+    ...published.provider,
+    contractVersion: 1,
+    ownerId: 'emergency-preview-offline-fixture',
+    lfxWorkflows: [published.workflow],
+    runtime: { lfxAdapter: adapter },
+  })
+  const { config, workflow } = await resolveComposition(root, published, catalog,
+    { providerSnapshot: providers.snapshot }, { published: true })
   const input = { actionKey: 'fixture-readiness', deviceId: 'fixture-device', params: {}, stop }
   const signal = AbortSignal.timeout(30_000)
   const context = { runId: 'run-' + randomUUID(), nodeId: 'root', sessionScoped: true, signal, call: fn => fn(), progress() {} }
