@@ -1,5 +1,31 @@
 {
   "id": "troubleshooting-device-offline",
+  "published": {
+    "toolName": "diagnose_device_offline",
+    "title": "设备不在线排查",
+    "description": "逐轮设备可用性诊断：紧凑首屏与统一结论；五类部分失败分存（failed/unavailable/notExecuted/noData/unknownEvidence）；提议独立预算收口；建议落到责任方。只读，不探测、不写配置、不处置。",
+    "connectionId": "platform-compositions",
+    "readonly": true,
+    "implementation": "6ee61284b9329b0f906f8bc2dc9d983d602371edb2a7bf7ba8f4c481e9ad9118",
+    "workflow": "troubleshooting-device-offline",
+    "connections": {
+      "detect": "ai-soc-detect",
+      "graph": "ai-soc-graph",
+      "ingest": "ai-soc-ingest",
+      "master": "ai-soc-master"
+    },
+    "provider": {
+      "namespace": "security-operations",
+      "id": "security-operations-compositions",
+      "version": "sha256:ff9ca7d7f761e0a09d5729285d8def72071658a8594ec6db0e08ba03e365c836",
+      "sourceDigest": "ff9ca7d7f761e0a09d5729285d8def72071658a8594ec6db0e08ba03e365c836"
+    },
+    "kind": "workflow",
+    "engine": "lfx",
+    "flowDigest": "b8573b4c4373ccd9b5bc13b85d169dd69682de74e35b583e0cd403de0bd4c424",
+    "publishedAt": "2026-12-16T21:14:38.141Z"
+  },
+  "publishedVersionId": "00608d8e11238d7b3a49c3000caac30b3ba7e31b4656cc5b6d694501fee303fd",
   "versions": [
     {
       "versionId": "38dc510933a7f4ae21d1b98c9fba6664e70b3b2760cf5c72f4978fd6b60be23e",
@@ -1564,26 +1590,35 @@
         "flowDigest": "4c810d815a9a623b7bc0e94ebcc4d44169d8443661e6ffefdd749ac010a54922"
       },
       "implementationDigest": "eb96939f3a8d0272b578a37efeff3ca4e09b89b75fa0cb556dea3ba48fe21ace"
-    }
-  ],
-  "published": {
-    "toolName": "diagnose_device_offline",
-    "title": "设备不在线排查",
-    "description": "逐轮设备可用性诊断：紧凑首屏与统一结论；五类部分失败分存（failed/unavailable/notExecuted/noData/unknownEvidence）；提议独立预算收口；建议落到责任方。只读，不探测、不写配置、不处置。",
-    "connectionId": "platform-compositions",
-    "readonly": true,
-    "implementation": "eb96939f3a8d0272b578a37efeff3ca4e09b89b75fa0cb556dea3ba48fe21ace",
-    "workflow": "troubleshooting-device-offline",
-    "connections": {
-      "detect": "ai-soc-detect",
-      "graph": "ai-soc-graph",
-      "ingest": "ai-soc-ingest",
-      "master": "ai-soc-master"
     },
-    "kind": "workflow",
-    "engine": "lfx",
-    "flowDigest": "4c810d815a9a623b7bc0e94ebcc4d44169d8443661e6ffefdd749ac010a54922",
-    "publishedAt": "2026-12-02T08:27:16.599Z"
-  },
-  "publishedVersionId": "9c358d623fe9f73311c441c833ea432bacbdba53fce3171f377f2e0f684ac739"
+    {
+      "versionId": "00608d8e11238d7b3a49c3000caac30b3ba7e31b4656cc5b6d694501fee303fd",
+      "publishedAt": "2026-12-16T21:14:38.141Z",
+      "config": {
+        "toolName": "diagnose_device_offline",
+        "title": "设备不在线排查",
+        "description": "逐轮设备可用性诊断：紧凑首屏与统一结论；五类部分失败分存（failed/unavailable/notExecuted/noData/unknownEvidence）；提议独立预算收口；建议落到责任方。只读，不探测、不写配置、不处置。",
+        "connectionId": "platform-compositions",
+        "readonly": true,
+        "implementation": "6ee61284b9329b0f906f8bc2dc9d983d602371edb2a7bf7ba8f4c481e9ad9118",
+        "workflow": "troubleshooting-device-offline",
+        "connections": {
+          "detect": "ai-soc-detect",
+          "graph": "ai-soc-graph",
+          "ingest": "ai-soc-ingest",
+          "master": "ai-soc-master"
+        },
+        "provider": {
+          "namespace": "security-operations",
+          "id": "security-operations-compositions",
+          "version": "sha256:ff9ca7d7f761e0a09d5729285d8def72071658a8594ec6db0e08ba03e365c836",
+          "sourceDigest": "ff9ca7d7f761e0a09d5729285d8def72071658a8594ec6db0e08ba03e365c836"
+        },
+        "kind": "workflow",
+        "engine": "lfx",
+        "flowDigest": "b8573b4c4373ccd9b5bc13b85d169dd69682de74e35b583e0cd403de0bd4c424"
+      },
+      "implementationDigest": "6ee61284b9329b0f906f8bc2dc9d983d602371edb2a7bf7ba8f4c481e9ad9118"
+    }
+  ]
 }
