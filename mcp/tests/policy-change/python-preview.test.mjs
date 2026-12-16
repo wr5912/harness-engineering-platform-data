@@ -10,8 +10,8 @@ const python = process.env.HEP_LFX_PYTHON
 
 async function runPreview(positionMode) {
   const load = path => import(pathToFileURL(resolve(program, 'packages/host/hep-mcp', path)).href)
-  const [{ readCompositions }, { resolveComposition }, { validateCompositionValue }] = await Promise.all([
-    load('contracts/composition-catalog.ts'), load('src/composition-version.ts'), load('contracts/composition-contract.ts'),
+  const [{ readCompositions }, { resolveComposition }, { validateCompositionValue }, { createCompositionProviderRegistry }] = await Promise.all([
+    load('contracts/composition-catalog.ts'), load('src/composition-version.ts'), load('contracts/composition-contract.ts'), load('src/composition-providers.ts'),
   ])
   const { catalog } = readCompositions(resolve(root, 'mcp/compositions.json'))
   const entry = catalog.compositions.find(item => item.id === 'policy-change')
@@ -32,8 +32,16 @@ async function runPreview(positionMode) {
     return { code: 200, data: responses[operation] }
   }
   invoke.fingerprint = connection => `fixture-${connection}`
-  const config = { ...entry.published, flowDigest: undefined }
-  const { workflow, contract } = await resolveComposition(root, config, catalog, { lfxAdapter: invoke }, { candidate: true })
+  const providers = createCompositionProviderRegistry('policy-preview-offline-fixture')
+  providers.register({
+    ...entry.published.provider,
+    contractVersion: 1,
+    ownerId: 'policy-preview-offline-fixture',
+    lfxWorkflows: [entry.published.workflow],
+    runtime: { lfxAdapter: invoke },
+  })
+  const { config, workflow, contract } = await resolveComposition(root, entry.published, catalog,
+    { providerSnapshot: providers.snapshot }, { published: true })
   const input = validateCompositionValue(contract, 'input', { stop: 'preview', changes: { deviceId: 'fixture-device',
     sourceAddresses: ['192.0.2.2'], destinationAddresses: ['198.51.100.3'], protocol: 'tcp', destinationPort: 443,
     enabled: '1', action: 'permit', bindingScope: 'global', direction: 'inbound', positionMode,
@@ -47,7 +55,7 @@ async function runPreview(positionMode) {
   return { run: () => workflow.execute(input, config, context), calls, events }
 }
 
-test('Python 策略候选按实时目录核对预览与字段反馈', { skip: !python || !existsSync(python), timeout: 90_000 }, async () => {
+test('Python 策略固定版按实时目录核对预览与字段反馈', { skip: !python || !existsSync(python), timeout: 90_000 }, async () => {
   const allowed = await runPreview('FIRST')
   const result = await allowed.run()
   assert.equal(result.stage, 'preview')

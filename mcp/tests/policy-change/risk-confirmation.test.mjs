@@ -12,6 +12,7 @@ const { resolveComposition } = await import(`${mcp}/src/composition-version.ts`)
 const { readCompositions } = await import(`${mcp}/contracts/composition-catalog.ts`)
 const { createMcpHandler } = await import(`${mcp}/src/composition-handler.ts`)
 const { createMcpGatewayFetchHandler } = await import(`${mcp}/src/composition-protocol.ts`)
+const { createCompositionProviderRegistry } = await import(`${mcp}/src/composition-providers.ts`)
 const { compositionInput: validateInput } = await import(`${mcp}/src/executor.ts`)
 const { workflowRuns } = await import(`${mcp}/contracts/workflow-runs.ts`)
 const requireFromProgram = createRequire(resolve(process.env.HARNESS_PROGRAM_ROOT, 'package.json'))
@@ -177,7 +178,15 @@ test('本地 MCP tools/list 公布已发布版本的 changes 地址形式及原�
   await writeFile(compositionsFile, JSON.stringify({ schema_version: '2.0', compositions: [
     { id: entry.id, path: 'compositions/policy-change/composition.json' },
   ] }))
-  const handler = createMcpHandler(isolated, { servers: () => [], extension: { lfxAdapter: noSoc }, compositionsFile })
+  const providers = createCompositionProviderRegistry('policy-list-offline-fixture')
+  providers.register({
+    ...entry.published.provider,
+    contractVersion: 1,
+    ownerId: 'policy-list-offline-fixture',
+    lfxWorkflows: [entry.published.workflow],
+    runtime: { lfxAdapter: noSoc },
+  })
+  const handler = createMcpHandler(isolated, { servers: () => [], extension: { providerSnapshot: providers.snapshot }, compositionsFile })
   const gateway = createMcpGatewayFetchHandler(isolated, (action, ...args) => {
     assert.equal(action, 'compositionTools')
     return handler(action, ...args)
