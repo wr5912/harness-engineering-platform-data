@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import test from 'node:test'
@@ -15,6 +14,13 @@ const vulnerabilities = 'inspection-vulnerabilities'
 const routine = 'inspection-routine'
 const deep = 'inspection-deep'
 const ids = [baseline, reachability, vulnerabilities, routine, deep]
+const previousVersions = new Map([
+  [baseline, 'e4dd7c70914257a879a856491fbcade4deb9aa5ee1bbdcde7cc9bd517e0306d3'],
+  [reachability, 'f01d952b24d7125d801379765f06a0cb34ee88243fbea4ed184a241575161886'],
+  [vulnerabilities, 'b50fc27c711b4ea910da3bf043fb874422662e787c25b89f976096ca7cd28ed7'],
+  [routine, 'e62786d46fdfc3ec44c79d6de4159d19cce093a83fa9980828a8649f26dbafb7'],
+  [deep, '165c57cf45efa2f494e8f6b749d55e56a01e0247d349afe0b50d1a6117b26866'],
+])
 const firstAsset = { assetId: 1001, ip: '192.0.2.41', hostname: '巡检样机甲', assetType: 'host', online: 'online' }
 const secondAsset = { assetId: 1002, ip: '192.0.2.42', hostname: '巡检样机乙', assetType: 'host', online: 'offline' }
 const assets = new Map([firstAsset, secondAsset].map(item => [item.assetId, item]))
@@ -73,23 +79,30 @@ function sourceFixture({ noRules = false, blocked, mode = 'findings', readFailur
 const load = file => import(pathToFileURL(join(program, 'packages/host/hep-mcp', file)).href)
 
 async function candidateWorkspace(t) {
-  const [{ readCompositions, publishCompositionVersion }, { loadFrozenLfxBundle }, { persistLfxBundle },
+  const [{ activateCompositionCatalog, readCompositions, publishCompositionVersion, writeCompositions },
+    { loadFrozenLfxBundle }, { persistLfxBundle, lfxDependencies }, { workspaceScratchDirectory },
     { prepareCompositionCandidate, resolveComposition }, { validateCompositionValue }] = await Promise.all([
     load('contracts/composition-catalog.ts'), load('contracts/lfx-frozen-assets.ts'), load('src/lfx-assets.ts'),
+    import(pathToFileURL(join(program, 'packages/host/hep-context/contracts/paths.ts')).href),
     load('src/composition-version.ts'), load('contracts/composition-contract.ts'),
   ])
   const source = readCompositions(join(assetRoot, 'mcp/compositions.json'))
   const catalog = { ...source.catalog, compositions: source.catalog.compositions.filter(item => ids.includes(item.id)) }
   assert.equal(catalog.compositions.length, ids.length)
-  const root = mkdtempSync(join(tmpdir(), 'lfx-inspection-python-'))
+  const root = mkdtempSync(join(workspaceScratchDirectory(assetRoot, 'work'), 'test-lfx-inspection-python-'))
   t.after(() => rmSync(root, { recursive: true, force: true }))
   const historical = new Map()
   for (const entry of catalog.compositions) {
-    const config = entry.published
+    const previous = entry.versions?.find(item => item.versionId === previousVersions.get(entry.id))
+    assert.ok(previous, '须保留迁移前经过确认的巡检版本')
+    const config = previous.config
+    entry.published = { ...config, publishedAt: previous.publishedAt }
+    entry.publishedVersionId = previous.versionId
     const bundle = loadFrozenLfxBundle(assetRoot, config.workflow, config.flowDigest, source.catalog)
     const digest = persistLfxBundle(root, config.workflow, bundle, catalog)
     assert.equal(digest, config.flowDigest)
-    if (bundle.typescript) historical.set(entry.id, { config, path: join(root, 'mcp/compositions', config.workflow, 'versions', digest, 'bundle.json') })
+    assert.ok(bundle.typescript, '对照须执行迁移前的冻结实现')
+    historical.set(entry.id, { config, path: join(root, 'mcp/compositions', config.workflow, 'versions', digest, 'bundle.json') })
     const directory = join(root, 'mcp/compositions', config.workflow)
     cpSync(join(assetRoot, 'mcp/compositions', config.workflow, 'flow.json'), join(directory, 'flow.json'))
     cpSync(join(assetRoot, 'mcp/compositions', config.workflow, 'src'), join(directory, 'src'), { recursive: true })
@@ -99,7 +112,11 @@ async function candidateWorkspace(t) {
   const template = 'mcp/shared/security-report-acceptance/inspection-template.generated.json'
   mkdirSync(join(root, 'mcp/shared/security-report-acceptance'))
   cpSync(join(assetRoot, template), join(root, template))
-  return { root, historical, catalog, prepareCompositionCandidate, publishCompositionVersion, resolveComposition, validateCompositionValue }
+  const catalogFile = join(root, 'mcp/compositions.json')
+  writeFileSync(catalogFile, JSON.stringify({ schema_version: '2.0', compositions: [] }))
+  const { revision } = writeCompositions(catalogFile, catalog, readCompositions(catalogFile).revision)
+  return { root, historical, catalog, catalogFile, revision, activateCompositionCatalog, readCompositions, lfxDependencies,
+    prepareCompositionCandidate, publishCompositionVersion, resolveComposition, validateCompositionValue }
 }
 
 const withoutObservations = value => {
@@ -211,7 +228,21 @@ test('五项巡检按纯 Python 子版本冻结，原生执行保留同 Run 范�
   timeout: 180_000, skip: !process.env.HEP_LFX_PYTHON,
 }, async t => {
   const state = await candidateWorkspace(t)
+  const previous = structuredClone(state.catalog)
   const candidates = await freezeCandidates(state)
+  const partialPublication = structuredClone(state.catalog)
+  const earlierDeep = previous.compositions.find(entry => entry.id === deep)
+  const currentDeep = partialPublication.compositions.find(entry => entry.id === deep)
+  currentDeep.publishedVersionId = earlierDeep.publishedVersionId
+  currentDeep.published = earlierDeep.published
+  const dependencies = config => state.lfxDependencies(state.root, config)
+  assert.throws(() => state.activateCompositionCatalog(state.catalogFile, partialPublication, state.revision, dependencies), /未发布所选版本/)
+  assert.equal(state.readCompositions(state.catalogFile).revision, state.revision)
+  const saved = state.activateCompositionCatalog(state.catalogFile, state.catalog, state.revision, dependencies)
+  const reread = state.readCompositions(state.catalogFile)
+  assert.equal(reread.revision, saved.revision)
+  assert.deepEqual(reread.catalog.compositions.map(entry => [entry.id, entry.publishedVersionId]),
+    state.catalog.compositions.map(entry => [entry.id, candidates.get(entry.id).versionId]))
   const input = { scope: { assetIds: [...assets.keys()] } }
   for (const [id, { config }] of candidates) {
     const after = await execute(state, config, input)
