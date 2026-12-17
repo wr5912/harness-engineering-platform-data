@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import test from 'node:test'
-import policySchema from '../../compositions/xx-device-policy/assets/policy-schema.json' with { type: 'json' }
-import contract from '../../compositions/xx-device-policy/assets/real-tool-contract.json' with { type: 'json' }
+import policySchema from '../../compositions/xx-device-policy/src/assets/policy-schema.json' with { type: 'json' }
+import contract from '../../compositions/xx-device-policy/src/assets/real-tool-contract.json' with { type: 'json' }
 
 const sourceText = await readFile(new URL('../../compositions/xx-device-policy/src/index.ts', import.meta.url), 'utf8')
 const flow = JSON.parse(await readFile(new URL('../../compositions/xx-device-policy/flow.json', import.meta.url), 'utf8'))

@@ -1,6 +1,6 @@
 import { api, prepare as prepareSoc, type Soc } from '@harness-platform/mcp/action-api'
-import commandMap from '../assets/command-map.json' with { type: 'json' }
-import realToolContract from '../assets/real-tool-contract.json' with { type: 'json' }
+import commandMap from './assets/command-map.json' with { type: 'json' }
+import realToolContract from './assets/real-tool-contract.json' with { type: 'json' }
 
 type Stop = 'preview' | 'apply'
 type Input = { hostIp: string; commandid: string; stop: Stop }
