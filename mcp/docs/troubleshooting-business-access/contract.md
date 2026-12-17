@@ -36,7 +36,7 @@
 
 ## 验证
 
-先运行[离线合同回归](../../compositions/troubleshooting-business-access/tests/README.md)，再经平台保存、dry、发布并回读固定执行包。dry 无上游请求，不证明真实运行。装载与业务验收以目标实例新会话调用的版本、同 Run 明细和实际报告为准。
+先运行[离线合同回归](../../tests/troubleshooting-business-access/README.md)，再经平台保存、dry、发布并回读固定执行包。dry 无上游请求，不证明真实运行。装载与业务验收以目标实例新会话调用的版本、同 Run 明细和实际报告为准。
 ## 证据、报告与公开依赖
 
 只调用已发现的资产、SOC状态、固定快照告警及配置路径只读操作。告警页覆盖不足或合同不明保留partial及原错误，零告警不判无故障；配置模型UNKNOWN/NO_DATA不被reachable=false覆盖，也不作为源端连接实测。每项保留来源服务/操作、查询起止、原回执及本Run/node引用；源观测和时区缺失保持unknown，不拿查询时间或evaluatedAt补观测。敏感键值脱敏。
@@ -47,7 +47,7 @@
 
 ## 构建交接与验证状态
 
-[合同测试](<../../compositions/troubleshooting-business-access/tests/README.md>)核对冻结、只读边界、进度异常、分支闭包、汇总、HTML安全及中文条件标签；共享判据测试还核对时间分离、六态、冲突相关性、真实schema参数范围和未知执行不重发，业务场景回归禁止网络。历史[管理回执](<management-receipts.json>)与当前本地未保存草稿分别解释，不能把历史dry视为当前草稿。
+[合同测试](<../../tests/troubleshooting-business-access/README.md>)核对冻结、只读边界、进度异常、分支闭包、汇总、HTML安全及中文条件标签；共享判据测试还核对时间分离、六态、冲突相关性、真实schema参数范围和未知执行不重发，业务场景回归禁止网络。历史[管理回执](<management-receipts.json>)与当前本地未保存草稿分别解释，不能把历史dry视为当前草稿。
 
 运行时公开共享依赖包括 MCP action-api.ts、按摘要装载的业务报告文档与故障分析模块，以及平台 workflow/LFX 桥，不导入兄弟包私有实现。HTML 使用公共报告组件及带摘要的受信脚本；原始完整事实另存 details 产物，HTML 折叠区采用脱敏投影。唯一可编辑流程及组件源码分别位于本包 flow.json 和 src/index.ts，构建版本不是第二份编辑来源。
 

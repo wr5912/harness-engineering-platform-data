@@ -4,4 +4,4 @@
 
 - [定义](../../compositions/asset-discovery/composition.json) · [原生流程](../../compositions/asset-discovery/flow.json) · [输入、业务状态与产物实现](../../compositions/asset-discovery/src/index.ts)
 - [MCP 对接与发布验收](contract.md)
-- [组件离线回归](../../compositions/asset-discovery/tests/discovery.test.mjs) · [原生 Run 与 MCP 传输回归](../../compositions/asset-discovery/tests/discovery-native.offline.test.mjs) · [官方 LFX 图回归](../../compositions/asset-discovery/tests/test_lfx.py)
+- [组件离线回归](../../tests/asset-discovery/discovery.test.mjs) · [原生 Run 与 MCP 传输回归](../../tests/asset-discovery/discovery-native.offline.test.mjs) · [官方 LFX 图回归](../../tests/asset-discovery/test_asset_discovery_lfx.py)

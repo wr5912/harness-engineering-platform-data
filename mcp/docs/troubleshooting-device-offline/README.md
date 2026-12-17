@@ -7,4 +7,4 @@
 - [包内TS组件与输入Schema](<../../compositions/troubleshooting-device-offline/src/index.ts>)
 - [输入、证据与执行边界](<contract.md>)
 - [管理保存与dry真实回执](<management-receipts.json>)
-- [组件与静态合同测试](<../../compositions/troubleshooting-device-offline/tests/README.md>)
+- [组件与静态合同测试](<../../tests/troubleshooting-device-offline/README.md>)

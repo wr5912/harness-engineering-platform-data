@@ -7,4 +7,4 @@
 - [唯一指令映射](../../compositions/xx-device-command/assets/command-map.json)
 - [真实工具合同占位](../../compositions/xx-device-command/assets/real-tool-contract.json)
 - [历史离线夹具（不进入正式执行路径）](../../compositions/xx-device-command/assets/fixtures.json)
-- [真实骨架静态检查](../../compositions/xx-device-command/tests/基础工厂测试.mjs)
+- [真实骨架静态检查](../../tests/xx-device-command/基础工厂测试.mjs)

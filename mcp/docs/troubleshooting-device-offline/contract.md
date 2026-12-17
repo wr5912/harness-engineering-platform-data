@@ -30,7 +30,7 @@ Python只使用公开HepInput/HepBatch、原生条件端口及`component(name,pa
 
 `report` 和 `chat` 通过[本包的固定业务派生制品](../../shared/fault-report-v3/README.md)使用同一个业务模板，展示同一 Run 的对象、状态、缺口、证据与复验；`details` 保留完整事实。`incomplete` 不表示恢复。查原进度或原报告不重跑；不主动 TCP/ICMP/HTTP、扫描、修复、写配置、重启或调用 Java 旧服务。
 
-运行时公开共享依赖包括 MCP action-api.ts、按摘要装载的业务报告文档与故障分析模块，以及平台 workflow/LFX 桥，不导入兄弟包私有模块。组件测试见[测试说明](<../../compositions/troubleshooting-device-offline/tests/README.md>)，仅替换 SOC 外部边界。HTML 使用公共报告组件及带摘要的受信脚本；原始完整事实另存 details 产物，HTML 折叠区采用脱敏投影。
+运行时公开共享依赖包括 MCP action-api.ts、按摘要装载的业务报告文档与故障分析模块，以及平台 workflow/LFX 桥，不导入兄弟包私有模块。组件测试见[测试说明](<../../tests/troubleshooting-device-offline/README.md>)，仅替换 SOC 外部边界。HTML 使用公共报告组件及带摘要的受信脚本；原始完整事实另存 details 产物，HTML 折叠区采用脱敏投影。
 
 正式模板保留官方 show、原类型及常量值；端口原 name/method 与中文 display_name 分别用于执行与显示。[管理回执](<management-receipts.json>)保留各轮实际保存与历史 dry，按记录时间解释。官方运行、实例绑定、真实 SOC 取证与原报告下载分别核对；异步启动后使用真实 Run 查询，未知启动不重放。
 
