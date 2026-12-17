@@ -1,6 +1,6 @@
 # 工具组合编排
 
-组合登记以 [`../compositions.json`](../compositions.json) 为唯一入口，当前状态由 `hep mcp catalog` 从当前组合定义计算。各组合的定义、实现、版本和测试材料只保存在对应目录中。
+组合登记以 [`../compositions.json`](../compositions.json) 为唯一入口，当前状态由 `hep mcp catalog` 从当前组合定义计算。各组合的定义、实现和冻结版本保存在对应目录中。设计与说明见 [MCP 文档](../docs/README.md)，测试暂随现有组合源码维护。
 
 已知 ID 时直接读取 `<id>/composition.json`；固定发布快照从该对象登记的版本定位。有运行 ID 时查询该次运行，按需取对应产物。需要盘点或检查依赖闭包时，运行以下命令生成完整清单。
 

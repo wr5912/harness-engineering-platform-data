@@ -13,4 +13,4 @@ source ./tools/hep-env.sh --inherit
   --test manager-workspace/harness-engineering-platform-data/mcp/compositions/troubleshooting-business-access/tests/*.test.mjs
 ```
 
-组件回归复用已安装的 esbuild 做内存构建；外部 SOC 由 Mock 替代，不安装依赖、不访问线上。结果不证明官方 LFX 调度、平台装载或真实业务结论。发布验证按[编排合同](../docs/contract.md#验证)办理。
+组件回归复用已安装的 esbuild 做内存构建；外部 SOC 由 Mock 替代，不安装依赖、不访问线上。结果不证明官方 LFX 调度、平台装载或真实业务结论。发布验证按[编排合同](../../../docs/troubleshooting-business-access/contract.md#验证)办理。

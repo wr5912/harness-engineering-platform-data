@@ -2,7 +2,7 @@
 
 ## 业务读取
 
-目标分组为 `asset-management` v2，公开工具 `discover_assets`，成员 `serverId=platform-compositions`，`composition_id=asset-discovery`。原生发现的成员 `_meta` 与 `harness` 固定版本绑定都需核对；不要从建议名称推导 DSH 客户端命名。输入以 [`create().inputSchema`](../src/index.ts) 为准，没有 `autoAdopt` 或恢复入参。
+目标分组为 `asset-management` v2，公开工具 `discover_assets`，成员 `serverId=platform-compositions`，`composition_id=asset-discovery`。原生发现的成员 `_meta` 与 `harness` 固定版本绑定都需核对；不要从建议名称推导 DSH 客户端命名。输入以 [`create().inputSchema`](../../compositions/asset-discovery/src/index.ts) 为准，没有 `autoAdopt` 或恢复入参。
 
 - 启动：读取 MCP 文本块中的原生组合 envelope。`ok:true` 只表明调用获受理；从 `result` 取 `run_id`、`composition_id`、`status`，保留同一 Run。`accepted`、`running`、`completed`、`failed`、`interrupted` 是平台状态。`completed` 仅说明编排结束，不能代替 SOC 业务结论。
 - `get_composition_run({run_id})` 读取原 Run 摘要，`result.artifacts` 返回 `id`、`filename`、`contentType`、`bytes`。终态核对记录用 `get_composition_details({run_id,node_id:"root/observe/evidence-terminal"})` 读取。两次查询都只读已保存的事实。`observed_times` 保留 SOC 原值，可能不带时区。`counts.total` 采用 SOC 的任务计数口径，`scope.count` 采用所请求范围的计数口径。未观察到的阶段和数字不填。SOC 排队状态取已核实的原阶段。已中断且失去执行进程的 Run 可由平台收口到 `interrupted`，保持原任务以供回查。

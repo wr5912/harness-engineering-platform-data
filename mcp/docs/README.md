@@ -2,8 +2,8 @@
 
 MCP 管理的共用设计与开发方法入口。
 
-- [策略变更](../compositions/policy-change/docs/README.md)
-- [应急动作](../compositions/emergency-action/docs/README.md)
+- [策略变更](policy-change/README.md)
+- [应急动作](emergency-action/README.md)
 - [组合编排开发方法](https://github.com/wr5912/platform-manager-dsh-home/blob/main/.agents/skills/mcp-composition/references/development.md)
 
 ## 历史设计与交接
