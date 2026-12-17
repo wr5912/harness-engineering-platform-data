@@ -4,5 +4,5 @@
 
 - [调用与依赖定义](../../compositions/inspection-vulnerabilities/composition.json)
 - [原生执行流程](../../compositions/inspection-vulnerabilities/flow.json)
-- [业务组件](../../compositions/inspection-vulnerabilities/src/index.ts)
+- [Python 业务组件](../../compositions/inspection-vulnerabilities/src/vulnerabilities.py)
 - [设计取舍](design.md)

@@ -1,5 +1,27 @@
 {
   "id": "inspection-vulnerabilities",
+  "published": {
+    "toolName": "inspection_vulnerabilities",
+    "title": "漏洞检查",
+    "description": "读取SOC已有漏洞，完整成功空结果为没有漏洞；失败和未完成独立保留，不发扫描。",
+    "connectionId": "platform-compositions",
+    "implementation": "62a3e5d8cf898e1d45e0b37cf6454bf4950dd8f10fc0c906d31feacc59fc4635",
+    "workflow": "inspection-vulnerabilities",
+    "connections": {
+      "master": "ai-soc-master"
+    },
+    "provider": {
+      "namespace": "security-operations",
+      "id": "security-operations-compositions",
+      "version": "sha256:ff9ca7d7f761e0a09d5729285d8def72071658a8594ec6db0e08ba03e365c836",
+      "sourceDigest": "ff9ca7d7f761e0a09d5729285d8def72071658a8594ec6db0e08ba03e365c836"
+    },
+    "kind": "workflow",
+    "engine": "lfx",
+    "flowDigest": "4736797f2228981859cc37f93b5adfc85e4bbf160561b059b4a2b65bbb9c3c6e",
+    "publishedAt": "2026-12-16T21:05:09.972Z"
+  },
+  "publishedVersionId": "e2f41d671d153d1936876a35e3c0af53eed2b0c7e0abd92c39460d4ef13d5960",
   "versions": [
     {
       "versionId": "6db5ee646779a0d48eeb65b1f5656c48f48c6e313d9266d564877be38ac35e5c",
@@ -144,22 +166,31 @@
         "flowDigest": "6310be4fa7fac73855ed04fed4b0d76ee8855cf254946e9220056942fbd95236"
       },
       "implementationDigest": "28a52494705a1a63cc0a3d6790a4ce0552f47b63f30a62a34ac3420fb5db7a39"
-    }
-  ],
-  "published": {
-    "toolName": "inspection_vulnerabilities",
-    "title": "漏洞检查",
-    "description": "读取SOC已有漏洞，完整成功空结果为没有漏洞；失败和未完成独立保留，不发扫描。",
-    "connectionId": "platform-compositions",
-    "implementation": "28a52494705a1a63cc0a3d6790a4ce0552f47b63f30a62a34ac3420fb5db7a39",
-    "workflow": "inspection-vulnerabilities",
-    "connections": {
-      "master": "ai-soc-master"
     },
-    "kind": "workflow",
-    "engine": "lfx",
-    "flowDigest": "6310be4fa7fac73855ed04fed4b0d76ee8855cf254946e9220056942fbd95236",
-    "publishedAt": "2026-11-10T11:59:38.649Z"
-  },
-  "publishedVersionId": "b50fc27c711b4ea910da3bf043fb874422662e787c25b89f976096ca7cd28ed7"
+    {
+      "versionId": "e2f41d671d153d1936876a35e3c0af53eed2b0c7e0abd92c39460d4ef13d5960",
+      "publishedAt": "2026-12-16T21:05:09.972Z",
+      "config": {
+        "toolName": "inspection_vulnerabilities",
+        "title": "漏洞检查",
+        "description": "读取SOC已有漏洞，完整成功空结果为没有漏洞；失败和未完成独立保留，不发扫描。",
+        "connectionId": "platform-compositions",
+        "implementation": "62a3e5d8cf898e1d45e0b37cf6454bf4950dd8f10fc0c906d31feacc59fc4635",
+        "workflow": "inspection-vulnerabilities",
+        "connections": {
+          "master": "ai-soc-master"
+        },
+        "provider": {
+          "namespace": "security-operations",
+          "id": "security-operations-compositions",
+          "version": "sha256:ff9ca7d7f761e0a09d5729285d8def72071658a8594ec6db0e08ba03e365c836",
+          "sourceDigest": "ff9ca7d7f761e0a09d5729285d8def72071658a8594ec6db0e08ba03e365c836"
+        },
+        "kind": "workflow",
+        "engine": "lfx",
+        "flowDigest": "4736797f2228981859cc37f93b5adfc85e4bbf160561b059b4a2b65bbb9c3c6e"
+      },
+      "implementationDigest": "62a3e5d8cf898e1d45e0b37cf6454bf4950dd8f10fc0c906d31feacc59fc4635"
+    }
+  ]
 }

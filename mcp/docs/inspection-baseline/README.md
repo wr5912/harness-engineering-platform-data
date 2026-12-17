@@ -4,5 +4,5 @@
 
 - [调用与依赖定义](../../compositions/inspection-baseline/composition.json)
 - [原生执行流程](../../compositions/inspection-baseline/flow.json)
-- [业务组件](../../compositions/inspection-baseline/src/index.ts)
+- [Python 业务组件](../../compositions/inspection-baseline/src/baseline.py)
 - [设计取舍](design.md)

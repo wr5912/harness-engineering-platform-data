@@ -4,5 +4,5 @@
 
 - [调用与依赖定义](../../compositions/inspection-deep/composition.json)
 - [原生执行流程](../../compositions/inspection-deep/flow.json)
-- [业务组件](../../compositions/inspection-deep/src/index.ts)
+- [Python 业务组件](../../compositions/inspection-deep/src/deep.py)
 - [设计取舍](design.md)

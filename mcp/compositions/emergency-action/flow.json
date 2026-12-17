@@ -2,7 +2,61 @@
   "name": "emergency-action",
   "metadata": {
     "hep": {
-      "typescript": "src/index.ts"
+      "contract": {
+        "schemaVersion": 1,
+        "inputSchema": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "actionKey",
+            "deviceId",
+            "params",
+            "stop"
+          ],
+          "properties": {
+            "actionKey": {
+              "type": "string",
+              "minLength": 1
+            },
+            "deviceId": {
+              "type": "string",
+              "minLength": 1
+            },
+            "agentId": {
+              "type": "string"
+            },
+            "params": {
+              "type": "object"
+            },
+            "stop": {
+              "type": "string",
+              "enum": [
+                "prepare",
+                "preview",
+                "create-task",
+                "execute"
+              ]
+            },
+            "requestId": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9._:-]{1,64}$"
+            }
+          }
+        },
+        "outputSchema": {
+          "type": "object"
+        },
+        "responseMode": "complete"
+      },
+      "modules": {
+        "action_parameters": "src/action_parameters.py",
+        "action_receipts": "src/action_receipts.py",
+        "action_workflow": "src/action_workflow.py",
+        "soc_receipt": "@mcp/shared/soc/receipt.py"
+      },
+      "hooks": {
+        "prepare": "action_workflow.prepare"
+      }
     }
   },
   "data": {
@@ -120,7 +174,7 @@
                 "list": false,
                 "show": true,
                 "multiline": true,
-                "value": "from hep_lfx import HepComponent, payload, current_run, callback\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\nimport asyncio\nclass TestComponent(HepComponent):\n inputs=[DataInput(name=\"value\",is_list=False,required=True)]\n outputs=[Output(name=\"result\",method=\"build\")]\n async def build(self)->Data:\n  from hep_lfx import component\n  value=self.value[0] if isinstance(self.value,list) else self.value\n  return Data(data=await component(\"discover\",payload(value),self._id))\n",
+                "value": "from hep_lfx import HepComponent, payload, business\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\nimport asyncio\nclass TestComponent(HepComponent):\n inputs=[DataInput(name=\"value\",is_list=False,required=True)]\n outputs=[Output(name=\"result\",method=\"build\")]\n async def build(self)->Data:\n  value=self.value[0] if isinstance(self.value,list) else self.value\n  return Data(data=await business(\"action_parameters\").discover(payload(value)))\n",
                 "fileTypes": [],
                 "file_path": "",
                 "password": false,
@@ -216,7 +270,7 @@
                 "list": false,
                 "show": true,
                 "multiline": true,
-                "value": "from hep_lfx import HepComponent, payload, current_run, callback\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\nimport asyncio\nclass TestComponent(HepComponent):\n inputs=[DataInput(name=\"value\",is_list=False,required=True)]\n outputs=[Output(name=\"result\",method=\"build\")]\n async def build(self)->Data:\n  from hep_lfx import component\n  value=self.value[0] if isinstance(self.value,list) else self.value\n  return Data(data=await component(\"parameters\",payload(value),self._id))\n",
+                "value": "from hep_lfx import HepComponent, payload, business\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\nimport asyncio\nclass TestComponent(HepComponent):\n inputs=[DataInput(name=\"value\",is_list=False,required=True)]\n outputs=[Output(name=\"result\",method=\"build\")]\n async def build(self)->Data:\n  value=self.value[0] if isinstance(self.value,list) else self.value\n  return Data(data=await business(\"action_parameters\").parameters(payload(value)))\n",
                 "fileTypes": [],
                 "file_path": "",
                 "password": false,
@@ -312,7 +366,7 @@
                 "list": false,
                 "show": true,
                 "multiline": true,
-                "value": "from hep_lfx import HepComponent, payload, current_run, callback\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\nimport asyncio\nclass TestComponent(HepComponent):\n inputs=[DataInput(name=\"value\",is_list=False,required=True)]\n outputs=[Output(name=\"stop\",display_name=\"准备后停止？\",method=\"route_stop\",group_outputs=True),Output(name=\"create\",display_name=\"准备后停止？\",method=\"route_create\",group_outputs=True),Output(name=\"preview\",display_name=\"准备后停止？\",method=\"route_preview\",group_outputs=True)]\n async def route_stop(self)->Data:\n  value=payload(self.value)\n  selected='stop' if value.get('status') == 'NEEDS_SELECTION' else ('stop' if value['stop']=='prepare' else ('create' if value['stop']=='create-task' else 'preview'))\n  excluded=[name for name in ('stop', 'create', 'preview') if name!=selected]\n  for name in excluded:self.stop(name)\n  self.graph.exclude_branches_conditionally(self._id,excluded)\n  return self.value\n async def route_create(self)->Data:\n  value=payload(self.value)\n  selected='stop' if value.get('status') == 'NEEDS_SELECTION' else ('stop' if value['stop']=='prepare' else ('create' if value['stop']=='create-task' else 'preview'))\n  excluded=[name for name in ('stop', 'create', 'preview') if name!=selected]\n  for name in excluded:self.stop(name)\n  self.graph.exclude_branches_conditionally(self._id,excluded)\n  return self.value\n async def route_preview(self)->Data:\n  value=payload(self.value)\n  selected='stop' if value.get('status') == 'NEEDS_SELECTION' else ('stop' if value['stop']=='prepare' else ('create' if value['stop']=='create-task' else 'preview'))\n  excluded=[name for name in ('stop', 'create', 'preview') if name!=selected]\n  for name in excluded:self.stop(name)\n  self.graph.exclude_branches_conditionally(self._id,excluded)\n  return self.value\n",
+                "value": "from hep_lfx import HepComponent, payload, business\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\nimport asyncio\nclass TestComponent(HepComponent):\n inputs=[DataInput(name=\"value\",is_list=False,required=True)]\n outputs=[Output(name=\"stop\",display_name=\"准备后停止？\",method=\"route_stop\",group_outputs=True),Output(name=\"create\",display_name=\"准备后停止？\",method=\"route_create\",group_outputs=True),Output(name=\"preview\",display_name=\"准备后停止？\",method=\"route_preview\",group_outputs=True)]\n async def route_stop(self)->Data:\n  value=payload(self.value)\n  selected='stop' if value.get('status') == 'NEEDS_SELECTION' else ('stop' if value['stop']=='prepare' else ('create' if value['stop']=='create-task' else 'preview'))\n  excluded=[name for name in ('stop', 'create', 'preview') if name!=selected]\n  for name in excluded:self.stop(name)\n  self.graph.exclude_branches_conditionally(self._id,excluded)\n  return self.value\n async def route_create(self)->Data:\n  value=payload(self.value)\n  selected='stop' if value.get('status') == 'NEEDS_SELECTION' else ('stop' if value['stop']=='prepare' else ('create' if value['stop']=='create-task' else 'preview'))\n  excluded=[name for name in ('stop', 'create', 'preview') if name!=selected]\n  for name in excluded:self.stop(name)\n  self.graph.exclude_branches_conditionally(self._id,excluded)\n  return self.value\n async def route_preview(self)->Data:\n  value=payload(self.value)\n  selected='stop' if value.get('status') == 'NEEDS_SELECTION' else ('stop' if value['stop']=='prepare' else ('create' if value['stop']=='create-task' else 'preview'))\n  excluded=[name for name in ('stop', 'create', 'preview') if name!=selected]\n  for name in excluded:self.stop(name)\n  self.graph.exclude_branches_conditionally(self._id,excluded)\n  return self.value\n",
                 "fileTypes": [],
                 "file_path": "",
                 "password": false,
@@ -436,7 +490,7 @@
                 "list": false,
                 "show": true,
                 "multiline": true,
-                "value": "from hep_lfx import HepComponent, payload, current_run, callback\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\nimport asyncio\nclass TestComponent(HepComponent):\n inputs=[DataInput(name=\"value\",is_list=False,required=True)]\n outputs=[Output(name=\"result\",method=\"build\")]\n async def build(self)->Data:\n  from hep_lfx import component\n  value=self.value[0] if isinstance(self.value,list) else self.value\n  return Data(data=await component(\"createTask\",payload(value),self._id))\n",
+                "value": "from hep_lfx import HepComponent, payload, business\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\nimport asyncio\nclass TestComponent(HepComponent):\n inputs=[DataInput(name=\"value\",is_list=False,required=True)]\n outputs=[Output(name=\"result\",method=\"build\")]\n async def build(self)->Data:\n  value=self.value[0] if isinstance(self.value,list) else self.value\n  return Data(data=await business(\"action_workflow\").create_task(payload(value)))\n",
                 "fileTypes": [],
                 "file_path": "",
                 "password": false,
@@ -532,7 +586,7 @@
                 "list": false,
                 "show": true,
                 "multiline": true,
-                "value": "from hep_lfx import HepComponent, payload, current_run, callback\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\nimport asyncio\nclass TestComponent(HepComponent):\n inputs=[DataInput(name=\"value\",is_list=False,required=True)]\n outputs=[Output(name=\"result\",method=\"build\")]\n async def build(self)->Data:\n  from hep_lfx import component\n  value=self.value[0] if isinstance(self.value,list) else self.value\n  return Data(data=await component(\"preview\",payload(value),self._id))\n",
+                "value": "from hep_lfx import HepComponent, payload, business\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\nimport asyncio\nclass TestComponent(HepComponent):\n inputs=[DataInput(name=\"value\",is_list=False,required=True)]\n outputs=[Output(name=\"result\",method=\"build\")]\n async def build(self)->Data:\n  value=self.value[0] if isinstance(self.value,list) else self.value\n  return Data(data=await business(\"action_workflow\").preview(payload(value)))\n",
                 "fileTypes": [],
                 "file_path": "",
                 "password": false,
@@ -628,7 +682,7 @@
                 "list": false,
                 "show": true,
                 "multiline": true,
-                "value": "from hep_lfx import HepComponent, payload, current_run, callback\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\nimport asyncio\nclass TestComponent(HepComponent):\n inputs=[DataInput(name=\"value\",is_list=False,required=True)]\n outputs=[Output(name=\"go\",display_name=\"请求执行且预览通过？\",method=\"route_go\",group_outputs=True),Output(name=\"stop\",display_name=\"请求执行且预览通过？\",method=\"route_stop\",group_outputs=True)]\n async def route_go(self)->Data:\n  value=payload(self.value)\n  selected='go' if value.get('proceed') else 'stop'\n  excluded=[name for name in ('go', 'stop') if name!=selected]\n  for name in excluded:self.stop(name)\n  self.graph.exclude_branches_conditionally(self._id,excluded)\n  return self.value\n async def route_stop(self)->Data:\n  value=payload(self.value)\n  selected='go' if value.get('proceed') else 'stop'\n  excluded=[name for name in ('go', 'stop') if name!=selected]\n  for name in excluded:self.stop(name)\n  self.graph.exclude_branches_conditionally(self._id,excluded)\n  return self.value\n",
+                "value": "from hep_lfx import HepComponent, payload, business\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\nimport asyncio\nclass TestComponent(HepComponent):\n inputs=[DataInput(name=\"value\",is_list=False,required=True)]\n outputs=[Output(name=\"go\",display_name=\"请求执行且预览通过？\",method=\"route_go\",group_outputs=True),Output(name=\"stop\",display_name=\"请求执行且预览通过？\",method=\"route_stop\",group_outputs=True)]\n async def route_go(self)->Data:\n  value=payload(self.value)\n  selected='go' if value.get('proceed') else 'stop'\n  excluded=[name for name in ('go', 'stop') if name!=selected]\n  for name in excluded:self.stop(name)\n  self.graph.exclude_branches_conditionally(self._id,excluded)\n  return self.value\n async def route_stop(self)->Data:\n  value=payload(self.value)\n  selected='go' if value.get('proceed') else 'stop'\n  excluded=[name for name in ('go', 'stop') if name!=selected]\n  for name in excluded:self.stop(name)\n  self.graph.exclude_branches_conditionally(self._id,excluded)\n  return self.value\n",
                 "fileTypes": [],
                 "file_path": "",
                 "password": false,
@@ -738,7 +792,7 @@
                 "list": false,
                 "show": true,
                 "multiline": true,
-                "value": "from hep_lfx import HepComponent, payload, current_run, callback\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\nimport asyncio\nclass TestComponent(HepComponent):\n inputs=[DataInput(name=\"value\",is_list=False,required=True)]\n outputs=[Output(name=\"result\",method=\"build\")]\n async def build(self)->Data:\n  from hep_lfx import component\n  value=self.value[0] if isinstance(self.value,list) else self.value\n  return Data(data=await component(\"execute\",payload(value),self._id))\n",
+                "value": "from hep_lfx import HepComponent, payload, business\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\nimport asyncio\nclass TestComponent(HepComponent):\n inputs=[DataInput(name=\"value\",is_list=False,required=True)]\n outputs=[Output(name=\"result\",method=\"build\")]\n async def build(self)->Data:\n  value=self.value[0] if isinstance(self.value,list) else self.value\n  return Data(data=await business(\"action_workflow\").execute(payload(value), self._id))\n",
                 "fileTypes": [],
                 "file_path": "",
                 "password": false,
@@ -834,7 +888,7 @@
                 "list": false,
                 "show": true,
                 "multiline": true,
-                "value": "from hep_lfx import HepComponent, payload, current_run, callback\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\nimport asyncio\nclass TestComponent(HepComponent):\n inputs=[DataInput(name=\"value\",is_list=False,required=True)]\n outputs=[Output(name=\"result\",method=\"build\")]\n async def build(self)->Data:\n  from hep_lfx import component\n  value=self.value[0] if isinstance(self.value,list) else self.value\n  return Data(data=await component(\"observe\",payload(value),self._id))\n",
+                "value": "from hep_lfx import HepComponent, payload, business\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\nimport asyncio\nclass TestComponent(HepComponent):\n inputs=[DataInput(name=\"value\",is_list=False,required=True)]\n outputs=[Output(name=\"result\",method=\"build\")]\n async def build(self)->Data:\n  value=self.value[0] if isinstance(self.value,list) else self.value\n  return Data(data=await business(\"action_workflow\").observe(payload(value)))\n",
                 "fileTypes": [],
                 "file_path": "",
                 "password": false,
@@ -930,7 +984,7 @@
                 "list": false,
                 "show": true,
                 "multiline": true,
-                "value": "from hep_lfx import HepComponent, payload, current_run, callback\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\nimport asyncio\nclass TestComponent(HepComponent):\n inputs=[DataInput(name=\"value\",is_list=True,required=True)]\n outputs=[Output(name=\"result\",method=\"build\")]\n async def build(self)->Data:\n  from hep_lfx import component\n  value=self.value[0] if isinstance(self.value,list) else self.value\n  return Data(data=await component(\"result\",payload(value),self._id))\n",
+                "value": "from hep_lfx import HepComponent, payload, business\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\nimport asyncio\nclass TestComponent(HepComponent):\n inputs=[DataInput(name=\"value\",is_list=True,required=True)]\n outputs=[Output(name=\"result\",method=\"build\")]\n async def build(self)->Data:\n  value=self.value[0] if isinstance(self.value,list) else self.value\n  return Data(data=await business(\"action_workflow\").result(payload(value)))\n",
                 "fileTypes": [],
                 "file_path": "",
                 "password": false,
@@ -1026,7 +1080,7 @@
                 "list": false,
                 "show": true,
                 "multiline": true,
-                "value": "from hep_lfx import HepComponent, payload, current_run, callback\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\nimport asyncio\nclass TestComponent(HepComponent):\n inputs=[DataInput(name=\"value\",is_list=False,required=True)]\n outputs=[Output(name=\"result\",method=\"build\")]\n async def build(self)->Data:\n  from hep_lfx import component\n  value=self.value[0] if isinstance(self.value,list) else self.value\n  return Data(data=await component(\"result\",payload(value),self._id))\n",
+                "value": "from hep_lfx import HepComponent, payload, business\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\nimport asyncio\nclass TestComponent(HepComponent):\n inputs=[DataInput(name=\"value\",is_list=False,required=True)]\n outputs=[Output(name=\"result\",method=\"build\")]\n async def build(self)->Data:\n  value=self.value[0] if isinstance(self.value,list) else self.value\n  return Data(data=await business(\"action_workflow\").result(payload(value)))\n",
                 "fileTypes": [],
                 "file_path": "",
                 "password": false,
@@ -1122,7 +1176,7 @@
                 "list": false,
                 "show": true,
                 "multiline": true,
-                "value": "from hep_lfx import HepComponent, payload, current_run, callback\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\nimport asyncio\nclass TestComponent(HepComponent):\n inputs=[DataInput(name=\"value\",is_list=False,required=True)]\n outputs=[Output(name=\"result\",method=\"build\")]\n async def build(self)->Data:\n  from hep_lfx import component\n  value=self.value[0] if isinstance(self.value,list) else self.value\n  return Data(data=await component(\"result\",payload(value),self._id))\n",
+                "value": "from hep_lfx import HepComponent, payload, business\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\nimport asyncio\nclass TestComponent(HepComponent):\n inputs=[DataInput(name=\"value\",is_list=False,required=True)]\n outputs=[Output(name=\"result\",method=\"build\")]\n async def build(self)->Data:\n  value=self.value[0] if isinstance(self.value,list) else self.value\n  return Data(data=await business(\"action_workflow\").result(payload(value)))\n",
                 "fileTypes": [],
                 "file_path": "",
                 "password": false,
@@ -1218,7 +1272,7 @@
                 "list": false,
                 "show": true,
                 "multiline": true,
-                "value": "from hep_lfx import HepComponent, payload, current_run, callback\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\nimport asyncio\nclass TestComponent(HepComponent):\n inputs=[DataInput(name=\"value\",is_list=False,required=True)]\n outputs=[Output(name=\"result\",method=\"build\")]\n async def build(self)->Data:\n  from hep_lfx import component\n  value=self.value[0] if isinstance(self.value,list) else self.value\n  return Data(data=await component(\"result\",payload(value),self._id))\n",
+                "value": "from hep_lfx import HepComponent, payload, business\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\nimport asyncio\nclass TestComponent(HepComponent):\n inputs=[DataInput(name=\"value\",is_list=False,required=True)]\n outputs=[Output(name=\"result\",method=\"build\")]\n async def build(self)->Data:\n  value=self.value[0] if isinstance(self.value,list) else self.value\n  return Data(data=await business(\"action_workflow\").result(payload(value)))\n",
                 "fileTypes": [],
                 "file_path": "",
                 "password": false,

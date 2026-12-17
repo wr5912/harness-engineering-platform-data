@@ -4,8 +4,8 @@
 
 - [组合定义](<../../compositions/troubleshooting-business-access/composition.json>)
 - [唯一原生LFX流程](<../../compositions/troubleshooting-business-access/flow.json>)
-- [包内TS组件](<../../compositions/troubleshooting-business-access/src/index.ts>)
-- [V1 单一工具清单（含阶段 A 启停）](<../../compositions/troubleshooting-business-access/src/tool-pool-v1.ts>)
+- [Python 取证入口](../../compositions/troubleshooting-business-access/src/workflow.py)
+- [只读取证、固定旧查询与阻断条件](contract.md)
 - [输入、证据与执行验证边界](<contract.md>)
 - [最小合同测试与研发命令](<../../tests/troubleshooting-business-access/README.md>)
 - [管理保存与dry真实回执](<management-receipts.json>)

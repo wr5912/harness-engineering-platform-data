@@ -1,37 +1,22 @@
 import assert from 'node:assert/strict'
-import { randomUUID } from 'node:crypto'
-import { createRequire, registerHooks } from 'node:module'
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { resolve } from 'node:path'
 import test from 'node:test'
 import { pathToFileURL } from 'node:url'
 
-const root = resolve(import.meta.dirname, '../../../..')
-const plugin = resolve(process.env.HARNESS_PROGRAM_ROOT, 'platform/plugin')
-const mcp = `${plugin}/src/mcp`
-const { lfxWorkflow } = await import(`${mcp}/lfx-runtime.ts`)
-const { loadLfxBundle } = await import(`${mcp}/lfx-assets.ts`)
-const { workflowRuns } = await import(`${mcp}/workflow-runs.ts`)
-const { publishCompositionVersion } = await import(`${mcp}/compositions.ts`)
-const { compositionContractDigest } = await import(`${mcp}/composition-contract.ts`)
-const esmUrl = source => 'data:text/javascript;base64,' + Buffer.from(source).toString('base64')
-
-// 与平台 MCP 测试同样用 esbuild 装载程序源码；内存加载，不构建或改动运行中的平台。
-async function loadPlatformMcp() {
-  const parentURL = pathToFileURL(resolve(plugin, 'package.json')).href
-  const { build } = createRequire(parentURL)('esbuild')
-  const { outputFiles: [bundle] } = await build({ stdin: {
-    contents: "export { createMcpHandler, createMcpGatewayFetchHandler } from '../../compositions/policy-change/tests/src/mcp/index.ts'; export { compositionInput } from '../../compositions/policy-change/tests/src/mcp/executor.ts'",
-    resolveDir: plugin,
-  }, write: false, bundle: true, platform: 'node', packages: 'external', format: 'esm' })
-  const url = esmUrl(bundle.contents)
-  const hook = registerHooks({ resolve(specifier, context, next) {
-    return next(specifier, context.parentURL === url ? { ...context, parentURL } : context)
-  } })
-  try { return await import(url) } finally { hook.deregister() }
-}
-const platformMcp = await loadPlatformMcp()
+const root = resolve(import.meta.dirname, '../../..')
+const mcp = resolve(process.env.HARNESS_PROGRAM_ROOT, 'packages/host/hep-mcp')
+const { resolveComposition } = await import(`${mcp}/src/composition-version.ts`)
+const { readCompositions } = await import(`${mcp}/contracts/composition-catalog.ts`)
+const { createMcpHandler } = await import(`${mcp}/src/composition-handler.ts`)
+const { createMcpGatewayFetchHandler } = await import(`${mcp}/src/composition-protocol.ts`)
+const { createCompositionProviderRegistry } = await import(`${mcp}/src/composition-providers.ts`)
+const { compositionInput: validateInput } = await import(`${mcp}/src/executor.ts`)
+const { workflowRuns } = await import(`${mcp}/contracts/workflow-runs.ts`)
+const requireFromProgram = createRequire(resolve(process.env.HARNESS_PROGRAM_ROOT, 'package.json'))
+const { background } = await import(pathToFileURL(requireFromProgram.resolve('@harness-engineering-platform/hep-context/background')).href)
 const change = { deviceId: 'fw-test', configKind: 'ACL', operation: 'ADD', payload: { action: 'permit', port: 443 } }
 const report = {
   deviceId: change.deviceId, status: 'HAS_OPT', changeIntroducesHard: false,
@@ -40,14 +25,14 @@ const report = {
   optimizations: [], positionHints: [], mergeSuggestions: [], unanalyzed: [], policyBehaviors: [],
 }
 const reason = '系统记录：用户已确认接受本次展示的预检风险并同意提交审批。'
-const config = { kind: 'workflow', engine: 'lfx', workflow: 'policy-change', title: '策略变更', connections: { ingest: 'ingest' } }
+const config = { kind: 'workflow', engine: 'lfx', workflow: 'policy-change', toolName: 'policy_change', title: '策略变更',
+  description: '', connections: { ingest: 'ingest' } }
 const noSoc = () => assert.fail('读取工具和验证入口不访问 SOC')
-const registered = lfxWorkflow(root, 'policy-change', {}, noSoc)
-const entryWorkflow = registered.native.resolve
-  ? (await registered.native.resolve(config)).workflow
-  : (await import(esmUrl(loadLfxBundle(root, 'policy-change', config).typescript))).create(noSoc)
+const { catalog } = readCompositions(resolve(root, 'mcp/compositions.json'))
+const candidate = (selected, adapter) => resolveComposition(root, selected, catalog, { lfxAdapter: adapter }, { candidate: true })
+const { workflow: entryWorkflow } = await candidate(config, noSoc)
 const extension = { workflows: { 'policy-change': { ...entryWorkflow, execute: noSoc } } }
-const compositionInput = input => platformMcp.compositionInput(input, config, extension)
+const compositionInput = input => validateInput(input, config, extension)
 const simple = { deviceId: change.deviceId, sourceIp: '192.0.2.1', destinationIp: '192.0.2.2', protocol: 'tcp', destinationPort: 443, enabled: '1', action: 'permit', bindingScope: 'global', direction: 'inbound', positionMode: 'FIRST' }
 const aclFields = [
   ...Object.entries({ enabled: ['1', '0'], action: ['permit', 'deny', 'reject'], binding_scope: ['global', 'interface'], direction: ['inbound', 'outbound'], address_family: ['ipv4'], position_mode: ['FIRST', 'BEFORE'] })
@@ -75,7 +60,9 @@ const h3cFields = [
   { fieldName: 'match', required: true, allowEmpty: false, enumValuesJson: null },
 ]
 
-function fixture({ risky = true, hard = false, altered = false, noFingerprint = false, previewBlocked = false, previewError, initialStatus = 'DRAFT', fields = [], render = '规则预览', configs = [{ value: 'ACL', inputMode: 'PARAMETERS' }], devices = [{ deviceId: change.deviceId }], controlled = false, missingWorkflow = false, lostApproval = false, approvalBody = { code: 200, success: true }, lostExecute = false, wrongReadbackId = false, changedDraftAtSubmit = false, wrapReceipt = value => value } = {}) {
+const mcpReceipt = value => ({ content: [{ type: 'text', text: JSON.stringify(value) }] })
+
+function fixture({ risky = true, hard = false, altered = false, noFingerprint = false, previewBlocked = false, previewError, initialStatus = 'DRAFT', fields = [], render = '规则预览', configs = [{ value: 'ACL', inputMode: 'PARAMETERS' }], devices = [{ deviceId: change.deviceId }], controlled = false, missingWorkflow = false, lostApproval = false, approvalBody = { code: 200, success: true }, lostExecute = false, wrongReadbackId = false, changedDraftAtSubmit = false, wrapReceipt = mcpReceipt } = {}) {
   const account = 'svc_mcp_ro', taskNo = 'PDTEST-0123', instanceId = 'workflow-test', approvalId = 'approval-test'
   const runConfig = controlled ? { ...config, options: { autoApproveAndDispatch: true, workflowServiceAccount: account }, connections: { ...config.connections, ...(!missingWorkflow ? { workflow: 'workflow' } : {}) } } : config
   let approvalUsed = false
@@ -97,12 +84,12 @@ function fixture({ risky = true, hard = false, altered = false, noFingerprint = 
       writes.push({ name, args })
       if (approvalBody?.success !== false) { status = 'APPROVED'; approvalUsed = true }
       if (lostApproval) throw new Error('审批回执超时')
-      return { content: [{ type: 'text', text: JSON.stringify(approvalBody) }] }
+      return wrapReceipt(approvalBody)
     }
     if (['get_ingest_dispatch_dispatchable_devices', 'get_admin_dispatch_task_policy_configs', 'get_admin_dispatch_task_input_fields'].includes(name)) preparation.push({ name, args })
     if (name === 'preview_admin_dispatch_task') {
       previews.push(args.body)
-      if (previewError) return wrapReceipt({ code: 601, msg: previewError })
+      if (previewError) return previewError
     }
     if (name === 'get_admin_dispatch_task_by_id' || name === 'precheck_admin_dispatch_task') taskReads.push(args.id)
     if (name === 'get_admin_dispatch_task_by_id' && status === 'DRAFT') draftReads++
@@ -135,24 +122,33 @@ function fixture({ risky = true, hard = false, altered = false, noFingerprint = 
       : assert.fail(`未预期调用 ${name}`)
     return wrapReceipt({ code: 200, data: result })
   }
-  const source = lfxWorkflow(root, 'policy-change', {}, invoke)
-  async function prepare(input) {
-    const workflow = source.native.resolve ? (await source.native.resolve(runConfig)).workflow : source
-    const validated = compositionInput(input)
+  const selected = candidate(runConfig, invoke)
+  return { writes, calls, preparation, previews, taskReads, progress, async storedRun(input, directory) {
+    const { workflow, sourceDigest, contractDigest } = await selected
+    const version = { implementationDigest: sourceDigest, contractDigest }
+    const store = workflowRuns(directory, background)
+    const accepted = await store.start({ config: runConfig, input, catalog, version,
+      compositionId: 'policy-change', executionId: 'policy-validation-test' }, { ...workflow, responseMode: 'complete' },
+    async context => ({ result: await workflow.execute(input, runConfig, context) }),
+    preparation => workflow.prepare(input, runConfig, AbortSignal.timeout(60_000), preparation))
+    return store.read(accepted.run_id)
+  }, async run(input, validate = true) {
+    const { workflow } = await selected
+    if (validate) input = compositionInput(input)
     const signal = AbortSignal.timeout(60000)
-    const shared = await workflow.prepare(validated, runConfig, signal)
-    return { workflow, validated, signal, shared }
-  }
-  return { writes, calls, preparation, previews, taskReads, progress, async run(input) {
-    const { workflow, validated, signal, shared } = await prepare(input)
-    return workflow.execute(validated, runConfig, { signal, shared, runId: 'test-no-soc', call: fn => fn(), map: (items, fn) => Promise.all(items.map(fn)),
-      progress(value) { progress.push({ node: this.nodeId, ...value }) },
-    })
-  }, async storedRun(input, directory) {
-    const { workflow, validated, shared } = await prepare(input)
-    return workflowRuns(directory).start({ config: runConfig, input: validated, catalog: {}, version: {}, executionId: randomUUID(),
-      compositionId: 'policy-change' }, { ...workflow, responseMode: 'complete' },
-    ctx => workflow.execute(validated, runConfig, ctx), async () => shared)
+    const call = fn => fn()
+    const shared = await workflow.prepare(input, runConfig, signal, { call })
+    let nodeError
+    try {
+      return await workflow.execute(input, runConfig, { signal, shared, runId: 'test-no-soc', nodeId: 'root', call,
+        map: (items, fn) => Promise.all(items.map(fn)), progress(event) {
+          progress.push({ ...event, node: this.nodeId })
+          if (event.error) nodeError = event.error
+        } })
+    } catch (error) {
+      if (nodeError) throw new Error(nodeError, { cause: error })
+      throw error
+    }
   } }
 }
 const previewInput = { stop: 'preview', changes: [change] }
@@ -168,21 +164,30 @@ const { sourceIp, destinationIp, ...h3cCommonValues } = h3cValues
 const addressValues = { ...h3cCommonValues, sourceAddresses: [sourceIp], destinationAddresses: [destinationIp] }
 const addressPreview = { stop: 'preview', changes: addressValues }
 
-test('本地 MCP tools/list 公布 changes 对象内的两对地址及原完整数组', async t => {
-  const isolated = mkdtempSync(join(tmpdir(), 'policy-change-discovery-'))
-  t.after(() => rmSync(isolated, { recursive: true, force: true }))
-  // 将当前候选合同登记到测试目录，公开发现入口无需读取现场的冻结制品。
-  const { id, published } = JSON.parse(readFileSync(resolve(root, 'mcp/compositions/policy-change/composition.json'), 'utf8'))
-  const entry = { id }
-  const contract = { schemaVersion: 1, inputSchema: entryWorkflow.inputSchema, outputSchema: { type: 'object' }, responseMode: 'accepted' }
-  const contractDigest = compositionContractDigest(contract)
-  publishCompositionVersion(entry, { kind: 'workflow', workflow: id, toolName: published.toolName,
-    title: published.title, description: published.description, connections: published.connections },
-    undefined, { contract, contractDigest, sourceDigest: entryWorkflow.sourceDigest ?? contractDigest })
-  const compositionsFile = join(isolated, 'compositions.json')
-  writeFileSync(compositionsFile, JSON.stringify({ schema_version: '1.0', compositions: [entry] }))
-  const handler = platformMcp.createMcpHandler(isolated, { servers: () => [], extension, compositionsFile })
-  const gateway = platformMcp.createMcpGatewayFetchHandler(isolated, (action, ...args) => {
+test('本地 MCP tools/list 公布已发布版本的 changes 地址形式及原完整数组', async t => {
+  const isolated = await mkdtemp(resolve(tmpdir(), 'policy-change-discovery-'))
+  t.after(() => rm(isolated, { recursive: true, force: true }))
+  const source = resolve(root, 'mcp/compositions/policy-change')
+  const entry = JSON.parse(await readFile(resolve(source, 'composition.json'), 'utf8'))
+  const target = resolve(isolated, 'mcp/compositions/policy-change')
+  const versionPath = `versions/${entry.published.flowDigest}`
+  await mkdir(resolve(target, versionPath), { recursive: true })
+  await cp(resolve(source, versionPath, 'bundle.json'), resolve(target, versionPath, 'bundle.json'))
+  await cp(resolve(source, 'composition.json'), resolve(target, 'composition.json'))
+  const compositionsFile = resolve(isolated, 'mcp/compositions.json')
+  await writeFile(compositionsFile, JSON.stringify({ schema_version: '2.0', compositions: [
+    { id: entry.id, path: 'compositions/policy-change/composition.json' },
+  ] }))
+  const providers = createCompositionProviderRegistry('policy-list-offline-fixture')
+  providers.register({
+    ...entry.published.provider,
+    contractVersion: 1,
+    ownerId: 'policy-list-offline-fixture',
+    lfxWorkflows: [entry.published.workflow],
+    runtime: { lfxAdapter: noSoc },
+  })
+  const handler = createMcpHandler(isolated, { servers: () => [], extension: { providerSnapshot: providers.snapshot }, compositionsFile })
+  const gateway = createMcpGatewayFetchHandler(isolated, (action, ...args) => {
     assert.equal(action, 'compositionTools')
     return handler(action, ...args)
   })
@@ -192,9 +197,9 @@ test('本地 MCP tools/list 公布 changes 对象内的两对地址及原完整�
   assert.equal(response.status, 200)
   const listing = await response.json()
   assert.ok(listing.result, JSON.stringify(listing.error))
-  assert.equal(published.toolName, 'policy_change')
-  const tool = listing.result.tools.find(tool => tool.name === published.toolName)
-  assert.ok(tool, JSON.stringify(listing.result._meta?.unavailable))
+  const tool = listing.result.tools.find(tool => tool.name === 'policy_change')
+  assert.ok(tool, JSON.stringify(listing.result._meta))
+  assert.equal(tool._meta.harness.versionId, entry.publishedVersionId)
   assert.deepEqual(tool.inputSchema, entryWorkflow.inputSchema)
   const [business, full] = tool.inputSchema.properties.changes.oneOf
   assert.equal(business.type, 'object')
@@ -269,7 +274,9 @@ test('地址数组拒绝混传、未配对、空数组及非法地址，resolve 
     const input = { stop: 'apply', changes }
     const label = JSON.stringify(changes)
     assert.throws(() => compositionInput(input), /组合输入无效/, label)
-    await assert.rejects(entryWorkflow.components.resolve(input, config, {}), /changes[. ]/, label)
+    if (!Object.hasOwn(changes, 'sourceIp') || changes.sourceIp !== undefined) {
+      await assert.rejects(fixture().run(input, false), /changes[. ]/, label)
+    }
   }
   assert.throws(() => compositionInput({ ...simplePreview, aclAdd: { ...simple, sourceAddresses: [sourceIp] } }), /组合输入无效/)
 })
@@ -328,14 +335,17 @@ test('地址数组沿用实时字段校验；合同未公布 match 子项时按 
   assert.deepEqual(liveEnum.previews, [])
   assert.deepEqual(liveEnum.writes, [])
 
-  const upstream = fixture({ controlled: true, fields: h3cFields, previewError: '当前设备不支持该 CIDR 匹配项' })
-  const blocked = await upstream.run(input)
-  assert.equal(upstream.previews.length, 1)
-  assert.deepEqual(upstream.previews[0].payload.match.source_addresses, [{ kind: 'cidr', value: changes.sourceAddresses[0] }])
-  assert.equal(blocked.items[0].status, 'blocked')
-  assert.match(blocked.items[0].error, /当前设备不支持该 CIDR 匹配项/)
-  assert.equal(blocked.dispatchPreviewFingerprint, undefined)
-  assert.deepEqual(upstream.writes, [])
+  const rejection = { code: 601, msg: '当前设备不支持该 CIDR 匹配项' }
+  for (const previewError of [rejection, mcpReceipt(rejection)]) {
+    const upstream = fixture({ controlled: true, fields: h3cFields, previewError })
+    const blocked = await upstream.run(input)
+    assert.equal(upstream.previews.length, 1)
+    assert.deepEqual(upstream.previews[0].payload.match.source_addresses, [{ kind: 'cidr', value: changes.sourceAddresses[0] }])
+    assert.equal(blocked.items[0].status, 'blocked')
+    assert.match(blocked.items[0].error, /当前设备不支持该 CIDR 匹配项/)
+    assert.equal(blocked.dispatchPreviewFingerprint, undefined)
+    assert.deepEqual(upstream.writes, [])
+  }
 })
 
 test('H3C：changes 对象与 PD20261130-0684 完整数组的 SOC 预览请求逐字段等价', async () => {
@@ -536,9 +546,8 @@ test('同次实时校验可返回必填、枚举和格式证据，仍停在原�
 })
 
 test('策略参数证据随失败运行回执保留，不把预览变成成功', async t => {
-  const directory = mkdtempSync(join(tmpdir(), 'policy-validation-run-'))
-  assert.equal(resolve(directory, '..'), resolve(tmpdir()))
-  t.after(() => rmSync(directory, { recursive: true, force: true }))
+  const directory = await mkdtemp(resolve(tmpdir(), 'policy-validation-run-'))
+  t.after(() => rm(directory, { recursive: true, force: true }))
   const input = { stop: 'preview', changes: { ...h3cValues, positionMode: 'FIRST' } }
   const f = fixture({ fields: h3cFields, risky: false })
   const run = await f.storedRun(input, directory)
@@ -546,8 +555,9 @@ test('策略参数证据随失败运行回执保留，不把预览变成成功',
   assert.equal(run.status, 'failed')
   assert.deepEqual(run.input, input)
   assert.equal(run.result, undefined)
-  assert.match(run.error, /不在当前枚举中：position_mode/u)
+  assert.equal(run.error, 'LFX 流程执行失败，请查看节点进度')
   assert.equal(run.nodes['root/resolve'].status, 'failed')
+  assert.match(run.nodes['root/resolve'].error, /不在当前枚举中：position_mode/u)
   assert.deepEqual(run.nodes['root/resolve'].parameterIssue.allowedValues, ['LAST'])
   assert.equal(run.metrics.requests, 3)
   assert.deepEqual([f.previews, f.writes], [[], []])

@@ -4,5 +4,26 @@
   "private": true,
   "type": "module",
   "description": "安全运营 MCP 框架与测试",
+  "compositionProvider": {
+    "namespace": "security-operations",
+    "id": "security-operations-compositions",
+    "contractVersion": 1,
+    "lfxWorkflows": [
+      "asset-discovery",
+      "emergency-action",
+      "inspection-baseline",
+      "inspection-deep",
+      "inspection-reachability",
+      "inspection-routine",
+      "inspection-vulnerabilities",
+      "policy-change",
+      "threat-evidence",
+      "threat-judgement-report",
+      "threat-judgement-submit",
+      "troubleshooting-business-access",
+      "troubleshooting-device-offline",
+      "xx-device-command"
+    ]
+  },
   "scripts": { "build": "node build.mjs", "test": "node run-tests.mjs" }
 }

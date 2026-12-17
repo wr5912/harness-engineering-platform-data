@@ -1,5 +1,29 @@
 {
   "id": "inspection-routine",
+  "published": {
+    "toolName": "inspection_routine",
+    "title": "常规巡检",
+    "description": "常规巡检汇总SOC状态、基线与启用规则互联结果；明确状态独立呈现，失败保留，聊天与HTML同源。",
+    "connectionId": "platform-compositions",
+    "implementation": "aabb2ebe9cd2a9c0c4220bb025ac1a27cc927082da9d289021b97c3e700a570d",
+    "workflow": "inspection-routine",
+    "connections": {
+      "graph": "ai-soc-graph",
+      "ingest": "ai-soc-ingest",
+      "master": "ai-soc-master"
+    },
+    "provider": {
+      "namespace": "security-operations",
+      "id": "security-operations-compositions",
+      "version": "sha256:ff9ca7d7f761e0a09d5729285d8def72071658a8594ec6db0e08ba03e365c836",
+      "sourceDigest": "ff9ca7d7f761e0a09d5729285d8def72071658a8594ec6db0e08ba03e365c836"
+    },
+    "kind": "workflow",
+    "engine": "lfx",
+    "flowDigest": "dac8446d94996f8d82eb66700b9899b3309bc9364660e358a1e84ad622905bed",
+    "publishedAt": "2026-12-16T21:05:10.671Z"
+  },
+  "publishedVersionId": "5041b50e90aa2a8853bd1074e99008504e7acf509ab2cac52a4a643fb9dbf09e",
   "versions": [
     {
       "versionId": "38aef92e5912dfd2547bb3a28b9415a49d4397ad6fee146e55d6c31a7a538543",
@@ -368,24 +392,33 @@
         "flowDigest": "bb89a7a0fa77121394c2f4d1f67220642fc79f072bc3e86480e671138ba87a5b"
       },
       "implementationDigest": "4281fa8deb7c9ce9f19866a1bec1f2959598dd648d6c6cd45a52f6b56004000f"
-    }
-  ],
-  "published": {
-    "toolName": "inspection_routine",
-    "title": "常规巡检",
-    "description": "常规巡检汇总SOC状态、基线与启用规则互联结果；明确状态独立呈现，失败保留，聊天与HTML同源。",
-    "connectionId": "platform-compositions",
-    "implementation": "4281fa8deb7c9ce9f19866a1bec1f2959598dd648d6c6cd45a52f6b56004000f",
-    "workflow": "inspection-routine",
-    "connections": {
-      "graph": "ai-soc-graph",
-      "ingest": "ai-soc-ingest",
-      "master": "ai-soc-master"
     },
-    "kind": "workflow",
-    "engine": "lfx",
-    "flowDigest": "bb89a7a0fa77121394c2f4d1f67220642fc79f072bc3e86480e671138ba87a5b",
-    "publishedAt": "2026-11-12T00:53:11.064Z"
-  },
-  "publishedVersionId": "e62786d46fdfc3ec44c79d6de4159d19cce093a83fa9980828a8649f26dbafb7"
+    {
+      "versionId": "5041b50e90aa2a8853bd1074e99008504e7acf509ab2cac52a4a643fb9dbf09e",
+      "publishedAt": "2026-12-16T21:05:10.671Z",
+      "config": {
+        "toolName": "inspection_routine",
+        "title": "常规巡检",
+        "description": "常规巡检汇总SOC状态、基线与启用规则互联结果；明确状态独立呈现，失败保留，聊天与HTML同源。",
+        "connectionId": "platform-compositions",
+        "implementation": "aabb2ebe9cd2a9c0c4220bb025ac1a27cc927082da9d289021b97c3e700a570d",
+        "workflow": "inspection-routine",
+        "connections": {
+          "graph": "ai-soc-graph",
+          "ingest": "ai-soc-ingest",
+          "master": "ai-soc-master"
+        },
+        "provider": {
+          "namespace": "security-operations",
+          "id": "security-operations-compositions",
+          "version": "sha256:ff9ca7d7f761e0a09d5729285d8def72071658a8594ec6db0e08ba03e365c836",
+          "sourceDigest": "ff9ca7d7f761e0a09d5729285d8def72071658a8594ec6db0e08ba03e365c836"
+        },
+        "kind": "workflow",
+        "engine": "lfx",
+        "flowDigest": "dac8446d94996f8d82eb66700b9899b3309bc9364660e358a1e84ad622905bed"
+      },
+      "implementationDigest": "aabb2ebe9cd2a9c0c4220bb025ac1a27cc927082da9d289021b97c3e700a570d"
+    }
+  ]
 }

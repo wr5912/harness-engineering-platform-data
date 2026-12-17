@@ -4,4 +4,5 @@
 
 - [工具定义与连接](../../compositions/emergency-action/composition.json)
 - [可执行流程与画布](../../compositions/emergency-action/flow.json)
-- [节点实现](../../compositions/emergency-action/src/index.ts)
+- [目标和参数核对](../../compositions/emergency-action/src/action_parameters.py)
+- [预览、处置和原请求回读](../../compositions/emergency-action/src/action_workflow.py)

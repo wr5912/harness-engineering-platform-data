@@ -1,64 +1,12 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import test from 'node:test'
-import { create, inputSchema } from '../../compositions/threat-judgement-report/src/index.ts'
-
-const source = 'ai-soc-correlate'
-const list = 'get_correlate_incident_judgements'
-const report = 'get_correlate_incident_judgement_report'
-const config = { readonly: true, connections: { correlate: source } }
-const input = { incident_id: 'INC-20260101-000000', judgement_id: '记录-A.01' }
-const html = ' \r\n<!DOCTYPE html><html lang="zh-CN"><title>模拟报告</title><p>仅离线样例𠮷</p></html>\r\n'
-const runId = 'run-00000000-0000-4000-8000-000000000001'
-const row = { incidentId: input.incident_id, judgementId: input.judgement_id }
-const resource = (text, mimeType) => ({ contents: [{ uri: 'https://fixture.invalid/resource', mimeType, text }] })
-const history = data => resource(JSON.stringify(data), 'application/json')
-const page = (rows, metadata = {}) => ({ code: 200, data: { records: rows, total: rows.length, ...metadata } })
-const toolText = data => ({ content: [{ type: 'text', text: JSON.stringify(data) }], isError: false })
-
-function fixture({ historyReply = history(page([row])), reportReply = resource(html, 'text/html'), describe, after, onRequest } = {}) {
-  const requests = [], discovered = [], controller = new AbortController()
-  let fingerprint = 'offline-fingerprint'
-  const adapter = Object.assign(async (id, operation, args, signal, expected) => {
-    signal.throwIfAborted()
-    assert.equal(id, source)
-    assert.equal(expected, fingerprint)
-    requests.push([operation, args])
-    onRequest?.(operation, controller)
-    after?.(operation, value => { fingerprint = value })
-    const reply = operation === list ? historyReply : reportReply
-    if (reply instanceof Error) throw reply
-    return reply
-  }, {
-    fingerprint: id => { assert.equal(id, source); return fingerprint },
-    async describe(id, operation, signal) {
-      signal.throwIfAborted()
-      assert.equal(id, source)
-      discovered.push(operation)
-      const key = operation === list ? 'incidentId' : 'judgementId'
-      const description = { readonly: true, connection: id, operation, fingerprint,
-        inputSchema: { type: 'object', additionalProperties: false, properties: { [key]: { type: 'string' } }, required: [key] } }
-      return describe?.(description, operation) ?? description
-    },
-  })
-  const workflow = create(adapter)
-  const shared = workflow.prepare(input, config, controller.signal)
-  const context = { runId, nodeId: 'root/verify', shared, signal: controller.signal, call: fn => fn() }
-  const steps = []
-  async function run() {
-    const verified = await workflow.components.verify(input, config, context)
-    steps.push(verified)
-    const ready = verified.branch === 'matched'
-    if (ready) steps.push(await workflow.components.readReport(verified, config, { ...context, nodeId: 'root/read-report' }))
-    return workflow.components.result(steps.at(-1), config, { ...context, nodeId: ready ? 'root/report-result' : 'root/blocked-result' })
-  }
-  return { workflow, adapter, context, requests, discovered, controller, run, steps, changeConnection: () => { fingerprint = 'changed' } }
-}
+import { fixture, source, list, report, input, html, runId, row, resource, history, page, toolText } from './report-fixture.mjs'
 
 function noArtifact(f, result) {
   assert.equal(result.complete, false)
   assert.equal(result.summary.artifact_id, undefined)
-  assert.deepEqual(f.workflow.artifacts(result, f.context), [])
+  assert.deepEqual(f.artifacts, [])
 }
 
 test('只读资源按同一字符串身份依次查询，终态只有校验元数据，产物正文不改写', async () => {
@@ -66,15 +14,12 @@ test('只读资源按同一字符串身份依次查询，终态只有校验元�
   const result = await f.run()
   assert.deepEqual(f.requests, [[list, { incidentId: input.incident_id }], [report, { judgementId: input.judgement_id }]])
   assert.deepEqual(f.discovered, [list, report])
-  assert.deepEqual(f.steps, [{ branch: 'matched' }, { terminal: 'read' }])
+  assert.ok(f.progress.some(([node, status]) => node === 'root/report-result' && status === 'completed'))
   assert.deepEqual(result, { ...input, run_id: runId, status: 'completed', complete: true,
     summary: { artifact_id: 'report', filename: 'threat-judgement-report.html', content_type: 'text/html; charset=utf-8',
       bytes: Buffer.byteLength(html, 'utf8'), sha256: createHash('sha256').update(html, 'utf8').digest('hex') } })
   assert.ok(!JSON.stringify(f.context.shared).includes('模拟报告'))
-  // 冻结模块会分别创建节点工厂与产物工厂，但使用同一次 shared。
-  const artifact = create(f.adapter).artifacts(result, f.context)
-  assert.deepEqual(artifact, [{ id: 'report', filename: 'threat-judgement-report.html', contentType: 'text/html; charset=utf-8', body: html }])
-  assert.throws(() => f.workflow.artifacts(result, f.context), /同次运行/u)
+  assert.deepEqual(f.artifacts, [{ id: 'report', filename: 'threat-judgement-report.html', contentType: 'text/html; charset=utf-8', body: html }])
 })
 
 test('用同一研判记录报告字节数核对 UTF-8 原件，不取邻近记录的长度', async () => {
@@ -85,8 +30,7 @@ test('用同一研判记录报告字节数核对 UTF-8 原件，不取邻近记�
   assert.equal(result.summary.bytes, bytes)
   assert.equal(result.summary.soc_report_bytes, bytes)
   assert.equal(f.requests.length, 2)
-  assert.throws(() => f.workflow.artifacts({ ...result, summary: { ...result.summary, soc_report_bytes: 1 } }, f.context), /不一致/u)
-  assert.equal(f.workflow.artifacts(result, f.context)[0].body, html)
+  assert.equal(f.artifacts[0].body, html)
 
   const shortened = fixture({ historyReply: history(page([{ ...row, reportBytes: bytes }])), reportReply: resource(html.trim(), 'text/html') })
   const blocked = await shortened.run()
@@ -112,17 +56,16 @@ test('拒绝错误和越界长度，不访问报告；空长度历史记录不�
   assert.equal(result.summary.soc_report_bytes, undefined)
 })
 
-test('输入固定：不接收数字研判号、路径分隔符、空白、替代字段和额外输入', () => {
-  const { workflow, controller } = fixture()
-  assert.equal(inputSchema.properties.judgement_id.type, 'string')
+test('输入固定：不接收数字研判号、路径分隔符、空白、替代字段和额外输入', async () => {
+  const f = fixture()
   for (const judgement_id of [1, '', 'a/b', 'a\\b', '..', 'a%2fb', 'a?b', 'a#b', 'a\n', 'a'.repeat(257), '\uD800']) {
-    assert.throws(() => workflow.prepare({ ...input, judgement_id }, config, controller.signal), /原始字符串/u)
+    await assert.rejects(f.run({ ...input, judgement_id }))
   }
   for (const bad of [{ ...input, incident_id: `${input.incident_id}\n` }, { ...input, url: 'https://fixture.invalid' }, { incident_id: input.incident_id, judgementId: input.judgement_id }]) {
-    assert.throws(() => workflow.prepare(bad, config, controller.signal), /事件号/u)
+    await assert.rejects(f.run(bad))
   }
-  assert.throws(() => workflow.connections({ ...config, readonly: false }), /只读连接/u)
-  assert.throws(() => workflow.connections({ readonly: true, connections: { correlate: 'other' } }), /只读连接/u)
+  await assert.rejects(f.run(input, { config: { readonly: false, connections: { correlate: source } } }), /只读连接/u)
+  assert.deepEqual(f.requests, [])
 })
 
 test('只接受明示 JSON 数组与既有 SOC 业务包装；兼容 SDK 的 JSON 工具文本回执', async () => {
@@ -200,7 +143,7 @@ test('报告必须是唯一 HTML 资源，正文有 UTF-8 字节上限且不截�
   const f = fixture({ reportReply: resource(boundary, 'text/html') })
   const result = await f.run()
   assert.equal(result.summary.bytes, 1_048_576)
-  assert.equal(f.workflow.artifacts(result, f.context)[0].body, boundary)
+  assert.equal(f.artifacts[0].body, boundary)
 })
 
 test('调度和目录失败保留阶段、连接、操作和可用状态，但不泄露原错误', async () => {
@@ -225,27 +168,17 @@ test('调度和目录失败保留阶段、连接、操作和可用状态，但�
   assert.equal(drift.requests.length, 1)
   noArtifact(drift, blocked)
   const aborted = fixture({ onRequest(operation, controller) { if (operation === list) controller.abort() } })
-  await assert.rejects(aborted.run(), /已取消/u)
+  await assert.rejects(aborted.run(), { name: 'AbortError' })
   assert.equal(aborted.requests.length, 1)
 })
 
-test('不能伪造分支或换 Run、事件、报告 ID 和摘要', async () => {
-  const f = fixture()
-  await assert.rejects(f.workflow.components.readReport({ branch: 'matched' }, config, f.context), /未读报告/u)
-  assert.deepEqual(f.requests, [])
-  const verified = await f.workflow.components.verify(input, config, f.context)
-  const other = fixture()
-  await assert.rejects(f.workflow.components.readReport(verified, config, other.context), /未读报告/u)
-  await assert.rejects(f.workflow.components.readReport(verified, config, { ...f.context, runId: 'another-run' }), /未读报告/u)
-  f.context.shared.scope.requested = { ...input, judgement_id: 'changed-id' }
-  await assert.rejects(f.workflow.components.readReport(verified, config, f.context), /未读报告/u)
-  f.context.shared.scope.requested = input
-  const read = await f.workflow.components.readReport(verified, config, { ...f.context, nodeId: 'root/read-report' })
-  await assert.rejects(f.workflow.components.readReport(verified, config, f.context), /未读报告/u)
-  assert.throws(() => f.workflow.components.result({ branch: 'blocked' }, config, { ...f.context, nodeId: 'root/blocked-result' }), /缺少同次/u)
-  const result = f.workflow.components.result(read, config, { ...f.context, nodeId: 'root/report-result' })
-  assert.throws(() => f.workflow.artifacts(result, other.context), /同次运行/u)
-  assert.throws(() => f.workflow.artifacts({ ...result, judgement_id: 'changed-id' }, f.context), /同次运行/u)
-  assert.throws(() => f.workflow.artifacts({ ...result, summary: { ...result.summary, sha256: 'a'.repeat(64) } }, f.context), /摘要不一致/u)
-  assert.equal(f.workflow.artifacts(result, f.context)[0].body, html)
+test('流程实际输入与冻结事件或研判 ID 不一致时拒绝读取', async () => {
+  for (const requested of [{ ...input, judgement_id: 'changed-id' }, { ...input, incident_id: 'INC-20260101-000001' }]) {
+    const f = fixture()
+    await assert.rejects(f.run(input, { requested }), /LFX/u)
+    assert.equal(f.failures[0][0], 'root/verify')
+    assert.match(f.failures[0][1], /冻结范围/u)
+    assert.deepEqual(f.requests, [])
+    assert.deepEqual(f.artifacts, [])
+  }
 })

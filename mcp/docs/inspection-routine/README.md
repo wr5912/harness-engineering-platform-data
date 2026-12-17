@@ -4,5 +4,6 @@
 
 - [调用与依赖定义](../../compositions/inspection-routine/composition.json)
 - [原生执行流程](../../compositions/inspection-routine/flow.json)
-- [业务组件](../../compositions/inspection-routine/src/index.ts)
+- [草稿 Python 业务组件](../../compositions/inspection-routine/src/routine.py)
+- [冻结范围](../../shared/inspection/scope.py)和[巡检报告](../../shared/inspection/report.py)
 - [设计取舍](design.md)

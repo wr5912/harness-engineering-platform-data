@@ -5,10 +5,10 @@
 `preview`仅返回真实读取后的本地参数/差异草案；`apply`在原生确认后调用真实写工具一次。未改Map、地址、端口和字段拼写按真实Schema处理。
 
 - [原生执行流程与画布](../../compositions/xx-device-policy/flow.json)
-- [真实连接工厂、公开输入Schema与停点](../../compositions/xx-device-policy/src/index.ts)
+- [Python 模板校验、差异和停点](../../compositions/xx-device-policy/src/device_policy.py)
 - [字段、取值与含义唯一来源](../../compositions/xx-device-policy/src/assets/policy-schema.json)
 - [真实工具合同占位](../../compositions/xx-device-policy/src/assets/real-tool-contract.json)
 - [历史离线模板（不进入正式执行路径）](../../compositions/xx-device-policy/src/assets/fixtures.json)
-- [真实骨架静态检查](../../tests/xx-device-policy/基础工厂测试.mjs)
+- [草稿合同与原生 LFX 回归](../../tests/xx-device-policy/基础工厂测试.mjs)
 
 测试材料不代表已执行；原生 LFX 装载、运行及业务实例验收须分别取得平台回执。

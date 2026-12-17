@@ -4,7 +4,7 @@
 
 - [草稿定义与连接](<../../compositions/troubleshooting-device-offline/composition.json>)
 - [唯一原生LFX流程](<../../compositions/troubleshooting-device-offline/flow.json>)
-- [包内TS组件与输入Schema](<../../compositions/troubleshooting-device-offline/src/index.ts>)
+- [Python 取证入口](../../compositions/troubleshooting-device-offline/src/workflow.py)
 - [输入、证据与执行边界](<contract.md>)
 - [管理保存与dry真实回执](<management-receipts.json>)
 - [组件与静态合同测试](<../../tests/troubleshooting-device-offline/README.md>)

@@ -5,24 +5,31 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createServer } from 'node:http'
 import { createHash } from 'node:crypto'
+import { createRequire } from 'node:module'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import test from 'node:test'
 import { build } from 'esbuild'
 
 async function loadMcpModule(t, native) {
-  const plugin = pathToFileURL(join(process.env.HARNESS_PROGRAM_ROOT, 'platform/plugin/'))
+  const program = process.env.HARNESS_PROGRAM_ROOT
+  const plugin = pathToFileURL(join(program, 'packages/tooling/hep-deploy/platform-support/plugin/'))
+  const { managerSources } = await import(pathToFileURL(join(program, 'packages/tooling/hep-deploy/build/runtime-bundles.mts')).href)
   const outdir = await mkdtemp(join(tmpdir(), 'mcp-module-'))
   t.after(() => rm(outdir, { recursive: true, force: true }))
   const outfile = join(outdir, 'index.mjs')
   await symlink(new URL('node_modules', plugin), join(outdir, 'node_modules'), 'dir')
+  const handler = native ? "export { createManagedMcpHandler } from './packages/host/hep-mcp/src/managed-composition.ts'"
+    : "export { createMcpHandler } from './packages/host/hep-mcp/src/composition-handler.ts'"
   await build({
-    entryPoints: [fileURLToPath(new URL(native ? 'src/mcp/native.ts' : 'src/mcp/index.ts', plugin))],
+    stdin: { contents: [handler,
+      "export { createMcpGatewayFetchHandler } from './packages/host/hep-mcp/src/composition-protocol.ts'",
+    ].join('\n'), resolveDir: program, loader: 'ts' },
     outfile,
     bundle: true,
     platform: 'node',
     format: 'esm',
     packages: 'external',
-    plugins: native ? [(await import(new URL('build.mjs', plugin))).managerSources] : [],
+    plugins: [managerSources],
   })
   return import(outfile)
 }
@@ -63,9 +70,43 @@ async function assertAssetContract(dry, query) {
   assert.equal((await query('dryRunComposition', ' 9106 ', 21)).error.message, 'limit 必须是 1 到 20 的整数')
 }
 
+test('安全运营扩展从当前 H01 管理 HOME 读取已登记的制品路径', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'security-extension-path-'))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  const home = join(root, 'home'), assetRoot = join(root, 'data')
+  const profile = join(home, 'profiles/harness-platform')
+  const output = '.hep/state/mcp/build-cache/fixture'
+  const files = join(assetRoot, output)
+  await mkdir(profile, { recursive: true })
+  await mkdir(files, { recursive: true })
+  await writeFile(join(files, 'plugin.js'), 'export {}\n')
+  await writeFile(join(profile, 'harness-platform.sources.json'), JSON.stringify({
+    extensions: [{ id: 'security-operations-compositions', output }],
+  }))
+  const builder = fileURLToPath(new URL('../build.mjs', import.meta.url))
+  const locate = () => execFileSync(process.execPath, [builder, '--path'], {
+    encoding: 'utf8', env: { ...process.env, HARNESS_ASSET_ROOT: assetRoot, HARNESS_MANAGER_DSH_HOME: home },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  }).trim()
+  assert.equal(locate(), files)
+  await rm(join(files, 'plugin.js'))
+  assert.throws(locate, /ENOENT.*plugin\.js/u)
+})
+
 test('SOC 双服务编排在独立与原生适配器中正确编码、校验业务结果并保留已发布版本', async t => {
   const builder = fileURLToPath(new URL('../build.mjs', import.meta.url))
-  const output = execFileSync(process.execPath, [builder], { encoding: 'utf8' }).trim()
+  const source = process.env.HARNESS_ASSET_ROOT
+  const resolveModule = createRequire(join(process.env.HARNESS_PROGRAM_ROOT, 'packages/host/hep-assets/package.json'))
+  const { ASSET_ALERTS_IMPORT, businessModule } = await import(resolveModule.resolve('@harness-engineering-platform/hep-assets/business-module'))
+  const { repository } = businessModule(source, ASSET_ALERTS_IMPORT)
+  const buildRoot = await mkdtemp(join(tmpdir(), 'soc-composition-build-'))
+  t.after(() => rm(buildRoot, { recursive: true, force: true }))
+  await mkdir(join(buildRoot, 'mcp'))
+  await writeFile(join(buildRoot, 'workspace.json'), await readFile(join(source, 'workspace.json')))
+  await writeFile(join(buildRoot, 'mcp/compositions.json'), JSON.stringify({ schema_version: '2.0', compositions: [] }))
+  const output = execFileSync(process.execPath, [builder], {
+    encoding: 'utf8', env: { ...process.env, HARNESS_ASSET_ROOT: buildRoot, HARNESS_BUSINESS_AGENTS_ROOT: repository },
+  }).trim()
   const plugin = await import(pathToFileURL(join(output, 'plugin.js')).href)
   const extension = {}
   await plugin.apply({ platformMcp: { compositionExtension: extension, servers: { get: () => [] } },
@@ -115,8 +156,9 @@ test('SOC 双服务编排在独立与原生适配器中正确编码、校验业�
     try {
       const published = { toolName: 'query_asset_related_alerts', title: '资产相关告警只读查询', description: '', connectionId: 'old-api' }
       const draft = { ...published, flow: 'soc-asset-alerts', connectionId: 'master', alertsConnectionId: 'detect' }
-      const compositionsFile = join(temp, native ? 'platform/mcp-compositions.json' : 'compositions.json')
-      await mkdir(join(temp, 'platform'), { recursive: true })
+      const compositionsFile = join(temp, native ? 'mcp/compositions.json' : 'compositions.json')
+      await mkdir(join(temp, 'mcp'), { recursive: true })
+      if (native) await writeFile(join(temp, 'mcp/manager.json'), '{}')
       await writeFile(compositionsFile, JSON.stringify({ schema_version: '1.0', compositions: [{ id: 'asset-alerts', published, draft }] }))
       const servers = ['master', 'detect', 'old-api'].map(id => ({ id, enabled: true, specUrl: `${baseUrl}/${id}-spec`, authType: 'credential', authHeader: 'X-API-Key', apiKey: 'fixture-soc-key' }))
       const handler = extension => native ? module.createManagedMcpHandler(temp, () => servers, { extension })
@@ -180,12 +222,22 @@ test('SOC 双服务编排在独立与原生适配器中正确编码、校验业�
       assert.deepEqual(directory.value.compositions[0].draft, draft)
       assert.match(directory.value.compositions[0].graphs.draft.unavailable, /业务组合扩展尚未装载/)
       assert.equal(directory.value.compositions[0].graphs.published.nodes.find(node => node.id === 'getAsset').operationId, 'get_asset')
-      const tools = await withoutExtension('compositionTools', {})
-      assert.equal(tools.ok, true)
-      assert.ok(tools.value.tools.some(tool => tool.name === 'get_composition_run'))
-      assert.deepEqual(tools.value.tools.find(tool => tool.name === published.toolName)?.inputSchema.properties.asset, {
+      const managedTools = await withoutExtension('compositionTools', {})
+      assert.equal(managedTools.ok, true)
+      assert.ok(managedTools.value.tools.some(tool => tool.name === 'get_composition_run'))
+      const gateway = module.createMcpGatewayFetchHandler(temp, withoutExtension)
+      const publishedRequest = async (method, params = {}) => (await gateway(new Request('http://fixture.local/mcp', {
+        method: 'POST', body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
+      }))).json()
+      const tools = (await publishedRequest('tools/list')).result.tools
+      assert.deepEqual(tools.map(tool => tool.name), [published.toolName])
+      assert.deepEqual(tools[0].inputSchema.properties.asset, {
         type: 'string', description: '资产 ID、主机名或 IP',
       })
+      for (const name of ['get_composition_run', 'get_composition_artifact', 'get_composition_details']) {
+        const denied = await publishedRequest('tools/call', { name, arguments: {} })
+        assert.equal(denied.error?.code, -32602, name)
+      }
       assert.deepEqual(history.value.version.definition.outputSchema, dry.value.version.definition.outputSchema)
       calls.length = 0
       alertsMethod = 'post'

@@ -1,0 +1,189 @@
+"""用锁定的 LFX Python 运行威胁研判源单测和报告夹具。"""
+
+import copy
+import json
+import os
+import sys
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+
+ROOT = Path(__file__).resolve().parents[2]
+PROGRAM = Path(os.environ.get("HARNESS_PROGRAM_ROOT") or ROOT.parents[4] / "harness-engineering-platform")
+sys.path.insert(0, str(PROGRAM / "packages/host/hep-mcp/resources/lfx"))
+import hep_lfx
+
+
+INCIDENT = "INC-20261010-000001"
+CONFIG = {"connections": {key: f"ai-soc-{key}" for key in ("correlate", "detect", "event", "master", "ingest", "graph")}}
+
+
+def fixture_state():
+    sources = {file.stem: file.read_text(encoding="utf-8") for file in ROOT.glob("*.py")}
+    resources = {"report_style": (ROOT / "report.css").read_text(encoding="utf-8")}
+    shared = {"fingerprints": {source: source for source in CONFIG["connections"].values()}, "allow": []}
+    return {"config": CONFIG, "shared": shared, "bundle": {"modules": sources, "resources": resources}}
+
+
+def evidence_fixture():
+    frozen = {"unified_event_id": INCIDENT, "event_snapshot": {"judgement_target": {"claim_type": "连接核查"}},
+              "enriched_context": {"graph": {"observed": {"count": 2, "destination": "192.0.2.12", "allowed": False},
+                                              "classification": "样例分类"}, "asset": {"host_name": "测试资产"}}}
+    snapshot = {"route": "full", "references": [
+        {"ref": "R001", "source": "graph", "field": "observed.count"},
+        {"ref": "R002", "source": "graph", "field": "observed.destination"},
+        {"ref": "R003", "source": "asset", "field": "host_name"},
+        {"ref": "R004", "source": "graph", "field": "observed.missing"},
+        {"ref": "R005", "source": "graph", "field": "classification"},
+        {"ref": "R006", "source": "graph", "field": "observed.allowed"},
+    ], "targets": [{"ref": "T001", "ip": "192.0.2.12"}]}
+    decision = {"verdict": "真实告警", "primary_result": "证据不足", "confidence_score": 0.8,
+                "summary": "合成证据用于核对结论合同。", "path": [{"description": "观察到两条连接", "refs": ["R001"]}],
+                "claims": [{"claim": "观察到两条连接记录", "refs": ["R001", "R002"], "weight": 0.8},
+                           {"claim": "核对设备名称", "refs": ["R003"], "weight": 0.5}],
+                "counter": [{"claim": "连接可用", "fact": "许可标记为假", "ref": "R006"}],
+                "next_steps": [{"technique": "test", "technique_name": "后续核查", "description": "核查目标状态"}],
+                "secondary": {"type": "周期性连接", "description": "在同一观察范围记录到两条连接。", "evidence_refs": ["R001", "R002"]}}
+    return frozen, snapshot, decision
+
+
+class ValidationTests(unittest.TestCase):
+    def setUp(self):
+        token = hep_lfx.current_run.set(fixture_state())
+        self.addCleanup(hep_lfx.current_run.reset, token)
+        self.refs = hep_lfx.business("references")
+        self.validation = hep_lfx.business("validation")
+
+    def test_secondary_and_counter_evidence_retain_their_same_case_values(self):
+        frozen, snapshot, decision = evidence_fixture()
+        judgement, cited = self.refs.restore(snapshot, {"kind": "result_v2", "decision": decision}, frozen)
+        result, validation = self.validation.validate(judgement, frozen, cited)
+        self.assertEqual(validation["status"], "passed")
+        self.assertEqual(result["secondary_findings"], {"type": "周期性连接", "description": "在同一观察范围记录到两条连接。"})
+        self.assertIs(result["counter_evidence"][0]["value"], False)
+        self.assertEqual(cited[1], {"source": "graph", "field": "observed.destination", "value": "192.0.2.12"})
+        self.assertEqual(result["attack_chain_speculation"]["supporting_evidence"], ["F01"])
+
+    def test_secondary_that_lacks_direct_same_claim_evidence_is_rejected(self):
+        frozen, snapshot, decision = evidence_fixture()
+        cases = (
+            (None, "缺少直接支持该发现的证据编号"), (["R001", "R001"], "不同的冻结证据编号"),
+            (["R999"], "R999.*未在本次取证登记"), (["R004"], "原值无法与本案冻结证据核对"),
+            (["R001", "R003"], "未对应同一条支持主张"), (["R003"], "自身的引用缺少"),
+            (["R005"], "不能只引用规则、分类或结论字段"),
+        )
+        for refs, message in cases:
+            with self.subTest(refs=refs):
+                invalid = copy.deepcopy(decision)
+                if refs is None:
+                    del invalid["secondary"]["evidence_refs"]
+                else:
+                    invalid["secondary"]["evidence_refs"] = refs
+                with self.assertRaisesRegex(ValueError, message):
+                    judgement, cited = self.refs.restore(snapshot, {"kind": "result_v2", "decision": invalid}, frozen)
+                    self.validation.validate(judgement, frozen, cited)
+        for changes, message in (({"verdict": "可疑"}, "只适用于真实告警"),
+                                 ({"secondary": {**decision["secondary"], "type": " "}}, "类型或说明无效"),
+                                 ({"secondary": None}, "真实告警需要支持的原主张或独立次要发现")):
+            with self.assertRaisesRegex(ValueError, message):
+                judgement, cited = self.refs.restore(snapshot, {"kind": "result_v2", "decision": {**decision, **changes}}, frozen)
+                self.validation.validate(judgement, frozen, cited)
+
+    def test_facts_guids_and_same_case_targets(self):
+        frozen, snapshot, decision = evidence_fixture()
+        guid = "{8DDE3387-BE61-6AFB-E703-000000000000}"
+        fact = f"同次回执包含会话标识 {guid}。"
+        decision.update(facts=[{"text": fact, "ref": "R001"}], chain_support_refs=["R002"],
+                        actions=[{"target_ref": "T001", "action": "复核观测", "priority": "P2", "reason": "已取得记录"}])
+        frozen["enriched_context"]["graph"]["related_hosts"] = [{"ip": "192.0.2.12"}]
+        result, cited = self.refs.restore(snapshot, {"kind": "result_v2", "decision": decision}, frozen)
+        checked, _ = self.validation.validate(result, frozen, cited)
+        self.assertEqual(checked["verified_facts"][0]["fact"], fact)
+        self.assertEqual(checked["attack_chain_speculation"]["supporting_evidence"], ["F02"])
+        self.assertEqual(checked["recommended_actions"][0]["target"], {"ip": "192.0.2.12"})
+        result["verified_facts"][0]["fact"] += "涉及 E1。"
+        with self.assertRaisesRegex(ValueError, "内部实体引用"):
+            self.validation.validate(result, frozen, cited)
+        for invalid, message in (({"actions": [{**decision["actions"][0], "target_ref": "T002"}]}, "T002"),
+                                 ({"chain_support_refs": ["R999"]}, "R999.*未在本次取证登记")):
+            with self.assertRaisesRegex(ValueError, message):
+                self.refs.restore(snapshot, {"kind": "result_v2", "decision": {**decision, **invalid}}, frozen)
+
+    def test_preview_is_bounded_without_altering_frozen_source(self):
+        rows = ["离线样例" * 200] * 100
+        refs = self.refs.references({"edr_detail": {"rows": rows}})
+        self.assertEqual(len(refs), 10)
+        self.assertTrue(all(len(entry["preview"]) <= 121 and entry["preview"].endswith("…") for entry in refs))
+        self.assertEqual(rows[0], "离线样例" * 200)
+
+
+class BoundaryTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        self.state = fixture_state()
+        token = hep_lfx.current_run.set(self.state)
+        self.addCleanup(hep_lfx.current_run.reset, token)
+
+    def test_case_bound_arguments_reject_wrong_identity_or_body(self):
+        soc = hep_lfx.business("soc")
+        state = {"incident_id": INCIDENT, "judgement_id": "fixture"}
+        operation = lambda name, args: soc.request("correlate", name, args)
+        self.assertEqual(soc.fixed_operation(operation(soc.CLAIM, {"incidentId": INCIDENT}), state)[2:], ({"incidentId": INCIDENT}, True))
+        for name, args in ((soc.CLAIM, {"incidentId": "INC-20261010-000002"}), (soc.CLAIM, {"incidentId": INCIDENT, "body": {}}),
+                           (soc.UPDATE, {"judgementId": "fixture", "body": []}), (soc.FAIL, {"judgementId": "other", "body": {}})):
+            with self.assertRaises(ValueError):
+                soc.fixed_operation(operation(name, args), state)
+
+    async def test_read_timeout_and_one_terminal_dispatch(self):
+        label = "get_graph_lm_login_sequence"
+
+        async def soc_fixture(source, operation, _args, timeout_ms):
+            self.assertEqual(timeout_ms, 125_000)
+            self.assertEqual(source, "ai-soc-graph" if operation == label else "ai-soc-correlate")
+            raise hep_lfx.McpInvocationError("离线私有详情", {"stage": "invocation", "status": 504})
+
+        async def trace(*_args, **_options):
+            pass
+
+        with patch.object(hep_lfx, "invoke", soc_fixture), patch.object(hep_lfx, "progress", trace):
+            soc = hep_lfx.business("soc")
+            self.state["shared"]["allow"] = [label, soc.UPDATE]
+            incident = {"incident_id": INCIDENT, "run_id": "run-fixture", "judgement_id": "fixture", "phase": "enrich", "writes": set()}
+            result = await soc.dependency(soc.request("graph", label, {}), incident, "fixture")
+            self.assertEqual(result["error_type"], "SocReadTimeout")
+            self.assertEqual(incident["read_failures"][label]["status_code"], 504)
+            incident["phase"] = "write"
+            request = soc.request("correlate", soc.UPDATE, {"judgementId": "fixture", "body": {"runId": incident["run_id"]}})
+            write = await soc.dependency(request, incident, "fixture")
+            self.assertEqual(write["error_type"], "SocWriteTimeout")
+            with self.assertRaisesRegex(ValueError, "仅允许回查"):
+                await soc.dependency(request, incident, "fixture")
+
+
+def export_fixture(mode, value):
+    hep_lfx.current_run.set(fixture_state())
+    if mode == "bindings":
+        soc = hep_lfx.business("soc")
+        return {"operations": [{"alias": alias, "method": method, "name": name, "path": path, "fields":
+                                {key: "object" if field is dict else "string" for key, field in fields.items()} if fields else None}
+                               for alias, method, name, path, fields in soc.BINDINGS],
+                "algorithm": hep_lfx.business("references").ALGORITHM}
+    if mode == "reports":
+        terminal = hep_lfx.business("terminal")
+        results = []
+        for item in value:
+            run, analyzed = item["run"], item["analyzedAt"]
+            report = terminal.fast({"route": "fast", "run": run}, analyzed) if item["mode"] == "fast" else terminal.full(run, analyzed)
+            results.append({"body": report["body"], "saved": terminal.finish(report, {"status": "saved"})})
+        return results
+    if mode == "references":
+        return hep_lfx.business("references").references(value)
+    raise ValueError("未知离线夹具")
+
+
+if __name__ == "__main__":
+    mode = sys.argv[1]
+    if mode == "tests":
+        unittest.main(argv=[sys.argv[0], "-v"])
+    else:
+        print(json.dumps(export_fixture(mode, json.load(sys.stdin)), ensure_ascii=False))

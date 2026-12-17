@@ -1,5 +1,29 @@
 {
   "id": "inspection-deep",
+  "published": {
+    "toolName": "inspection_deep",
+    "title": "全面巡检",
+    "description": "固定复用常规与已有漏洞检查，按原子业务结论区分未采集、未绑定、异常与实际未完成；无适用检查对不挂A4。",
+    "connectionId": "platform-compositions",
+    "implementation": "d75f716228c4176d221cd9e1d19bc5860d4ff829e3a2c70e5557aed9a31b3ca5",
+    "workflow": "inspection-deep",
+    "connections": {
+      "graph": "ai-soc-graph",
+      "ingest": "ai-soc-ingest",
+      "master": "ai-soc-master"
+    },
+    "provider": {
+      "namespace": "security-operations",
+      "id": "security-operations-compositions",
+      "version": "sha256:ff9ca7d7f761e0a09d5729285d8def72071658a8594ec6db0e08ba03e365c836",
+      "sourceDigest": "ff9ca7d7f761e0a09d5729285d8def72071658a8594ec6db0e08ba03e365c836"
+    },
+    "kind": "workflow",
+    "engine": "lfx",
+    "flowDigest": "ddb7b77bf08cd68cf140dbf5561cf8c0f8186c114085d8c4ec1b367420763275",
+    "publishedAt": "2026-12-16T21:05:11.659Z"
+  },
+  "publishedVersionId": "11f1908db0b8849b5442567ceb473b59465a3d1bc661a3a82e69f01ec82de740",
   "versions": [
     {
       "versionId": "0e4827c8704a297ca7ce35c659653f35270044bf38909114b0488141a277dfbd",
@@ -323,24 +347,33 @@
         "flowDigest": "e97a43ca44ef8d547838c9b4305ae89bc0c6a81dc96a8780ee01287f18ee33f9"
       },
       "implementationDigest": "fc80aa8f4ed84b66f780448dd759032e8d9df06e3715f9bb2ec486446b213e9c"
-    }
-  ],
-  "published": {
-    "toolName": "inspection_deep",
-    "title": "全面巡检",
-    "description": "固定复用常规与已有漏洞检查，按原子业务结论区分未采集、未绑定、异常与实际未完成；无适用检查对不挂A4。",
-    "connectionId": "platform-compositions",
-    "implementation": "fc80aa8f4ed84b66f780448dd759032e8d9df06e3715f9bb2ec486446b213e9c",
-    "workflow": "inspection-deep",
-    "connections": {
-      "graph": "ai-soc-graph",
-      "ingest": "ai-soc-ingest",
-      "master": "ai-soc-master"
     },
-    "kind": "workflow",
-    "engine": "lfx",
-    "flowDigest": "e97a43ca44ef8d547838c9b4305ae89bc0c6a81dc96a8780ee01287f18ee33f9",
-    "publishedAt": "2026-11-12T00:54:25.831Z"
-  },
-  "publishedVersionId": "165c57cf45efa2f494e8f6b749d55e56a01e0247d349afe0b50d1a6117b26866"
+    {
+      "versionId": "11f1908db0b8849b5442567ceb473b59465a3d1bc661a3a82e69f01ec82de740",
+      "publishedAt": "2026-12-16T21:05:11.659Z",
+      "config": {
+        "toolName": "inspection_deep",
+        "title": "全面巡检",
+        "description": "固定复用常规与已有漏洞检查，按原子业务结论区分未采集、未绑定、异常与实际未完成；无适用检查对不挂A4。",
+        "connectionId": "platform-compositions",
+        "implementation": "d75f716228c4176d221cd9e1d19bc5860d4ff829e3a2c70e5557aed9a31b3ca5",
+        "workflow": "inspection-deep",
+        "connections": {
+          "graph": "ai-soc-graph",
+          "ingest": "ai-soc-ingest",
+          "master": "ai-soc-master"
+        },
+        "provider": {
+          "namespace": "security-operations",
+          "id": "security-operations-compositions",
+          "version": "sha256:ff9ca7d7f761e0a09d5729285d8def72071658a8594ec6db0e08ba03e365c836",
+          "sourceDigest": "ff9ca7d7f761e0a09d5729285d8def72071658a8594ec6db0e08ba03e365c836"
+        },
+        "kind": "workflow",
+        "engine": "lfx",
+        "flowDigest": "ddb7b77bf08cd68cf140dbf5561cf8c0f8186c114085d8c4ec1b367420763275"
+      },
+      "implementationDigest": "d75f716228c4176d221cd9e1d19bc5860d4ff829e3a2c70e5557aed9a31b3ca5"
+    }
+  ]
 }

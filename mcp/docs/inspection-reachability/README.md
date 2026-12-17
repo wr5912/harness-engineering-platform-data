@@ -4,5 +4,5 @@
 
 - [调用与依赖定义](../../compositions/inspection-reachability/composition.json)
 - [原生执行流程](../../compositions/inspection-reachability/flow.json)
-- [业务组件](../../compositions/inspection-reachability/src/index.ts)
+- [Python 业务组件](../../compositions/inspection-reachability/src/reachability.py)
 - [设计取舍](design.md)
