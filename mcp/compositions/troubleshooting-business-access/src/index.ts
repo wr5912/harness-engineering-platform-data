@@ -1,5 +1,5 @@
 import { isIP } from 'node:net'
-import { localizedFindings } from './localized-findings.ts'
+import { localizedFindings, reconcilePolicyChecks } from './localized-findings.ts'
 import { addressOnlyEvidence, alertWindow, availabilitySide, endpointIdentities, endpointVerificationNeeded, evidenceLoop, identityBlocker, identityBlockedChecks } from './evidence-loop.ts'
 import { controlledDiagnosticProposal } from '@harness-platform/security-operations/controlled-diagnostic-proposal.ts'
 import { businessConfirmCriteria, normalizeDiagnosticAtoms } from '@harness-platform/security-operations/diagnostic-atoms.ts'
@@ -216,7 +216,8 @@ function report(input: Value, context: Context, terminal: string) {
   const blocker = identityBlocker(identities)
   const unexecuted = blocker ? identityBlockedChecks(blocker, facts) : []
   const confirmed = !blocker && context.shared.causes.some((cause: Value) => cause.status === 'confirmed') && !context.shared.causes.some((cause: Value) => cause.status === 'conflict')
-  const items = [...facts].sort((left, right) => left.id.localeCompare(right.id))
+  const ordered = [...facts].sort((left, right) => left.id.localeCompare(right.id))
+  const items = blocker ? ordered : reconcilePolicyChecks(ordered, context.runId, input)
   const readonlyChecksExecuted = items.some(item => item.execution_point?.kind === 'SOC_READONLY' && item.execution_status !== 'not_executed')
   const verification = items.findLast(item => item.check === 'endpointVerification')?.endpoint_verification
   const result: Value = { kind: 'business-access', status: confirmed ? 'complete' : 'incomplete', conclusion: confirmed ? 'confirmed' : 'inconclusive', terminal, run_id: context.runId, diagnostic_id: context.shared.diagnostic_id ?? context.runId, generated_at: new Date().toISOString(), input, scope: context.shared.scope,
@@ -861,6 +862,7 @@ export function create(soc: Soc) {
           if (input.check === 'pathEvidence') {
              const { srcIp, dstIp, port, protocol, probeStartMs, probeEndMs } = entry[2]
              const traffic = projectPathTraffic(reply, { sourceIp: srcIp, targetIp: dstIp, port, protocol, windowStartMs: probeStartMs,
+               translationAtoms: atoms.filter(atom => atom.predicate === 'nat-translation'),
                windowEndMs: probeEndMs, ...(frozen.sourcePort !== undefined ? { sourcePort: frozen.sourcePort } : {}) })
              // 原文回读、策略流和配置路径分别记账，不覆盖已取得的观察。
              const fact = store(context, input.check, traffic.flowSummary.exact || traffic.returnObservations.some(event => event.match === 'EXACT') ? 'observed' : 'unknown', { ...facts,

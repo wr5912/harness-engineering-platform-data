@@ -73,7 +73,7 @@ const fields = new Set(`
   verificationMethod evidenceRefs partialFailures sideChannelPolicy corroboration platformOnly
   recommendationId category completionCriteria stateLabel prerequisites authorization risk objects
   boundary text factId actionStatus evidenceStatus observedAt rawReceiptRefs
-  interface ifIndex acl direction vlan usage applicability applied history_window analysis_scope
+  interface ifIndex acl direction vlan usage applicability applied history_window analysis_scope path_relation configured_verdict observed_rule_id
   interface_name if_index predicate evidence_id binding_conflict observation_conflict exit_reason exit_event_id rejected
   service_observation listener evidence_ids returnObservations match observerIp dstPort srcPort eventTimeMs
 `.trim().split(/\s+/u))
@@ -83,7 +83,7 @@ const narrative = new Set(['message', 'reason', 'error', 'summary', 'description
   'incidentSummary', 'verificationMethod', 'completionCriteria', 'risk', 'prerequisites', 'authorization'])
 
 function shortenNarrative(value, limit, key) {
-  if (['root_causes', 'localized_findings', 'rootCause', 'incidentSummary'].includes(key)) return value
+  if (['root_causes', 'localized_findings', 'unified_conclusion'].includes(key)) return value
   if (typeof value === 'string' && narrative.has(key) && value.length > limit) {
     return value.slice(0, limit).replace(/[\uD800-\uDBFF]$/u, '') + '…'
   }
@@ -124,17 +124,14 @@ export function renderFaultChat(model, render) {
   if (withoutIndex) return withoutIndex
   // Preserve the topology, every check and the decision. The full report keeps the audit metadata.
   const { incidentSummary, impactScope, rootCause, primaryRecommendation, followupRecommendations } = conclusion
-  const titleOnly = item => ({ title: item?.title })
   const visible = { ...compact, report: { ...compact.report,
     items: compact.report.items.map(({ execution_point, source, source_timezone, source_observations, business_result, recorded_at, node_id, candidate_path, gaps, ...item }) => ({
       ...item,
       ...(candidate_path && { candidate_path: { candidates: candidate_path.candidates } }),
       ...(Array.isArray(gaps) && { gaps: [...new Set(gaps.map(gap => typeof gap === 'string' ? gap : gap?.reason).filter(Boolean))] }),
     })),
-    unified_conclusion: { incidentSummary, impactScope,
-      ...(rootCause && { rootCause: { statusCode: rootCause.statusCode, title: rootCause.title, supportingFacts: rootCause.supportingFacts } }),
-      ...(primaryRecommendation && { primaryRecommendation: titleOnly(primaryRecommendation) }),
-      followupRecommendations: records(followupRecommendations).map(titleOnly) },
+    // 结论、反证和建议引用共同说明判定依据，不能仅保留标题。
+    unified_conclusion: { incidentSummary, impactScope, rootCause, primaryRecommendation, followupRecommendations },
   } }
   const visibleOnly = withinBudget(visible)
   if (visibleOnly) return visibleOnly
@@ -260,6 +257,9 @@ function presentation(result) {
   const sameRun = entry => typeof result.run_id === 'string' && result.run_id.trim() && entry.run_id === result.run_id
   const facts = records(result.items).filter(sameRun)
   const receiptRefs = refs => records(refs).filter(ref => sameRun(ref) && typeof ref.receipt_id === 'string' && ref.receipt_id.trim())
+  const completed = new Set(facts.filter(item => item.execution_status === 'completed' && item.id).map(item => item.id))
+  const supported = row => (row.run_id === undefined || sameRun(row)) && Array.isArray(row.evidence_ids)
+    && row.evidence_ids.length && row.evidence_ids.every(id => completed.has(id))
   const traffic = rows => records(rows).filter(row => row.match === 'EXACT').map(row =>
     safeProjection({ direction: row.direction, match: row.match, action: row.action, observerIp: row.observerIp,
       ruleId: row.ruleId, srcIp: row.srcIp, dstIp: row.dstIp, srcPort: row.srcPort, dstPort: row.dstPort,
@@ -298,9 +298,11 @@ function presentation(result) {
       count: item.flow_summary.count, passed_count: item.flow_summary.passed_count, failed_count: item.flow_summary.failed_count } } : {}),
     ...(item.business_path ? { business_path: safeProjection(item.business_path) } : {}),
     ...Object.fromEntries(['related_devices', 'link_checks', 'policy_checks', 'candidate_policy_checks'].filter(key => Array.isArray(item[key])).map(key => [key,
-      records(item[key]).map(row => ({ ...safeProjection({ id: row.id, deviceId: row.deviceId, name: row.name, ip: row.ip, message: row.message, status: row.status, count: row.count, verdict: row.verdict, ruleId: row.ruleId, ruleName: row.ruleName,
+      records(item[key]).filter(row => row.verdict !== 'ALLOW_OBSERVED' || supported(row)).map(row => ({ ...safeProjection({ id: row.id, deviceId: row.deviceId, name: row.name, ip: row.ip, message: row.message, status: row.status, count: row.count, verdict: row.verdict, ruleId: row.ruleId, ruleName: row.ruleName,
         from: row.from, to: row.to, direction: row.direction, vlan: row.vlan, acl: row.acl, applied: row.applied,
         binding_conflict: row.binding_conflict, observation_conflict: row.observation_conflict,
+        ...(row.verdict === 'ALLOW_OBSERVED' && { configured_verdict: row.configured_verdict, observed_rule_id: row.observed_rule_id,
+          evidence_ids: row.evidence_ids, observed_at: row.observed_at }),
         usage: row.usage, applicability: row.applicability, scope: row.scope }),
         ...(typeof row.firewallIp === 'string' && isIP(row.firewallIp) && { firewallIp: row.firewallIp }),
         ...(typeof row.log_check?.enabled === 'boolean' && { log_check: {
@@ -355,18 +357,27 @@ function presentation(result) {
         ? prerequisites.filter(value => typeof value === 'string' && value.trim()).join('；') || undefined : prerequisites) }
   }
   const conclusion = projected.unified_conclusion, savedConclusion = result.unified_conclusion
-  const supportedFindings = list => records(list).filter(cause =>
-    (cause.run_id === undefined || sameRun(cause)) && Array.isArray(cause.evidence_ids) && cause.evidence_ids.length
-      && cause.evidence_ids.every(id => factIndex.has(id) && factIndex.get(id).execution_status === 'completed'))
-  const rootCauses = supportedFindings(result.root_causes)
-  const localized = supportedFindings(result.localized_findings)
+  const rootCauses = records(result.root_causes).filter(supported)
+  const localized = records(result.localized_findings).filter(supported)
+  // 聊天会精简原始报文。先按当次资产查询、IP 和资产 ID 固定名称，让聊天和预览共用。
+  const names = {}
+  for (const key of result.kind === 'business-access' ? ['source', 'target'] : ['asset']) {
+    const endpoint = { ...projected.input?.[key], ...projected.scope?.[key] }
+    if (!endpoint.ip || endpoint.assetId == null || endpoint.name || endpoint.hostname) continue
+    const identity = items.findLast(item => item.check === (key === 'asset' ? 'resolve' : 'unique-endpoints'))
+    const ids = new Set(records(identity?.raw_receipt_refs).map(ref => ref.receipt_id))
+    const matches = new Set(receipts.filter(row => ids.has(row.id) && row.operation === 'list_soc_asset' && row.address === endpoint.ip)
+      .flatMap(row => records(row.content?.rows)).filter(row => row.ip === endpoint.ip && row.assetId === endpoint.assetId
+        && typeof row.hostname === 'string' && row.hostname.trim()).map(row => row.hostname.trim()))
+    if (matches.size === 1) names[key] = { ...projected.scope?.[key], hostname: [...matches][0] }
+  }
   const report = { kind: projected.kind, run_id: projected.run_id,
     ...(localized.length && { localized_findings: safeProjection(localized) }),
     ...(rootCauses.length && { root_causes: rootCauses.map(({ id, title, message, evidence_ids }) =>
       safeProjection({ id, title, message, evidence_ids })) }),
     field_checks: [],
     generated_at: projected.generated_at,
-    scope: { ...projected.scope, time: {
+    scope: { ...projected.scope, ...names, time: {
       query_window: window ? safeProjection({ from: window.from, to: window.to }) : null,
       ...(result.kind === 'business-access' && initialWindow
         ? { initial_log_window: safeProjection({ from: initialWindow.from, to: initialWindow.to }) } : {}),

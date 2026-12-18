@@ -19,6 +19,8 @@ MCP 管理的数据与资料入口。
 
 - `enabledTools` 接受 `http`、`traceroute`、`ssh`、`snmp`、`netconf` 和 `recovery`。各工具按当前排查需要选用。其中 `recovery` 必须由测试环境明确启用。
 - `devices[]` 的 `ip` 关联当前已核对的资产。SSH 配置含 `platform`（`linux` 或 `h3c`）、管理地址、账号、核验过的 `hostKey`、允许的 `operations`，以及 `passwordEnv` 或 `identityFileEnv`。防火墙时钟核验后可登记 `clockOffsetMinutes`，用于区分同一次原请求。NETCONF 配置使用已验证的 SSH 主机公钥、只读凭据、`interfaceName` 和可选 `netconfPort`。
+- 允许定向核对路径设备时，在 `devices[]` 记录正整数 `assetId` 并设 `allowPathPing: true`。实际路径的设备编号、地址须与授权一致。仅出现在候选片段中的设备不会因此触发发包。
+- 邻居对照须在对应服务的 `sourceIps` 中列出原端，在 `comparisonIps` 中列出允许的对照端。两台设备须有独立的 `assetId` 和相同的 `network.vlan`、`gateway`、`accessDeviceId`、`policyDomain`、`egressId`。若登记了地址转换域 `network.natDomain`，两端也须相同。对照端还须 `allowComparison: true`，并与 SOC 本轮动作候选的地址及资产编号相符。缺少依据时跳过邻居，保留当前节点的独立结果。
 - SNMPv3 配置含 `username`、`ifIndex`、`authProtocol`、`privacyProtocol`、`authKeyEnv` 和 `privacyKeyEnv`。采用认证和加密模式。若 SOC 有凭据引用，可在各协议的 `socCredentials` 关联 `reference` 及该设备专用只读凭据引用。
 - `services[]` 以目标地址和端口匹配本次业务。可选 `sourceIps` 用于批准从实际源设备发起同一个 TCP 请求。`url`、`expectedStatus`、`expectedText` 用于批准的健康检查。仅专用测试服务允许设置 `testRecovery` 和明确的 `service` 名称。
 - 实际凭据通过受管实例的凭据设置注入。这里的默认文件随环境交付，现场可按实际设备和服务补充，空目录仍可使用 SOC 和当前节点已有的公开探测能力。

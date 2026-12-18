@@ -1,8 +1,10 @@
+import { isIP } from 'node:net'
+
 // 只投影已经返回的 SOC 证据。这里不调用路径查询或事件原文接口，也不确认端到端因果。
 type Row = Record<string, unknown>
 export type PathTrafficInput = {
   sourceIp: string; targetIp: string; port: number; protocol: string
-  windowStartMs: number; windowEndMs: number; sourcePort?: number
+  windowStartMs: number; windowEndMs: number; sourcePort?: number; translationAtoms?: readonly unknown[]
 }
 export type PathEventRef = { index: string; id: string }
 type Gap = { reason: string; status?: string }
@@ -10,7 +12,9 @@ type Failure = { layer: 'response' | 'path' | 'traffic' | 'event'; status?: stri
 type Action = 'ALLOW' | 'DENY' | 'UNKNOWN'
 type EventDetail = { sourceAssetId?: number; eventTimeMs: number; deviceUid: string | null; observerIp: string; interfaceName: string | null
   interfaceDirection: string | null; directionId: number | null; reportedAction: string | null; ruleId: string | null; message: string | null }
+type Translation = { mappingId: string; sourceId: string; deviceIp: string; evidenceId: string }
 type Observation = PathEventRef & {
+  translation?: Translation
   match: 'EXACT' | 'PARTIAL'; placement: 'HOP' | 'UNASSIGNED' | 'CANDIDATE'; hopIndex: number | null
   observerIp: string | null; direction: string | null; srcIp: string | null; srcPort: number | null; dstIp: string; dstPort: number
   protocol: string | null; action: Action; reportedAction: string | null; ruleId: string | null; eventTimeMs: number; detail?: EventDetail
@@ -19,7 +23,7 @@ type DetailRead = PathEventRef & { status: 'VERIFIED' | 'FAILED' | 'NOT_FOUND' |
 export type PathTrafficProjection = {
   status: string | null; trafficStatus: string | null; scope: string | null
   requestedWindow: { startMs: number; endMs: number }; returnedWindow: { startMs: number | null; endMs: number | null }
-  connectionMatches: boolean; windowMatches: boolean
+  connectionMatches: boolean; windowMatches: boolean; translationReported?: boolean
   probeWindowRequested: boolean | null; logQueryAttempts: number | null; sameSessionConfirmed: boolean | null
   pagination: { status: 'COMPLETE' | 'INCOMPLETE' | 'UNKNOWN'; truncated: boolean | null; hasMore: boolean | null; nextCursor: string | null; total: number | null }
   observations: Observation[]; returnObservations: Observation[]; confirmedPath: never[]; policyBlock: { status: 'SUPPORTED' | 'UNKNOWN'; confirmed: false }
@@ -94,6 +98,29 @@ function pagination(sources: Row[], valid: boolean, excluded: number, unique: nu
   return { status, truncated, hasMore, nextCursor, total }
 }
 
+// 可选的会话映射来自独立诊断原子。只接受能关联到此事件的唯一有效转换，不能用静态 NAT 配置补造五元组。
+function returnTranslation(ref: PathEventRef, time: number, input: PathTrafficInput, event: Row): Translation | undefined {
+  if (input.translationAtoms?.length !== 1 || !input.sourcePort) return
+  const atom = row(input.translationAtoms[0]), value = row(atom.value), association = row(value.eventRef)
+  const original = row(value.original), translated = row(value.translated)
+  const deviceIp = identity(value.deviceIp), mappingId = identity(value.mappingId)
+  const sourceId = identity(atom.source_id), evidenceId = identity(atom.id)
+  const start = timestamp(atom.observed_at), end = timestamp(value.validUntil)
+  if (atom.predicate !== 'nat-translation' || atom.object_id !== 'pair:' + input.sourceIp + '->' + input.targetIp
+    || atom.applicability !== 'applicable' || atom.result !== 'observed' || atom.provenance_verified !== true
+    || !mappingId || !sourceId || !evidenceId || !deviceIp || !isIP(deviceIp)
+    || mappingId === ref.id || sourceId === ref.index || sourceId === ref.id
+    || association.id !== ref.id || association.index !== ref.index || start === null || end === null || start > time || end <= time
+    || original.srcIp !== input.sourceIp || original.srcPort !== input.sourcePort || original.dstIp !== input.targetIp
+    || original.dstPort !== input.port || upper(original.protocol) !== upper(input.protocol)
+    || upper(translated.protocol) !== upper(input.protocol) || !isIP(identity(translated.srcIp) ?? '') || !isIP(identity(translated.dstIp) ?? '')
+    || !port(translated.srcPort) || !port(translated.dstPort)
+    || translated.srcIp !== event.dstIp || translated.srcPort !== event.dstPort
+    || translated.dstIp !== event.srcIp || translated.dstPort !== event.srcPort
+    || ['srcIp','dstIp','srcPort','dstPort'].every(key => original[key] === translated[key])) return
+  return { mappingId, deviceIp, sourceId, evidenceId }
+}
+
 function observation(value: Row, ref: PathEventRef, input: PathTrafficInput, placement: Observation['placement'], hopIndex: number | null): Observation | null {
   const srcIp = identity(value.srcIp), dstIp = identity(value.dstIp), dstPort = port(value.dstPort), obsProtocol = upper(value.protocol)
   const srcPort = port(value.srcPort), direction = upper(value.direction), eventTimeMs = value.eventTimeMs
@@ -101,9 +128,12 @@ function observation(value: Row, ref: PathEventRef, input: PathTrafficInput, pla
   const reverse = direction === 'REVERSE' || direction === 'RETURN'
   if (reverse) {
     if (!integer(eventTimeMs) || eventTimeMs < input.windowStartMs || eventTimeMs >= input.windowEndMs
-      || srcIp !== input.targetIp || srcPort !== input.port || dstIp !== input.sourceIp || dstPort === null
-      || input.sourcePort !== undefined && dstPort !== input.sourcePort || obsProtocol !== upper(input.protocol)) return null
-    return { ...ref, match: input.sourcePort === undefined ? 'PARTIAL' : 'EXACT', placement, hopIndex,
+      || !srcIp || !dstIp || srcPort === null || dstPort === null || obsProtocol !== upper(input.protocol)) return null
+    const native = srcIp === input.targetIp && srcPort === input.port && dstIp === input.sourceIp
+      && (input.sourcePort === undefined || dstPort === input.sourcePort)
+    const translation = native ? undefined : returnTranslation(ref, eventTimeMs, input, value)
+    if (!native && !translation) return null
+    return { ...ref, match: input.sourcePort === undefined ? 'PARTIAL' : 'EXACT', placement, hopIndex, ...(translation && { translation }),
       observerIp: identity(value.observerIp), direction, srcIp, srcPort, dstIp, dstPort, protocol: obsProtocol,
       action: actionOf(value.action), reportedAction: safeText(value.action), ruleId: identity(value.ruleId), eventTimeMs }
   }
@@ -211,6 +241,7 @@ export function projectPathTraffic(payload: unknown, input: PathTrafficInput): P
   if (denied) addGap('NO_END_TO_END_FAILURE', '只观察到原连接的防火墙拒绝；无独立同次端到端失败证据，不确认根因')
   if (observations.length) addGap('PATH_UNCONFIRMED', '上游观察及 hop 归属不证明实际经过顺序、完整路径或连接结果')
   return { status, trafficStatus, scope, requestedWindow, returnedWindow, connectionMatches, windowMatches, probeWindowRequested,
+    ...(input.translationAtoms?.length || data.natApplied === true ? { translationReported: true } : {}),
     logQueryAttempts: count(data.logQueryAttempts), sameSessionConfirmed: bool(data.sameSessionConfirmed), pagination: page,
     observations, returnObservations, confirmedPath: [], policyBlock: { status: denied ? 'SUPPORTED' : 'UNKNOWN', confirmed: false },
     flowSummary: { exact: exact.length, partial, allowed, denied, unknownAction: exact.length - allowed - denied, excluded }, gaps, failures, detailReads: [] }

@@ -232,6 +232,9 @@ export function pathFacts(payload: unknown, input: Value, receipt?: Value) {
   const deny = diagnosis && exact && !failed && !translated && !translation_unresolved && !identityConflict && diagnosis.portEvaluated === true && ['DENY', 'BLOCKED'].includes(enumOf(diagnosis.verdict))
   return { business_path: { complete, nodes, devices, status: modelNormal ? 'normal' : 'unknown', message }, link_checks, devices,
     translated: Boolean(translated), translation_unresolved, message, gaps,
+    ...(translated && { translation_hint: {
+      source: text(diagnosis?.viaSrcIp ?? p.viaSrcIp), target: text(diagnosis?.viaDstIp ?? p.viaDstIp),
+    } }),
     atoms: deny ? [latestAtom('configuration-model-deny', pairId(input), 'path-verdict', 'DENY')] : [], observation_mode: SOC_LATEST }
 }
 

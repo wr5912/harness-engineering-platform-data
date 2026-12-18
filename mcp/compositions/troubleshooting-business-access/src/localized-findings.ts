@@ -28,10 +28,10 @@ export function serviceObservation(input: Value, atoms: readonly Value[], raw: u
     ...(hasExit && { exit_reason: exit.value, exit_event_id: row.eventId }) }
 }
 
-function originalDeny(input: Value, items: Value[]) {
+function verifiedDecision(input: Value, items: Value[]) {
   // 未冻结源端口、只有探测时间窗或 SOC 仅报告配置匹配时，不认领原请求。
   if (!Number.isSafeInteger(input.sourcePort) || !input.from || !input.to || !input.faultStartedAt) return
-  if (items.some(item => item.translated || item.translation_unresolved)) return
+  if (items.some(item => item.translation_unresolved)) return
   const detail = items.find(item => item.check === 'path-event-detail' && item.status === 'observed' && item.event_detail?.ruleId)
   if (!detail || !detail.event_ref?.id || !detail.event_ref.index) return
   const parent = items.find(item => item.id === detail.path_fact_id && item.check === 'pathEvidence' && item.status === 'observed')
@@ -42,30 +42,86 @@ function originalDeny(input: Value, items: Value[]) {
     || traffic.pagination?.status !== 'COMPLETE') return
   const sameRef = (row: Value) => row.index === detail.event_ref.index && row.id === detail.event_ref.id
   if (!detail.detail_reads?.some((row: Value) => sameRef(row) && row.status === 'VERIFIED')) return
-  const event = traffic.observations.find(sameRef), raw = detail.event_detail
-  if (!event || event.direction !== 'FORWARD' || event.action !== 'DENY' || event.match !== 'EXACT'
+  const forward: Value[] = traffic.observations ?? [], returns: Value[] = traffic.returnObservations ?? []
+  const event = [...forward, ...returns].find(sameRef), raw = detail.event_detail
+  if (!event || !['ALLOW','DENY'].includes(event.action) || event.match !== 'EXACT'
     || !event.observerIp || event.observerIp !== raw.observerIp || event.eventTimeMs !== raw.eventTimeMs
-    || event.srcIp !== input.source.ip || event.dstIp !== input.target.ip || event.dstPort !== input.port
-    || event.srcPort !== input.sourcePort || event.protocol !== input.protocol.toUpperCase()
     || !Number.isFinite(event.eventTimeMs) || !inFaultWindow(new Date(event.eventTimeMs).toISOString(), input)
-    || traffic.observations.some((row: Value) => !sameRef(row) && row.observerIp === event.observerIp)
-    || traffic.returnObservations?.some((row: Value) => row.match === 'EXACT')) return
-  const direction = ({ inbound: 'in', outbound: 'out', in: 'in', out: 'out' } as Record<string, string>)[raw.interfaceDirection]
+    || event.protocol !== input.protocol.toUpperCase()) return
+  const reversed = ['REVERSE', 'RETURN'].includes(event.direction)
+  const translated = traffic.translationReported || items.some(item => item.translated)
+  if (translated && !event.translation) return
+  if (reversed) {
+    if (event.translation) {
+      // 原始会话已在流量层按唯一转换记录校验。后到的配置路径如果给出相反的映射，不能认领该事件。
+      if (items.some(item => item.translation_hint?.source && item.translation_hint.source !== event.dstIp
+        || item.translation_hint?.target && item.translation_hint.target !== event.srcIp)) return
+    } else if (event.srcIp !== input.target.ip || event.dstIp !== input.source.ip
+      || event.srcPort !== input.port || event.dstPort !== input.sourcePort) return
+    if (forward.some(row => row.action === 'DENY' || row.eventTimeMs > event.eventTimeMs)
+      || returns.some(row => !sameRef(row) && row.observerIp === event.observerIp)) return
+  } else if (event.direction !== 'FORWARD' || event.srcIp !== input.source.ip || event.dstIp !== input.target.ip
+    || event.dstPort !== input.port || event.srcPort !== input.sourcePort
+    || forward.some(row => !sameRef(row) && row.observerIp === event.observerIp)
+    || event.action === 'DENY' && returns.some(row => row.match === 'EXACT')) return
+  const direction = ['in','inbound'].includes(raw.interfaceDirection) ? 'in'
+    : ['out','outbound'].includes(raw.interfaceDirection) ? 'out' : null
+  return { raw, event, direction, parent, detail, reversed, forward }
+}
+
+function sameEnforcementPoint(rule: Value, raw: Value, direction: string | null) {
+  return rule.applicability === 'matched' && rule.status === 'abnormal' && rule.scope === 'ordered'
+    && raw.observerIp === rule.ip && raw.sourceAssetId && String(raw.sourceAssetId) === rule.deviceId
+    && raw.interfaceName && rule.interface === raw.interfaceName && direction && rule.direction === direction
+}
+
+const inRun = (item: Value, runId: string, input: Value) => item.execution_status === 'completed' && item.run_id === runId
+  && item.protocol === input.protocol && item.port === input.port
+
+/** 保留原回执和当时配置。只改同次请求在同一设备、接口及方向上的判定，不作全路径放行结论。 */
+export function reconcilePolicyChecks(items: Value[], runId: string, input: Value) {
+  const completed = items.filter(item => inRun(item, runId, input))
+  const decision = verifiedDecision(input, completed)
+  if (!decision || decision.reversed || decision.event.action !== 'ALLOW') return items
+  const { raw, direction, parent, detail } = decision
+  return items.map(item => {
+    if (!completed.includes(item) || item.check !== 'configuration-path' || !item.business_path?.complete
+      || !item.policy_checks?.some((rule: Value) => sameEnforcementPoint(rule, raw, direction))) return item
+    const policy_checks = item.policy_checks.map((rule: Value) => !sameEnforcementPoint(rule, raw, direction) ? rule : {
+      ...rule, configured_verdict: rule.verdict, verdict: 'ALLOW_OBSERVED', applicability: 'superseded', status: 'normal',
+      observed_rule_id: raw.ruleId, evidence_ids: [parent.id, detail.id], observed_at: new Date(raw.eventTimeMs).toISOString(),
+      message: '同一请求在这个接口被规则 ' + raw.ruleId + ' 放行。配置中的拒绝规则没有拦住这次请求。',
+    })
+    return { ...item, policy_checks }
+  })
+}
+
+function policyDenial(input: Value, items: Value[]) {
+  const decision = verifiedDecision(input, items)
+  if (!decision || decision.event.action !== 'DENY') return
+  const { event, raw, direction, parent, detail, reversed, forward } = decision
+  const position = [raw.interfaceName, direction === 'in' ? '入方向' : direction === 'out' ? '出方向' : ''].filter(Boolean).join(' ')
+  const origin = [raw.observerIp, position].filter(Boolean).join(' ')
+  if (reversed) {
+    const observers = forward.map(row => row.observerIp).filter(Boolean)
+    return { kind: 'policy-deny', scope: 'return', ip: raw.observerIp, ruleId: raw.ruleId,
+      path_relation: !observers.length ? 'unknown' : observers.includes(raw.observerIp) ? 'same-observer' : 'different-observer',
+      ...(raw.interfaceName && { interface: raw.interfaceName }), ...(direction && { direction }),
+      ...(event.translation && { mapping_id: event.translation.mappingId, mapping_evidence_id: event.translation.evidenceId }),
+      observed_at: new Date(event.eventTimeMs).toISOString(), evidence_ids: [parent.id, detail.id],
+      message: '回程经过 ' + origin + ' 时，规则 ' + raw.ruleId + ' 拒绝了返回流量。' }
+  }
   const candidates = items.filter(item => item.check === 'configuration-path' && item.business_path?.complete
     && !item.translated && !item.translation_unresolved)
-    .flatMap(item => (item.policy_checks ?? []).filter((rule: Value) => rule.applicability === 'matched'
-      && rule.status === 'abnormal' && rule.scope === 'ordered' && rule.ip === raw.observerIp
-      && raw.sourceAssetId && String(raw.sourceAssetId) === rule.deviceId
-      && raw.interfaceName && rule.interface === raw.interfaceName && direction && rule.direction === direction
+    .flatMap(item => (item.policy_checks ?? []).filter((rule: Value) => sameEnforcementPoint(rule, raw, direction)
       && String(rule.ruleId) === raw.ruleId && rule.acl != null).map((rule: Value) => ({ item, rule })))
   const associated = candidates.length === 1 ? candidates[0] : null
-  const position = [raw.interfaceName, direction === 'in' ? '入方向' : direction === 'out' ? '出方向' : ''].filter(Boolean).join(' ')
   const label = associated ? 'ACL ' + associated.rule.acl + ' 的规则 ' : '规则 '
   return { kind: 'policy-deny', scope: 'original', ip: raw.observerIp, ruleId: raw.ruleId,
     ...(raw.interfaceName && { interface: raw.interfaceName }), ...(direction && { direction }),
     ...(associated && { acl: associated.rule.acl }), observed_at: new Date(event.eventTimeMs).toISOString(),
     evidence_ids: [parent.id, detail.id, ...(associated ? [associated.item.id] : [])],
-    message: [raw.observerIp, position, '的' + label + raw.ruleId + ' 拒绝了这次请求。'].filter(Boolean).join(' ') }
+    message: origin + ' 的' + label + raw.ruleId + ' 拒绝了这次请求。' }
 }
 
 function interfaceFindings(items: Value[]) {
@@ -98,9 +154,8 @@ function interfaceFindings(items: Value[]) {
 
 export function localizedFindings(report: Value) {
   if (report.identity_blocker) return []
-  const items = report.items.filter((item: Value) => item.execution_status === 'completed' && item.run_id === report.run_id
-    && item.protocol === report.input.protocol && item.port === report.input.port)
-  const deny = originalDeny(report.input, items)
+  const items = report.items.filter((item: Value) => inRun(item, report.run_id, report.input))
+  const deny = policyDenial(report.input, items)
   const stopped = items.filter((item: Value) => item.check === 'portEvidence' && item.service_observation?.state === 'stopped'
     && item.service_observation.listener === 'not-listening' && inFaultWindow(item.service_observation.observed_at, report.input))
     .map((item: Value) => ({ kind: 'service-stopped', scope: 'target', ip: report.input.target.ip,
