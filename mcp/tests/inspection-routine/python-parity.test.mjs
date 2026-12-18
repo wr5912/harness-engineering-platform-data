@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict'
-import { createHash } from 'node:crypto'
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -14,13 +13,6 @@ const vulnerabilities = 'inspection-vulnerabilities'
 const routine = 'inspection-routine'
 const deep = 'inspection-deep'
 const ids = [baseline, reachability, vulnerabilities, routine, deep]
-const previousVersions = new Map([
-  [baseline, 'e4dd7c70914257a879a856491fbcade4deb9aa5ee1bbdcde7cc9bd517e0306d3'],
-  [reachability, 'f01d952b24d7125d801379765f06a0cb34ee88243fbea4ed184a241575161886'],
-  [vulnerabilities, 'b50fc27c711b4ea910da3bf043fb874422662e787c25b89f976096ca7cd28ed7'],
-  [routine, 'e62786d46fdfc3ec44c79d6de4159d19cce093a83fa9980828a8649f26dbafb7'],
-  [deep, '165c57cf45efa2f494e8f6b749d55e56a01e0247d349afe0b50d1a6117b26866'],
-])
 const firstAsset = { assetId: 1001, ip: '192.0.2.41', hostname: '巡检样机甲', assetType: 'host', online: 'online' }
 const secondAsset = { assetId: 1002, ip: '192.0.2.42', hostname: '巡检样机乙', assetType: 'host', online: 'offline' }
 const assets = new Map([firstAsset, secondAsset].map(item => [item.assetId, item]))
@@ -80,32 +72,27 @@ const load = file => import(pathToFileURL(join(program, 'packages/host/hep-mcp',
 
 async function candidateWorkspace(t) {
   const [{ activateCompositionCatalog, readCompositions, publishCompositionVersion, writeCompositions },
-    { loadFrozenLfxBundle }, { persistLfxBundle, lfxDependencies }, { workspaceScratchDirectory },
-    { prepareCompositionCandidate, resolveComposition }, { validateCompositionValue }] = await Promise.all([
-    load('contracts/composition-catalog.ts'), load('contracts/lfx-frozen-assets.ts'), load('src/lfx-assets.ts'),
+    { lfxDependencies }, { workspaceScratchDirectory },
+    { prepareCompositionCandidate, resolveComposition }, { validateCompositionValue }, { createCompositionProviderRegistry }] = await Promise.all([
+    load('contracts/composition-catalog.ts'), load('src/lfx-assets.ts'),
     import(pathToFileURL(join(program, 'packages/host/hep-context/contracts/paths.ts')).href),
-    load('src/composition-version.ts'), load('contracts/composition-contract.ts'),
+    load('src/composition-version.ts'), load('contracts/composition-contract.ts'), load('src/composition-providers.ts'),
   ])
   const source = readCompositions(join(assetRoot, 'mcp/compositions.json'))
-  const catalog = { ...source.catalog, compositions: source.catalog.compositions.filter(item => ids.includes(item.id)) }
-  assert.equal(catalog.compositions.length, ids.length)
+  const published = new Map(source.catalog.compositions.filter(item => ids.includes(item.id)).map(item => [item.id, item.published]))
+  const catalog = { ...source.catalog, compositions: ids.map(id => {
+    assert.ok(published.get(id), `须有当前巡检发布：${id}`)
+    const { flowDigest, publishedAt, ...draft } = published.get(id)
+    return { id, draft }
+  }) }
   const root = mkdtempSync(join(workspaceScratchDirectory(assetRoot, 'work'), 'test-lfx-inspection-python-'))
   t.after(() => rmSync(root, { recursive: true, force: true }))
-  const historical = new Map()
   for (const entry of catalog.compositions) {
-    const previous = entry.versions?.find(item => item.versionId === previousVersions.get(entry.id))
-    assert.ok(previous, '须保留迁移前经过确认的巡检版本')
-    const config = previous.config
-    entry.published = { ...config, publishedAt: previous.publishedAt }
-    entry.publishedVersionId = previous.versionId
-    const bundle = loadFrozenLfxBundle(assetRoot, config.workflow, config.flowDigest, source.catalog)
-    const digest = persistLfxBundle(root, config.workflow, bundle, catalog)
-    assert.equal(digest, config.flowDigest)
-    assert.ok(bundle.typescript, '对照须执行迁移前的冻结实现')
-    historical.set(entry.id, { config, path: join(root, 'mcp/compositions', config.workflow, 'versions', digest, 'bundle.json') })
-    const directory = join(root, 'mcp/compositions', config.workflow)
-    cpSync(join(assetRoot, 'mcp/compositions', config.workflow, 'flow.json'), join(directory, 'flow.json'))
-    cpSync(join(assetRoot, 'mcp/compositions', config.workflow, 'src'), join(directory, 'src'), { recursive: true })
+    const activityPath = join('mcp/compositions', entry.draft.workflow)
+    const directory = join(root, activityPath)
+    mkdirSync(directory, { recursive: true })
+    cpSync(join(assetRoot, activityPath, 'flow.json'), join(directory, 'flow.json'))
+    cpSync(join(assetRoot, activityPath, 'src'), join(directory, 'src'), { recursive: true })
   }
   mkdirSync(join(root, 'mcp/shared'), { recursive: true })
   cpSync(join(assetRoot, 'mcp/shared/inspection'), join(root, 'mcp/shared/inspection'), { recursive: true })
@@ -115,7 +102,20 @@ async function candidateWorkspace(t) {
   const catalogFile = join(root, 'mcp/compositions.json')
   writeFileSync(catalogFile, JSON.stringify({ schema_version: '2.0', compositions: [] }))
   const { revision } = writeCompositions(catalogFile, catalog, readCompositions(catalogFile).revision)
-  return { root, historical, catalog, catalogFile, revision, activateCompositionCatalog, readCompositions, lfxDependencies,
+  const providers = new Map()
+  for (const item of published.values()) {
+    if (!item.provider) continue
+    const key = JSON.stringify(item.provider)
+    const registration = providers.get(key) ?? { ...item.provider, contractVersion: 1, ownerId: 'inspection-fixture', lfxWorkflows: [] }
+    registration.lfxWorkflows.push(item.workflow)
+    providers.set(key, registration)
+  }
+  const extension = lfxAdapter => {
+    const registry = createCompositionProviderRegistry('inspection-fixture')
+    for (const provider of providers.values()) registry.register({ ...provider, runtime: { lfxAdapter } })
+    return { lfxAdapter, providerSnapshot: registry.snapshot }
+  }
+  return { root, published, publishedCatalog: source.catalog, catalog, catalogFile, revision, extension, activateCompositionCatalog, readCompositions, lfxDependencies,
     prepareCompositionCandidate, publishCompositionVersion, resolveComposition, validateCompositionValue }
 }
 
@@ -129,7 +129,7 @@ const withoutObservations = value => {
 
 async function execute(state, config, input, options = {}) {
   const fixture = sourceFixture(options), progress = []
-  const resolved = await state.resolveComposition(state.root, config, state.catalog, { lfxAdapter: fixture.invoke }, { published: true })
+  const resolved = await state.resolveComposition(state.root, config, state.catalog, state.extension(fixture.invoke), { published: true })
   const checked = state.validateCompositionValue(resolved.contract, 'input', input)
   const workflow = resolved.workflow
   const signal = options.signal ?? AbortSignal.timeout(40_000)
@@ -167,8 +167,8 @@ async function freezeCandidates(state) {
   for (const id of ids) {
     const entry = state.catalog.compositions.find(item => item.id === id)
     if (id === routine || id === deep) pinCandidateChildren(state, id, published)
-    const { flowDigest: _digest, publishedAt: _published, ...draft } = entry.published
-    const candidate = await state.resolveComposition(state.root, draft, state.catalog, { lfxAdapter: sourceFixture().invoke },
+    const draft = entry.draft
+    const candidate = await state.resolveComposition(state.root, draft, state.catalog, state.extension(sourceFixture().invoke),
       { candidate: true, publishing: true })
     assert.equal(candidate.bundle.schemaVersion, 2)
     assert.equal(candidate.bundle.typescript, undefined)
@@ -231,18 +231,17 @@ test('五项巡检按纯 Python 子版本冻结，原生执行保留同 Run 范�
   const previous = structuredClone(state.catalog)
   const candidates = await freezeCandidates(state)
   const partialPublication = structuredClone(state.catalog)
-  const earlierDeep = previous.compositions.find(entry => entry.id === deep)
-  const currentDeep = partialPublication.compositions.find(entry => entry.id === deep)
-  currentDeep.publishedVersionId = earlierDeep.publishedVersionId
-  currentDeep.published = earlierDeep.published
+  partialPublication.compositions = partialPublication.compositions.map(entry =>
+    entry.id === baseline ? previous.compositions.find(item => item.id === baseline) : entry)
   const dependencies = config => state.lfxDependencies(state.root, config)
-  assert.throws(() => state.activateCompositionCatalog(state.catalogFile, partialPublication, state.revision, dependencies), /未发布所选版本/)
+  assert.throws(() => state.activateCompositionCatalog(state.catalogFile, partialPublication, state.revision, dependencies), /子组合已下架或删除/)
   assert.equal(state.readCompositions(state.catalogFile).revision, state.revision)
   const saved = state.activateCompositionCatalog(state.catalogFile, state.catalog, state.revision, dependencies)
   const reread = state.readCompositions(state.catalogFile)
   assert.equal(reread.revision, saved.revision)
   assert.deepEqual(reread.catalog.compositions.map(entry => [entry.id, entry.publishedVersionId]),
     state.catalog.compositions.map(entry => [entry.id, candidates.get(entry.id).versionId]))
+  const publishedState = { ...state, root: assetRoot, catalog: state.publishedCatalog }
   const input = { scope: { assetIds: [...assets.keys()] } }
   for (const [id, { config }] of candidates) {
     const after = await execute(state, config, input)
@@ -253,12 +252,7 @@ test('五项巡检按纯 Python 子版本冻结，原生执行保留同 Run 范�
     assert.equal(after.calls.filter(call => call.operation === 'get_soc_asset_by_asset_id').length, assets.size)
     assert.ok(after.completed.includes('root/summary'))
     assert.equal(JSON.parse(after.artifacts.find(item => item.id === 'details').body).run_id, after.result.run_id)
-    const original = state.historical.get(id)
-    if (original) {
-      const historicalSha = createHash('sha256').update(readFileSync(original.path)).digest('hex')
-      assertParity(after, await execute(state, original.config, input), id === routine || id === deep)
-      assert.equal(createHash('sha256').update(readFileSync(original.path)).digest('hex'), historicalSha)
-    }
+    assertParity(after, await execute(publishedState, state.published.get(id), input), id === routine || id === deep)
     t.diagnostic(`${id} ${candidates.get(id).versionId} ${config.flowDigest}`)
   }
   for (const id of [routine, deep]) {
@@ -268,8 +262,7 @@ test('五项巡检按纯 Python 子版本冻结，原生执行保留同 Run 范�
     assert.deepEqual(explicit.result.scope.ruleTypes, ['REQUIRED'])
     assert.ok(explicit.calls.every(call => call.operation !== 'get_graph_compliance_rules'))
     assert.ok(explicit.calls.some(call => call.operation === 'get_reachability_path_by_ip'))
-    const original = state.historical.get(id)
-    if (original) assertParity(explicit, await execute(state, original.config, pair), true)
+    assertParity(explicit, await execute(publishedState, state.published.get(id), pair), true)
     await assert.rejects(execute(state, next, input, { noRules: true }), /REACHABILITY_INPUT_REQUIRED/)
     await assertCancellation(state, next, id === routine ? 'blocked' : 'blockVulnerabilities')
   }
@@ -286,6 +279,5 @@ test('五项巡检按纯 Python 子版本冻结，原生执行保留同 Run 范�
   assert.deepEqual(checks.vulnerabilities.items[1].sources.map(item => [item.assetId, item.hostAssetId, item.records]),
     [[1002, undefined, 0], [3001, 1002, 0]])
   assertReports(partial, partial, true)
-  const original = state.historical.get(deep)
-  if (original) assertParity(partial, await execute(state, original.config, input, { mode: 'partial', readFailure: true }), true)
+  assertParity(partial, await execute(publishedState, state.published.get(deep), input, { mode: 'partial', readFailure: true }), true)
 })
