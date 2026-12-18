@@ -189,11 +189,31 @@ export function assessDevice(facts: Value[], objectId: string) {
 }
 
 export const eventRead = { serverId: 'ai-soc-event', operation: 'search_event_evidence', classUid: 4001, size: 8 }
-export function eventQuery(scope: Value, logs: boolean) {
+// Only an explicit, complete empty inventory response permits an IP-only history check.
+// Keep the device unresolved so this path cannot enable asset, alert or collection reads.
+export function unregisteredEventIp(context: Value): string | undefined {
+  const { input, scope, read_sources, facts, receipts, authentication_blocker } = context.shared
+  const ip = input?.asset?.ip
+  if (scope.asset || !isIP(ip) || input.observer || Object.keys(input.asset).length !== 1
+    || scope.requested?.asset?.ip !== ip || scope.requested.observer || Object.keys(scope.requested.asset).length !== 1
+    || read_sources.event !== eventRead.serverId || authentication_blocker) return
+  const resolutions = Object.values<Value>(facts).filter(fact => fact.run_id === context.runId && fact.check === 'resolve')
+  const [fact] = resolutions
+  if (resolutions.length !== 1 || fact.ready !== false || fact.execution_status !== 'completed' || fact.status !== 'unknown'
+    || fact.exact_matches?.asset !== 0 || fact.candidates?.asset?.length !== 0 || fact.raw_receipt_refs?.length !== 1) return
+  const [ref] = fact.raw_receipt_refs, row = receipts[ref.receipt_id], reply = row?.receipt
+  if (ref.run_id !== context.runId || ref.node_id !== fact.id || row?.serverId !== read_sources.master
+    || row?.operation !== 'list_soc_asset' || row.arguments?.ip !== ip || row.arguments.pageNum !== 1
+    || !row.response_received || row.error || ![0, 200, '0', '200'].includes(reply?.code) || !usable(reply)
+    || reply.total !== 0 || !Array.isArray(reply.rows) || reply.rows.length || reply.data != null) return
+  return ip
+}
+
+export function eventQuery(scope: Value, logs: boolean, ip = scope.asset.ip) {
   const { from, to } = scope.history_window
   const key = logs ? 'ocsf.device.ip' : 'ocsf.src_endpoint.ip'
   return { body: { from: Date.parse(from), to: Date.parse(to), size: eventRead.size, classUid: eventRead.classUid,
-    filters: { [key]: [scope.asset.ip] } } }
+    filters: { [key]: [ip] } } }
 }
 
 // 只保留归属、时间和网络端点等判断字段。上游游标与完整日志正文不进入聊天、进度或 Run。
@@ -208,7 +228,8 @@ export function eventReceipt(reply: Value) {
     }) } }
 }
 
-export function deviceEvents(reply: Value, scope: Value, logs: boolean) {
+export function deviceEvents(reply: Value, scope: Value, logs: boolean, addressOnly?: string) {
+  const ip = addressOnly ?? scope.asset.ip
   const page = eventReceipt(reply).data
   if (!page || typeof page.complete !== 'boolean' || page.returned > eventRead.size || page.complete && page.cursor_present) {
     throw new Error('SOC 返回的通信事件列表或分页信息不完整。')
@@ -220,11 +241,13 @@ export function deviceEvents(reply: Value, scope: Value, logs: boolean) {
     if (!text(row.index) || !text(row.id) || seen.has(id) || row.class_uid !== eventRead.classUid || !Number.isSafeInteger(row.time)
       || row.observed !== row.time || row.time < Date.parse(from) || row.time > Date.parse(to)
       || !isIP(row.source_ip ?? '') || !isIP(row.target_ip ?? '')) return false
-    if (logs ? row.source_asset_id !== scope.asset.assetId || row.device_ip !== scope.asset.ip : row.source_ip !== scope.asset.ip) return false
+    if ((logs ? row.device_ip : row.source_ip) !== ip) return false
+    if (logs && !addressOnly && row.source_asset_id !== scope.asset.assetId) return false
     seen.add(id)
     return true
   })
-  const subject = logs ? '该设备上报的网络日志' : '以该地址为来源的通信记录'
+  const subject = addressOnly ? (logs ? '设备地址为 ' + ip + ' 的网络日志' : '源地址为 ' + ip + ' 的通信记录')
+    : logs ? '该设备上报的网络日志' : '以该地址为来源的通信记录'
   const message = matches.length ? '查到 ' + matches.length + ' 条' + subject + '。'
     : page.complete && !page.returned ? '所查时段没有找到' + subject + '。' : '返回的数据中没有能核实的' + subject + '。'
   return { ...scope.history_window, message, matched: matches.length, rejected: page.returned - matches.length,

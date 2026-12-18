@@ -281,3 +281,83 @@ test('同一资源查询被拒绝后不重复查询，历史异向请求和访�
   assert.ok(ops.includes('list_detect_alert'))
   assert.equal(fact('device-logs'), undefined)
 })
+
+test('未登记的单一 IP 只核对该地址的流量和设备日志，不能升级为设备身份或根因', async () => {
+  const ip = asset.ip
+  const t = Date.parse(now)
+  const event = (id, sourceIp, deviceIp, time = t) => ({ id, index: 'network', source: {
+    time, source_asset_id: 99, ocsf: { time, class_uid: 4001, src_endpoint: { ip: sourceIp },
+      dst_endpoint: { ip: '192.0.2.200' }, device: { ip: deviceIp }, raw_data: 'private-value' } } })
+  const observations = [event('traffic', ip, observer.ip), event('log', observer.ip, ip),
+    event('outside', ip, ip, t - 3_600_000), event('foreign', observer.ip, observer.ip)]
+  const { ops, calls, fact, result } = await run({ change: {
+    list_soc_asset: () => ({ content: [{ type: 'text', text: JSON.stringify({ total: 0, rows: [], code: 200, msg: '查询成功' }) }] }),
+    search_event_evidence: () => ({ code: 200, data: { complete: true, observations } }),
+  } })
+  assert.deepEqual(ops, ['list_soc_asset','search_event_evidence','search_event_evidence'])
+  assert.equal(result.scope.asset, undefined)
+  assert.equal(fact('resolve').ready, false)
+  assert.deepEqual(fact('resolve').exact_matches, {asset:0,observer:0})
+  assert.equal(result.conclusion, 'inconclusive')
+  assert.deepEqual(result.root_causes, [])
+  assert.ok(result.causes.every(row => row.status !== 'confirmed'))
+  assert.doesNotMatch(JSON.stringify(result), /private-value/)
+  for (const [i, check, key, id] of [[1,'device-traffic','ocsf.src_endpoint.ip','traffic'],[2,'device-logs','ocsf.device.ip','log']]) {
+    const { server, args: { body } } = calls[i]
+    assert.equal(server, 'ai-soc-event')
+    assert.deepEqual(body.filters, { [key]: [ip] })
+    assert.equal(body.from, Date.parse(result.scope.history_window.from))
+    assert.equal(body.to, Date.parse(result.scope.history_window.to))
+    const evidence = fact(check)
+    assert.equal(evidence.analysis_scope, 'IP_ONLY')
+    assert.equal(evidence.ip, ip)
+    assert.deepEqual(evidence.atoms, [])
+    assert.deepEqual(evidence.observations.map(row => row.id), [id])
+    assert.equal(evidence.rejected, 3)
+    assert.match(evidence.message, /192\.0\.2\.7/)
+    assert.doesNotMatch(evidence.message, /该设备上报|设备在线|设备离线/)
+  }
+})
+
+test('未登记地址按用户给定时段查空结果，事件来源拒绝后不换条件重试', async () => {
+  const from = '2026-01-02T05:00:00Z', to = '2026-01-02T05:02:00Z'
+  const absent = await run({ matches: [], input: { from, to } })
+  assert.deepEqual(absent.ops, ['list_soc_asset','search_event_evidence','search_event_evidence'])
+  for (const call of absent.calls.slice(1)) {
+    assert.equal(call.args.body.from, Date.parse(from))
+    assert.equal(call.args.body.to, Date.parse(to))
+  }
+  assert.equal(absent.fact('device-logs').matched, 0)
+  assert.equal(absent.fact('device-logs').complete, true)
+  assert.equal(absent.fact('device-traffic').analysis_scope, 'IP_ONLY')
+  const denied = await run({ matches: [], change: { search_event_evidence: () => ({ code:403, message:'权限拒绝' }) } })
+  assert.deepEqual(denied.ops, ['list_soc_asset','search_event_evidence'])
+  assert.equal(denied.fact('device-traffic').execution_status, 'failed')
+  assert.equal(denied.fact('device-logs'), undefined)
+})
+
+test('地址有限定、观察点、歧义、台账拒绝或不完整时不降级到 IP 取证', async () => {
+  for (const input of [{ observer }, ...[{assetId:7},{assetType:'switch'},{managementObject:'router'},{physicalVirtual:'virtual'}]
+    .map(extra => ({asset:{ip:asset.ip,...extra}}))]) {
+    assert.deepEqual((await run({ matches: [], input })).ops, ['list_soc_asset'])
+  }
+  for (const reply of [{code:403}, {code:200, rows:[], total:1}, {code:200, rows:[]}, {code:200,total:0},
+    ...[{complete:false},{truncated:true},{cached:true},{success:false},{status:'DENIED'}].map(extra => ({code:200,rows:[],total:0,...extra})),
+    {code:200,rows:[asset,{...asset,assetId:8}],total:2}]) {
+    assert.deepEqual((await run({change:{list_soc_asset:()=>reply}})).ops,['list_soc_asset'],JSON.stringify(reply))
+  }
+})
+
+test('同一查询必须有本次台账空记录原回执，不能凭传入的 IP 直接读取事件', async () => {
+  const calls = []
+  const workflow = create(async (_, op) => { calls.push(op); return {code:200,total:0,rows:[]} })
+  const shared = workflow.prepare({asset:{ip:asset.ip}},config)
+  const c = {runId:'r',nodeId:'resolve',shared,signal:new AbortController().signal,progress(){},call:fn=>fn()}
+  await workflow.components.resolve({},config,c)
+  const receipt = Object.values(shared.receipts)[0]
+  for (const ctx of [{...c,runId:'another'}, {...c,shared:{...shared,receipts:{}}},
+    {...c,shared:{...shared,receipts:{[receipt.id]:{...receipt,arguments:{ip:observer.ip}}}}}]) {
+    await workflow.components.deviceLogs({},config,{...ctx,nodeId:'events'})
+  }
+  assert.deepEqual(calls,['list_soc_asset'])
+})

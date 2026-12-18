@@ -1,3 +1,4 @@
+import { unregisteredEventIp } from './device-evidence.ts'
 import { canonical } from '@harness-platform/security-operations/diagnostic-context.ts'
 type V=Record<string,any>
 
@@ -34,9 +35,10 @@ export function offlineEvidenceLoop(components:V,reassess:(context:any,fact:V)=>
   const source=checks[name]?.source, connection=c.shared.read_sources?.[source]
   if(source&&(!connection||c.shared.authentication_blocker?.services?.includes(connection)))return false
   if(name==='identity')return true
+  if(name==='deviceTraffic'||name==='deviceLogs')return connection==='ai-soc-event'&&!!c.shared.scope.history_window
+    &&!!(c.shared.scope.asset||unregisteredEventIp(c))
   if(!c.shared.scope.asset)return false
   if(name==='alerts')return !!c.shared.scope.history_window
-  if(name==='deviceTraffic'||name==='deviceLogs')return connection==='ai-soc-event'&&!!c.shared.scope.history_window
   if(name==='path')return !!c.shared.scope.observer
   if(name==='heartbeat'||name==='synchronization')return Object.values<V>(c.shared.facts).some(fact=>
     fact.run_id===c.runId&&['soc-state','collection-run-state'].includes(fact.check)&&(name==='heartbeat'
@@ -86,9 +88,9 @@ export function offlineEvidenceLoop(components:V,reassess:(context:any,fact:V)=>
   loopDecision(_v:V,_cfg:V,c:V){
    const s=loop(c);if(s.stop_reason)return stop(c,s.stop_reason)
    if(c.shared.request_count>=48||s.round>=24)return stop(c,'预算耗尽')
-   if(s.last?.check==='identity'&&!s.last.result.ready)return stop(c,'设备身份未能唯一确定')
    const rule=select(c)
    if(rule)return out(c,{route:'rule',...rule})
+   if(!c.shared.scope.asset)return stop(c,'SOC 台账未能确定设备身份。')
    if(c.shared.causes.some((x:V)=>x.type==='root_cause'&&x.status==='confirmed'))return out(c,{route:'sufficient'})
    if(c.shared.authentication_blocker)return stop(c,'SOC 拒绝了部分查询，其他可做的检查已结束。')
    return out(c,{route:'proposal',reason:'已核对当前可用的记录'})

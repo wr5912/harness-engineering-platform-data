@@ -5,7 +5,7 @@ import { unpack, rows, type Soc } from '@harness-platform/security-operations/ac
 import { faultReportArtifacts } from './generated/fault-report/index.mjs'
 import { buildConclusion } from '@harness-platform/security-operations/reports/conclusion.ts'
 import { diagnosticTime, candidateStates } from '@harness-platform/security-operations/diagnostic-context.ts'
-import { assessDevice, candidateRules, databaseTime, deviceAtoms, deviceEvents, eventQuery, eventRead, eventReceipt, identityAtom, observerPath, statusSignals } from './device-evidence.ts'
+import { assessDevice, candidateRules, databaseTime, deviceAtoms, deviceEvents, eventQuery, eventRead, eventReceipt, identityAtom, observerPath, statusSignals, unregisteredEventIp } from './device-evidence.ts'
 
 type Value = Record<string, any>
 type Context = { runId: string; nodeId: string; signal: AbortSignal; shared: Value; progress(value: Value): void; call<T>(call: () => Promise<T>): Promise<T> }
@@ -297,14 +297,16 @@ export function create(soc: Soc) {
   }
   const events = (logs: boolean) => async (_value: Value, config: Value, context: Context) => {
     const receipts: Value[] = [], scope = context.shared.scope, check = logs ? 'device-logs' : 'device-traffic'
+    const addressOnly = unregisteredEventIp(context)
+    const basis = addressOnly ? { analysis_scope: 'IP_ONLY', ip: addressOnly } : {}
     try {
-      if (!verifiedAsset(context) || config.connections.event !== eventRead.serverId) throw new Error('无法核实设备或查询来源。')
-      const response = await reader(soc, config, context, receipts)('event', eventRead.operation, eventQuery(scope, logs))
-      const result = deviceEvents(response, scope, logs)
-      return store(context, check, result.matched || result.complete ? 'observed' : 'unknown', result, receipts)
+      if ((!verifiedAsset(context) && !addressOnly) || config.connections.event !== eventRead.serverId) throw new Error('无法核实设备或查询来源。')
+      const response = await reader(soc, config, context, receipts)('event', eventRead.operation, eventQuery(scope, logs, addressOnly))
+      const result = deviceEvents(response, scope, logs, addressOnly)
+      return store(context, check, result.matched || result.complete ? 'observed' : 'unknown', { ...basis, ...result }, receipts)
     } catch (error) {
       businessFailure(context, error)
-      return store(context, check, 'failed', { ...scope.history_window, ...errorFields(error) }, receipts)
+      return store(context, check, 'failed', { ...basis, ...scope.history_window, ...errorFields(error) }, receipts)
     }
   }
   const extract = (heartbeat: boolean) => (_value: Value, _config: Value, context: Context) => {
