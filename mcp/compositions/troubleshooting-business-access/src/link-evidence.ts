@@ -64,13 +64,44 @@ const interfaceFields = new Map([
 ])
 export function deviceRecords(payload: Value, input: Value, receipt: Value | undefined, id: string) {
   const raw = payload.evidence?.items ?? payload.items
-  if (!receipt || !Array.isArray(raw) || !/^\d+$/u.test(id)) return []
+  const asset = /^(?:asset:)?([1-9]\d*)$/u.exec(id)
+  if (!receipt || !Array.isArray(raw) || !asset || !Number.isSafeInteger(Number(asset[1]))) return []
   const records: Value[] = normalizeDiagnosticAtoms(payload, {
-    objectId: 'asset:' + id, sourceId: receipt.serverId, receiptId: receipt.id,
+    objectId: 'asset:' + asset[1], sourceId: receipt.serverId, receiptId: receipt.id,
   })
   return records.filter(item => inFaultWindow(item.observed_at, input)).map(item => ({
     item, raw: raw[Number(item.id.split(':').at(-1))],
   }))
+}
+
+// 同一条有序边的两端需各自观测到断开。查询落在同一天并不保证两次故障同时发生。
+function assessSegment(link: Value) {
+  if (link.observation_conflict) return
+  const from: Value[] = link.from.observations ?? [], to: Value[] = link.to.observations ?? []
+  const protection = [...from, ...to].find(row => row.value === 'standby' || row.value === 'blocking')
+  if (protection) {
+    link.reported_status = link.status
+    link.non_forwarding = true
+    link.status = 'unknown'
+    link.message = protection.value === 'standby'
+      ? '该接口是备用口，仅凭它的状态无法判断业务是否中断。'
+      : '生成树正在阻止该接口转发，需核对实际承载业务的接口。'
+    return
+  }
+  if (link.status !== 'unknown' || link.from.id.replace(/^asset:/u, '') === link.to.id.replace(/^asset:/u, '')) return
+  const carrier = (rows: Value[]) => rows.filter(row => row.predicate === 'interface-carrier')
+  const left = carrier(from), right = carrier(to)
+  if (!left.length || !right.length || [...left, ...right].some(row => row.value !== 'down')) return
+  for (const a of left) {
+    const b = right.find(row => row.evidence_id !== a.evidence_id && Date.parse(row.observed_at) === Date.parse(a.observed_at))
+    if (!b) continue
+    link.reported_status = link.status
+    link.status = 'abnormal'
+    link.observed_at = a.observed_at
+    link.evidence_ids = [a.evidence_id, b.evidence_id]
+    link.message = '这段连接两端的接口同时报告断开，需检查两侧接口和连接线。'
+    return
+  }
 }
 
 export function bindInterfaceRecords(links: Value[], payload: Value, input: Value, receipt: Value | undefined) {
@@ -98,6 +129,7 @@ export function bindInterfaceRecords(links: Value[], payload: Value, input: Valu
         link.observation_conflict = true
       }
     }
+    assessSegment(link)
   }
 }
 

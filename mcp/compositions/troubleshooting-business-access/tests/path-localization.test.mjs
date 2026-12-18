@@ -225,3 +225,53 @@ test('NAT 证据缺失或同设备管理地址冲突时不绑定接口，也不�
     assert.deepEqual(facts.link_checks,[])
   }
 })
+
+const switches = [
+  [{objectId:'asset:1',interfaceName:'eth0'}, {objectId:'asset:2',interfaceName:'GE1/0/1'}],
+  [{objectId:'asset:2',interfaceName:'GE1/0/12',ifIndex:12}, {objectId:'asset:3',interfaceName:'GE1/0/2',ifIndex:2}],
+  [{objectId:'asset:3',interfaceName:'GE1/0/3'}, {objectId:'asset:4',interfaceName:'eth0'}],
+]
+function interfaceReplay(segment, mutate = () => {}) {
+  const route = { routeOnlyPath, edges:edges.map(edge=>({...edge,status:'UP',vlan:100})), evidence:{items:
+    switches[segment].map(side => atom('interface-carrier','down',{...side,sourceId:side.objectId,vlan:100}))} }
+  delete route.edges[segment].status
+  mutate(route.edges[segment],route.evidence.items)
+  const receipt = { id:'fixture-path',serverId:'ai-soc-graph' }
+  return pathFacts(route,input,receipt).link_checks
+}
+
+test('07/08/09 在没有汇总状态时，以同次两侧的接口断开记录定位相邻段，不推断断开原因', () => {
+  for (const segment of [0,1,2]) {
+    const links = interfaceReplay(segment)
+    const hit = links[segment]
+    assert.equal(hit.from.observations[0].source_id,switches[segment][0].objectId)
+    assert.equal(hit.to.observations[0].source_id,switches[segment][1].objectId)
+    assert.deepEqual(links.filter(link=>link.status==='abnormal'),[hit])
+    assert.deepEqual(hit.evidence_ids,['fixture-path:atom:0','fixture-path:atom:1'])
+    assert.equal(hit.observed_at,at)
+    assert.equal(hit.reported_status,'unknown')
+    assert.doesNotMatch(hit.message,/根因|唯一|损坏|已关机|已停用/)
+  }
+})
+test('双侧回执缺一侧、错绑、相反状态或观测期互不重叠，均不把链路判为断开', () => {
+  for (const segment of [0,1,2]) {
+    for (const mutate of [(_edge,items)=>items.pop(),(_edge,items)=>{items[0].objectId='asset:77'},
+      (_edge,items)=>{items[0].observedAt='2025-01-01T00:00:01.000Z'},(_edge,items)=>{items[1].value='up'},
+      (_edge,items)=>{items[1].validity='EXPIRED'},(_edge,items)=>{items[1].vlan=200},
+      (_edge,items)=>{items[0].interfaceName='wrong'},(edge)=>{edge.status='UP'}]) {
+      assert.equal(interfaceReplay(segment,mutate)[segment].status,'unknown')
+    }
+  }
+})
+test('10/B3 即使汇总为 DOWN，备用及生成树保护口也不作为业务中断的支持证据', () => {
+  for (const [predicate,value] of [['aggregation-role','standby'],['stp-state','blocking']]) {
+    const hit=interfaceReplay(1,(edge,items)=>{
+      edge.status='DOWN'
+      items.push(atom(predicate,value,{...switches[1][0],vlan:100}))
+    })[1]
+    assert.equal(hit.status,'unknown')
+    assert.equal(hit.reported_status,'abnormal')
+    assert.equal(hit.non_forwarding,true)
+    assert.match(hit.message,/备用|生成树/)
+  }
+})
