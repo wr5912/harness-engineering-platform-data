@@ -22,6 +22,10 @@ class NotSent(RuntimeError):
     """宿主确认当前步骤未派发。"""
 
 
+class Rejected(RuntimeError):
+    """宿主收到明确拒绝，未受理当前操作。"""
+
+
 def _bound_connection(config, context):
     if config.get("connections", {}).get("master") != CONNECTION:
         raise ValueError("资产发现仅接受已登记的 SOC 主数据连接")
@@ -54,6 +58,7 @@ def _private():
 
 async def _invoke(operation, args):
     run = current_run.get()
+    _private()["operation"] = operation
     _bound_connection(run["config"], run["shared"])
     if operation not in (SCOPE, TASK):
         sent = _private().setdefault("sent", set())
@@ -63,6 +68,8 @@ async def _invoke(operation, args):
     try:
         reply = await invoke(CONNECTION, operation, args)
     except McpInvocationError as error:
+        if error.outcome == "rejected":
+            raise Rejected("SOC 明确拒绝本次操作") from None
         if error.outcome == "not_dispatched":
             reason = "SOC 连接目标已变化，禁止切换" if error.code == "connection_changed" else "SOC 操作未派发"
             raise NotSent(reason) from None
@@ -80,7 +87,7 @@ def _fail(value, code, reason, status="failed"):
 
 def _dependency(error):
     receipts = business("receipts")
-    if isinstance(error, (receipts.Refusal, NotSent)):
+    if isinstance(error, (receipts.Refusal, Rejected, NotSent)):
         return str(error)
     if isinstance(error, receipts.InvalidReply):
         return f"阶段=decode；{error}"
@@ -95,7 +102,7 @@ def _dependency(error):
 
 def _unavailable(value, operation, error):
     reason = f"连接={CONNECTION}；操作={operation}；{_dependency(error)}；不重发"
-    if isinstance(error, business("receipts").Refusal):
+    if isinstance(error, (business("receipts").Refusal, Rejected)):
         return _fail(value, "soc_rejected", reason)
     if isinstance(error, NotSent):
         return _fail(value, "not_sent", reason)
@@ -209,7 +216,7 @@ async def start(value, node):
             return {**value, "startUnknown": True}
         await _checkpoint(node, "started", previewTaskId=preview_id, taskId=task_id, receipt_sha256=receipts.digest(reply))
         return {**value, "taskId": task_id}
-    except (receipts.Refusal, NotSent) as error:
+    except (receipts.Refusal, Rejected, NotSent) as error:
         return _unavailable(value, START, error)
     except Exception as error:
         return {**value, "startUnknown": True, "startDiagnostic": _dependency(error)}
@@ -283,7 +290,7 @@ async def observe(value, node):
             reply = await _invoke(TASK, {"taskId": task_id})
         except Exception as error:
             last_error = _dependency(error)
-            if not confirmed or isinstance(error, (receipts.Refusal, NotSent)) or monotonic() + POLL_SECONDS >= deadline:
+            if not confirmed or isinstance(error, (receipts.Refusal, Rejected, NotSent)) or monotonic() + POLL_SECONDS >= deadline:
                 break
             await sleep(POLL_SECONDS)
             continue
@@ -307,10 +314,22 @@ def _task_ids(value):
     return {key: value[key] for key in ("taskId", "previewTaskId") if value.get(key)}
 
 
+def _dispatch(value):
+    if value.get("taskId") or value["facts"].get("connectivity") is not None:
+        return "accepted"
+    if value.get("startUnknown"):
+        return "unknown"
+    if value.get("code") == "soc_rejected":
+        return "rejected"
+    if value.get("code") == "not_sent" or value.get("previewTaskId"):
+        return "not_sent"
+    return "unknown"
+
+
 def result(value):
     status = value.get("outcome", "unknown")
     task_ids = _task_ids(value)
-    summary = {}
+    summary = {"operation": _private().get("operation"), "dispatch": _dispatch(value)}
     if value.get("reason") or status != "completed":
         summary["reason"] = value.get("reason", "未取得完整终态")
     if value.get("code"):
@@ -327,6 +346,7 @@ def artifacts(value, _config, context):
     completion = {"status": value["status"], "complete": value["complete"], "gap": summary.get("reason")}
     if summary.get("code"):
         completion["code"] = summary["code"]
+    completion.update({key: summary[key] for key in ("operation", "dispatch")})
     body = {"schema_version": "asset-discovery/v1", "run_id": run_id, "ranges": value["ranges"],
             "excluded_ranges": value["excluded_ranges"], "autoAdopt": False, **_task_ids(value),
             "facts": value["facts"], "completion": completion}

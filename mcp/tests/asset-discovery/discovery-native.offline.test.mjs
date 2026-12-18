@@ -11,13 +11,8 @@ import test from 'node:test'
 const program = process.env.HARNESS_PROGRAM_ROOT
 const packageRoot = fileURLToPath(new URL('../../compositions/asset-discovery/', import.meta.url))
 const definition = JSON.parse(await readFile(join(packageRoot, 'composition.json'), 'utf8'))
-const input = { ranges: '192.0.2.0/30', excluded_ranges: '192.0.2.1' }
-const scope = { includedRanges: input.ranges, excludedRanges: input.excluded_ranges, autoAdopt: false }
-const previewId = '1234567890'.repeat(26), taskId = '1234567890'.repeat(25) + '1234567891'
-const findingId = '9223372036854775803'
-const testHash = 'private-fixture-hash'
+import { input, scope, previewId, taskId, findingId, testHash, op, discoveryReceiver } from './fixtures/discovery-receiver.mjs'
 const tool = { start: 'discover_assets', run: 'get_composition_run', artifact: 'get_composition_artifact', details: 'get_composition_details' }
-const op = { plan: 'create_soc_discovery_tasks', scope: 'get_soc_discovery_tasks_scope', start: 'start_soc_discovery_tasks', task: 'get_soc_discovery_tasks_by_task_id' }
 const envelope = value => JSON.parse(value.result.content[0].text)
 
 async function waitUntil(action, accepts, limit = 30_000) {
@@ -52,36 +47,7 @@ test('发现原生链：未启动、排队、首轮截止、重连、产物晚�
     { id: entry.id, path: `compositions/${entry.id}/composition.json` },
   ] }))
 
-  const calls = []
-  const read = Promise.withResolvers()
-  t.after(() => read.resolve())
-  const task = status => `{"id":${taskId},"status":"${status}","total":3,"doneCount":3,"adoptedCount":0,"pendingCount":1,"unreachableCount":2,"coverageJson":${JSON.stringify(`{"previewTaskId":${previewId},${JSON.stringify(scope).slice(1)}`)}}`
-  const soc = Object.assign(async (source, operation, args, signal, expected) => {
-    assert.equal(source, 'ai-soc-master'); assert.equal(expected, 'fixture-soc'); signal.throwIfAborted()
-    calls.push([operation, args])
-    let data
-    switch (operation) {
-      case op.plan:
-        assert.deepEqual(args, scope)
-        data = `{"taskId":${previewId},"stage":"preview","previewHash":"${testHash}",${JSON.stringify(scope).slice(1)}`
-        break
-      case op.scope:
-        assert.deepEqual(args, { taskId: previewId })
-        data = `{"taskId":${previewId},"stage":"preview","canStart":true,"requiresConfirmation":true,"previewHash":"${testHash}",${JSON.stringify(scope).slice(1)}`
-        break
-      case op.start:
-        assert.deepEqual(args, { taskId: previewId, body: { previewHash: testHash } })
-        data = `{"taskId":${taskId},"task":${task('running')}}`
-        break
-      case op.task:
-        assert.deepEqual(args, { taskId })
-        await read.promise
-        data = `{"task":${task('done')},"findings":[{"findingId":${findingId},"taskId":${taskId},"ip":"192.0.2.2","alive":1,"identifyStatus":"identified"}]}`
-        break
-      default: assert.fail(`unexpected operation ${operation}`)
-    }
-    return { content: [{ type: 'text', text: `{"code":200,"data":${data}}` }] }
-  }, { fingerprint: () => 'fixture-soc' })
+  const { soc, calls, read } = discoveryReceiver(t)
   const options = { compositionsFile: catalog, extension: { lfxAdapter: soc },
     servers: () => [{ id: 'ai-soc-master', specUrl: 'http://soc-fixture.invalid/openapi.json' }] }
   let handler = platform.createMcpHandler(root, options)
@@ -158,6 +124,7 @@ test('发现原生链：未启动、排队、首轮截止、重连、产物晚�
   assert.equal(terminal.previewHash, undefined)
   assert.equal(terminal.counts, undefined, '当前冻结包的进度记录没有计数字段')
   const rawArtifact = await artifact(first)
+  assert.equal(rawArtifact.ok, true, JSON.stringify(rawArtifact.error))
   const payload = rawArtifact.value, body = JSON.parse(payload.body)
   assert.equal(Buffer.byteLength(payload.body), done.artifacts[0].bytes)
   assert.equal(body.run_id, first)

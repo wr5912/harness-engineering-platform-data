@@ -54,7 +54,7 @@ class Fixture:
             START: lambda: {"taskId": TASK_ID, "task": _task()},
             OBSERVE: lambda: {"task": {"unused": None, **_task()}, "findings": [
                 {"findingId": FINDING_ID, "taskId": TASK_ID, "ip": SINGLE["ranges"], "alive": 1,
-                 "identifyStatus": "identified", "suggestName": "fixture-host", "credentialRef": PRIVATE}]},
+                 "identifyStatus": "done", "suggestName": "fixture-host", "credentialRef": PRIVATE}]},
             PROBE: lambda: {"ip": SINGLE["ranges"], "reachable": True},
             IDENTIFY: lambda: {"ip": SINGLE["ranges"], "suggestName": "fixture-host", "vendor": "fixture-vendor"},
         }
@@ -134,6 +134,26 @@ class DiscoveryTest(unittest.IsolatedAsyncioTestCase):
             with self.assertRaisesRegex(ValueError, "与 Run 准备阶段记录的范围不符"):
                 workflow.route(SINGLE)
         self.assertEqual(fixture.calls, [])
+
+    async def test_dispatch_evidence(self):
+        def failure(outcome):
+            def invoke(_):
+                raise McpInvocationError("fixture", {"outcome": outcome})
+            return invoke
+
+        cases = [(PLAN, "rejected", "soc_rejected", "rejected"),
+                 (START, "not_dispatched", "not_sent", "not_sent"),
+                 (START, "rejected", "soc_rejected", "rejected"),
+                 (PROBE, "unknown", "acceptance_unknown", "unknown"),
+                 (IDENTIFY, "not_dispatched", "not_sent", "accepted")]
+        for operation, outcome, code, dispatch in cases:
+            with self.subTest(operation=operation, outcome=outcome):
+                fixture = Fixture({operation: failure(outcome)})
+                _, _, body = await fixture.run(SINGLE if operation in (PROBE, IDENTIFY) else RANGE)
+                completion = body["completion"]
+                self.assertEqual((completion["code"], completion["dispatch"]), (code, dispatch))
+                self.assertFalse(completion["complete"])
+                self.assertEqual([name for name, _ in fixture.calls].count(operation), 1)
 
     async def test_denied_and_inconsistent_preview(self):
         cases = [({PLAN: lambda _: {"content": [{"text": '{"code":403,"message":"fixture"}'}]}}, "soc_rejected", [PLAN]),

@@ -260,10 +260,7 @@
             "inspection_vulnerabilities",
             "inspection_reachability",
             "inspection_routine",
-            "inspection_deep",
-            "get_composition_run",
-            "get_composition_artifact",
-            "get_composition_details"
+            "inspection_deep"
           ]
         }
       ]
@@ -279,22 +276,19 @@
             "create_soc_discovery_tasks",
             "start_soc_discovery_tasks",
             "create_soc_discovery_tasks_adopt",
-            "create_soc_asset"
+            "create_soc_asset",
+            "get_soc_discovery_tasks_by_task_id",
+            "get_soc_discovery_tasks_scope",
+            "get_soc_asset_by_asset_id",
+            "list_soc_asset"
           ],
           "resourceUris": [],
-          "resourceTemplates": [
-            "http://172.16.138.223:18087/soc/discovery/tasks/{taskId}",
-            "http://172.16.138.223:18087/soc/discovery/tasks/{taskId}/scope",
-            "http://172.16.138.223:18087/soc/asset/{assetId}",
-            "http://172.16.138.223:18087/soc/asset/list{?pageNum,pageSize,ip,hostname,keyword,source,layerId,excludeLayerId,online,assetType,vendor,status,techStatus,deptId,sortField,sortOrder,collectionStatus,collectAnomaly,modelIds,includeUnits,assetView,rootOnly,hostAssetId,bizIds,bizAssociation}"
-          ]
+          "resourceTemplates": []
         },
         {
           "serverId": "platform-compositions",
           "names": [
-            "discover_assets",
-            "get_composition_run",
-            "get_composition_artifact"
+            "discover_assets"
           ]
         }
       ]
@@ -397,10 +391,7 @@
           "serverId": "platform-compositions",
           "names": [
             "diagnose_business_access",
-            "diagnose_device_offline",
-            "get_composition_run",
-            "get_composition_artifact",
-            "get_composition_details"
+            "diagnose_device_offline"
           ],
           "resourceUris": [],
           "resourceTemplates": []
@@ -507,10 +498,7 @@
           "names": [
             "prepare_threat_evidence",
             "submit_threat_judgement",
-            "get_threat_judgement_report",
-            "get_composition_run",
-            "get_composition_details",
-            "get_composition_artifact"
+            "get_threat_judgement_report"
           ],
           "resourceUris": [],
           "resourceTemplates": []
