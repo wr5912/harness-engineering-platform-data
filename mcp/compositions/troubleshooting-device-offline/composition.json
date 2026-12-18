@@ -2231,34 +2231,39 @@
         "flowDigest": "9d0f3be61813867868ddf201ca4fa8932d25067dfe409e23637a8d3f317afb4f"
       },
       "implementationDigest": "99e69799a82804b38ceb6f6dde2180cb14701a518d52ec336f3a59a04f60ddbc"
+    },
+    {
+      "versionId": "02b9c6d9f4c4b5caeca56ea61a0dec8c7d8617b26a8ef7c733588bcd7686de9b",
+      "publishedAt": "2026-12-18T01:30:40.475Z",
+      "config": {
+        "toolName": "diagnose_device_offline",
+        "title": "设备不在线排查",
+        "description": "核实设备身份，分开核对电源、管理访问、网络、采集和状态更新时间。按故障时段查询设备告警和通信事件，路径查询只使用已核实的观察点。只读，不直接发包或修改设备。",
+        "connectionId": "platform-compositions",
+        "readonly": true,
+        "implementation": "b4c29d95a1e1fad27238b3b09d267c2cba61f4daad4e38079442e90dd91b7c29",
+        "workflow": "troubleshooting-device-offline",
+        "connections": {
+          "detect": "ai-soc-detect",
+          "graph": "ai-soc-graph",
+          "ingest": "ai-soc-ingest",
+          "master": "ai-soc-master",
+          "event": "ai-soc-event"
+        },
+        "kind": "workflow",
+        "engine": "lfx",
+        "flowDigest": "e81c881d8ff3f4854552ee2fb32f5951189024519e5bd3e3755668fae15d6cdf"
+      },
+      "implementationDigest": "b4c29d95a1e1fad27238b3b09d267c2cba61f4daad4e38079442e90dd91b7c29"
     }
   ],
   "published": {
     "toolName": "diagnose_device_offline",
     "title": "设备不在线排查",
-    "description": "逐轮设备可用性诊断：紧凑首屏与统一结论；五类部分失败分存（failed/unavailable/notExecuted/noData/unknownEvidence）；提议独立预算收口；建议落到责任方。只读，不探测、不写配置、不处置。",
-    "connectionId": "platform-compositions",
-    "readonly": true,
-    "implementation": "99e69799a82804b38ceb6f6dde2180cb14701a518d52ec336f3a59a04f60ddbc",
-    "workflow": "troubleshooting-device-offline",
-    "connections": {
-      "detect": "ai-soc-detect",
-      "graph": "ai-soc-graph",
-      "ingest": "ai-soc-ingest",
-      "master": "ai-soc-master"
-    },
-    "kind": "workflow",
-    "engine": "lfx",
-    "flowDigest": "9d0f3be61813867868ddf201ca4fa8932d25067dfe409e23637a8d3f317afb4f",
-    "publishedAt": "2026-12-14T08:41:58.431Z"
-  },
-  "publishedVersionId": "f54394f0243e9ef3565ab2d821be00cacd03342f739567278ee6fefc1fe984a4",
-  "draft": {
-    "toolName": "diagnose_device_offline",
-    "title": "设备不在线排查",
     "description": "核实设备身份，分开核对电源、管理访问、网络、采集和状态更新时间。按故障时段查询设备告警和通信事件，路径查询只使用已核实的观察点。只读，不直接发包或修改设备。",
     "connectionId": "platform-compositions",
     "readonly": true,
+    "implementation": "b4c29d95a1e1fad27238b3b09d267c2cba61f4daad4e38079442e90dd91b7c29",
     "workflow": "troubleshooting-device-offline",
     "connections": {
       "detect": "ai-soc-detect",
@@ -2268,6 +2273,9 @@
       "event": "ai-soc-event"
     },
     "kind": "workflow",
-    "engine": "lfx"
-  }
+    "engine": "lfx",
+    "flowDigest": "e81c881d8ff3f4854552ee2fb32f5951189024519e5bd3e3755668fae15d6cdf",
+    "publishedAt": "2026-12-18T01:30:40.475Z"
+  },
+  "publishedVersionId": "02b9c6d9f4c4b5caeca56ea61a0dec8c7d8617b26a8ef7c733588bcd7686de9b"
 }
