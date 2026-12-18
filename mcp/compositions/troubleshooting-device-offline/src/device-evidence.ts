@@ -1,0 +1,262 @@
+import { isIP } from 'node:net'
+import { normalizeDiagnosticAtoms } from '@harness-platform/security-operations/diagnostic-atoms.ts'
+import { evaluateCandidate } from '@harness-platform/security-operations/diagnostic-context.ts'
+
+type Value = Record<string, any>
+type Criterion = { predicate: string; value: string | boolean }
+type Rule = { id: string; title: string; type: 'root_cause' | 'observation' | 'identity'; support: Criterion[]; confirm: Criterion[]; refute: Criterion[] }
+const criterion = (predicate: string, value: string | boolean) => ({ predicate, value })
+
+// 业务标签只提供线索。确认条件由同一对象、时段和原始回执中的明确观测提供。
+export const candidateRules: Rule[] = [
+  { id: 'device-offline', title: '设备离线', type: 'root_cause',
+    support: [criterion('soc-online', false), criterion('target-power-state', 'off')],
+    confirm: [criterion('target-power-state', 'off'), criterion('management-state', 'unreachable')],
+    refute: [criterion('target-power-state', 'on'), criterion('management-state', 'reachable'), criterion('soc-online', true)] },
+  { id: 'management-unreachable', title: '管理地址没有回应', type: 'observation',
+    support: [criterion('management-state', 'unreachable')], confirm: [criterion('management-state', 'unreachable')],
+    refute: [criterion('management-state', 'reachable')] },
+  { id: 'collection-interrupted', title: '设备数据采集中断', type: 'root_cause',
+    support: [criterion('collection-state', 'interrupted')],
+    confirm: [criterion('collection-state', 'interrupted'), criterion('collection-authentication', 'failed')],
+    refute: [criterion('collection-state', 'healthy')] },
+  { id: 'network-link-abnormal', title: '设备的网络连接中断', type: 'root_cause',
+    support: [criterion('network-state', 'unreachable'), criterion('interface-carrier', 'down')],
+    confirm: [criterion('interface-carrier', 'down'), criterion('adjacent-link-state', 'down')],
+    refute: [criterion('interface-carrier', 'up'), criterion('adjacent-link-state', 'up')] },
+  { id: 'soc-data-not-updated', title: 'SOC 没有及时更新设备状态', type: 'root_cause',
+    support: [criterion('synchronization-state', 'stale')],
+    confirm: [criterion('synchronization-state', 'stale'), criterion('collection-state', 'healthy')],
+    refute: [criterion('synchronization-state', 'current')] },
+  { id: 'identity-gap', title: '同一地址匹配到多台设备', type: 'identity',
+    support: [criterion('identity-state', 'ambiguous')], confirm: [criterion('identity-state', 'ambiguous')],
+    refute: [criterion('identity-state', 'unique')] },
+]
+const disabledNic = [criterion('interface-admin-state', 'disabled'), criterion('interface-change', 'disabled')]
+const stoppedService = [criterion('collection-state', 'interrupted'), criterion('collection-service-state', 'stopped')]
+const sourcePredicates = {
+  status: new Set(['management-state', 'target-management-state', 'target-power-state', 'network-state', 'interface-carrier',
+    'adjacent-link-state', 'interface-admin-state', 'interface-change', 'synchronization-state', 'collection-state']),
+  task: new Set(['collection-state', 'collection-authentication', 'collection-service-state', 'synchronization-state']),
+}
+const text = (value: unknown) => typeof value === 'string' && value.trim().length > 0 && value.length <= 128
+export const databaseTime = (value: unknown): value is string => typeof value === 'string'
+  && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?$/u.test(value) && Number.isFinite(Date.parse(value + 'Z'))
+const timed = (value: unknown) => typeof value === 'string' && /T.*(?:Z|[+-]\d{2}:\d{2})$/i.test(value) && Number.isFinite(Date.parse(value))
+
+function inWindow(value: string, scope: Value, receipt: Value) {
+  const window = scope.history_window
+  const end = scope.time.query_window ? Date.parse(window.to) : Date.parse(receipt.received_at)
+  return timed(value) && Date.parse(value) >= Date.parse(window.from) && Date.parse(value) <= end && Date.parse(value) <= Date.parse(receipt.received_at)
+}
+
+// 只消费现有 evidence.items 合同。可选字段必须在真实回执中给出，不从状态字符串或查询错误猜测。
+export function deviceAtoms(payload: Value, source: keyof typeof sourcePredicates, scope: Value, receipt: Value) {
+  // 查询成功返回的任务失败状态，与查询接口失败是两件事。
+  const envelope = source === 'task' && payload.status === 'FAILED' ? { ...payload, status: undefined } : payload
+  if (!usable(envelope) || !usable(payload.evidence ?? {})) return []
+  const objectId = 'asset:' + scope.asset.assetId
+  const items = payload.evidence?.items ?? payload.items
+  const atoms = normalizeDiagnosticAtoms(payload, { objectId, sourceId: receipt.serverId, receiptId: receipt.id })
+  return atoms.flatMap((atom: Value) => {
+    const item = items[Number(atom.id.split(':').at(-1))]
+    if (!sourcePredicates[source].has(atom.predicate) || !inWindow(atom.observed_at, scope, receipt) || !text(atom.value)) return []
+    if (item.ip != null && item.ip !== scope.asset.ip) return []
+    if (['interface-admin-state', 'interface-change', 'interface-carrier', 'adjacent-link-state'].includes(atom.predicate)
+      && (item.ip !== scope.asset.ip || !text(item.interfaceName))) return []
+    if (atom.predicate === 'interface-change' && !text(item.eventId)) return []
+    const predicate = atom.predicate === 'target-management-state' ? 'management-state' : atom.predicate
+    return [{ ...atom, predicate, ...(text(item.interfaceName) && { interface_name: item.interfaceName }),
+      ...(text(item.eventId) && { event_id: item.eventId }) }]
+  })
+}
+
+const usable = (payload: Value) => !payload.error && payload.success !== false && payload.complete !== false
+  && payload.cached !== true && payload.truncated !== true && payload.collected !== false
+  && !/^(?:FAILED|ERROR|UNAVAILABLE|NOT_COLLECTED|CONFLICT|PARTIAL|NOT_SUPPORTED|DENIED)$/i.test(String(payload.status ?? ''))
+
+export function statusSignals(payload: Value, scope: Value, receipt: Value) {
+  const state = payload.stateEvidence ?? {}
+  const signals: Value[] = Array.isArray(state.signals) && usable(payload) && usable(state) ? state.signals.filter(Boolean) : []
+  const local = state.timeBasis === 'DATABASE_LOCAL'
+  // 同一 SOC 时钟内比较先后，原始时间按原样保存，不把查询时刻当成心跳。
+  const instant = (value: string) => local && databaseTime(value) ? value + 'Z' : value
+  const ordered = (a: Value, b: Value) => Date.parse(instant(b.observedAt)) - Date.parse(instant(a.observedAt))
+  const heartbeats = signals.filter(signal => ['soc-heartbeat', 'AGENT_HEARTBEAT'].includes(signal.source)
+    && ['CURRENT', 'VALID', 'EXPIRED'].includes(signal.validity) && timed(instant(signal.observedAt))
+    && (signal.validity !== 'EXPIRED' || scope.time.query_window ? inWindow(instant(signal.observedAt), scope, receipt)
+      : Date.parse(instant(signal.observedAt)) <= Date.parse(receipt.received_at)))
+  const observations = signals.filter(signal => {
+    if (!text(signal.source) || typeof signal.supportsOnline !== 'boolean' || !inWindow(instant(signal.observedAt), scope, receipt)) return false
+    if (signal.validity === 'VALID') return true
+    if (signal.validity !== 'CURRENT') return false
+    const times = [signal.observedAt, state.evaluatedAt, signal.validUntil]
+    if (!times.every(local ? databaseTime : timed)) return false
+    const [observed, evaluated, until] = times.map(value => Date.parse(instant(value)))
+    if (!(observed <= evaluated && evaluated < until)) return false
+    if (signal.source === 'PROBE_OR_COLLECTION_CONFIRMATION') return signal.outcome === (signal.supportsOnline ? 'reachable' : 'unreachable')
+    return ['COLLECTION', 'AGENT_HEARTBEAT', 'ARP'].includes(signal.source) && signal.supportsOnline === true
+  }).sort(ordered)
+  const atoms = observations.map((signal, index) => ({ id: receipt.id + ':signal:' + index, object_id: 'asset:' + scope.asset.assetId,
+    predicate: 'soc-online', source_id: signal.source, receipt_id: receipt.id, value: signal.supportsOnline, observed_at: signal.observedAt,
+    applicability: 'applicable', result: 'observed', provenance_verified: true, ...(local && { time_basis: 'DATABASE_LOCAL' }) }))
+  const values = new Set(observations.map(signal => signal.supportsOnline))
+  for (const label of [payload.online, state.online]) {
+    if (label === true || label === 'online') values.add(true)
+    if (label === false || label === 'offline') values.add(false)
+  }
+  const heartbeat = heartbeats.filter(signal => signal.validity === 'EXPIRED' || observations.includes(signal)).sort(ordered)[0]
+  return { atoms, current_observation: !scope.time.query_window && values.size === 1 ? observations[0] ?? null : null,
+    heartbeat_observation: heartbeat ?? null, conflicts: values.size > 1 ? [{ reason: 'SOC 的设备状态与同一时段的观测记录不一致。' }] : [] }
+}
+
+export function identityAtom(count: number, assetId: number | undefined, receipt: Value) {
+  if (!count) return []
+  return [{ id: receipt.id + ':identity', object_id: assetId ? 'asset:' + assetId : 'asset:unresolved', predicate: 'identity-state',
+    source_id: receipt.serverId, receipt_id: receipt.id, value: count === 1 ? 'unique' : 'ambiguous',
+    // 这里核实的是当前台账条数，取回记录的时刻不是设备状态的观测时间。
+    observed_at: receipt.received_at, applicability: 'applicable', result: 'observed', provenance_verified: true }]
+}
+
+const key = (atom: Value) => JSON.stringify([atom.receipt_id, atom.source_id, atom.interface_name, Date.parse(atom.observed_at)])
+const pair = (atom: Value, criterion: Criterion) => atom.predicate === criterion.predicate && atom.value === criterion.value
+function proof(rule: Rule, atoms: Value[]) {
+  const choices = [rule.confirm]
+  if (rule.id === 'network-link-abnormal') choices.unshift(disabledNic)
+  if (rule.id === 'collection-interrupted') choices.push(stoppedService)
+  for (const criteria of choices) {
+    for (const first of atoms.filter(atom => pair(atom, criteria[0]))) {
+      if (rule.id === 'network-link-abnormal' && !first.interface_name) continue
+      const group = atoms.filter(atom => key(atom) === key(first))
+      if (criteria.every(match => group.some(atom => pair(atom, match)))) return { first, criteria, group }
+    }
+  }
+}
+
+function confirmedMessage(id: string, first: Value, criteria: Criterion[]) {
+  if (criteria === disabledNic) return '设备网卡 ' + first.interface_name + ' 已停用，有对应的停用记录。'
+  if (criteria === stoppedService) return '采集服务已停止，该设备的采集任务已中断。'
+  switch (id) {
+    case 'device-offline': return '电源记录显示设备已关机，同一时刻管理地址也没有回应。'
+    case 'collection-interrupted': return '采集账号认证失败，该设备的采集任务已中断。'
+    case 'network-link-abnormal': return '设备接口 ' + first.interface_name + ' 与对端都报告连接断开。'
+    case 'soc-data-not-updated': return '采集任务运行正常，但 SOC 的设备状态没有同步更新。'
+    case 'identity-gap': return '同一地址匹配到多台设备，需要先选定要查的设备。'
+    default: return '管理地址没有回应，单凭这一点无法判断设备是否关机。'
+  }
+}
+
+export function assessDevice(facts: Value[], objectId: string) {
+  const byId = new Map<string, Value>()
+  for (const fact of facts) for (const atom of fact.atoms ?? []) {
+    if (atom.object_id !== objectId) continue
+    byId.set(atom.id, atom.time_basis === 'DATABASE_LOCAL' && databaseTime(atom.observed_at)
+      ? { ...atom, observed_at: atom.observed_at + 'Z' } : atom)
+  }
+  const atoms = [...byId.values()]
+  return candidateRules.map(rule => {
+    const found = proof(rule, atoms)
+    const confirmed = found?.criteria ?? rule.confirm
+    const scoped = !found?.first.interface_name ? atoms : atoms.filter(atom => atom.interface_name === found.first.interface_name)
+    // 平台的通用判据只校验对象和时刻。此处再约束来源、原始回执和接口，防止跨设备端口拼接。
+    const evidence = scoped.filter(atom => !confirmed.some(match => pair(atom, match))
+      || found?.group.includes(atom) || rule.support.some(match => pair(atom, match)))
+    const result = evaluateCandidate({ ...rule, confirm: confirmed }, evidence as any, objectId, [])
+    if (result.status === 'confirmed' && !found) {
+      result.status = result.support_evidence_ids.length ? 'supported' : 'unknown'
+      result.confirmation_evidence_ids = []
+    }
+    if (found && result.status === 'confirmed') {
+      result.confirmation_evidence_ids = found.group.filter(atom => confirmed.some(match => pair(atom, match))).map(atom => atom.id)
+      const conflict = scoped.filter(atom => rule.refute.some(match => pair(atom, match)) && Date.parse(atom.observed_at) >= Date.parse(found.first.observed_at)
+        || confirmed.some(match => atom.predicate === match.predicate && atom.value !== match.value) && Date.parse(atom.observed_at) >= Date.parse(found.first.observed_at))
+      if (conflict.length) {
+        result.status = 'conflict'
+        result.conflicts = conflict.map(atom => atom.id)
+      }
+    }
+    const relevant = new Set([...result.support_evidence_ids, ...result.confirmation_evidence_ids, ...result.refutation_evidence_ids, ...result.conflicts])
+    const evidence_ids = facts.filter(fact => fact.atoms?.some((atom: Value) => relevant.has(atom.id))).map(fact => fact.id)
+    const message = result.status === 'confirmed' && found ? confirmedMessage(rule.id, found.first, confirmed)
+      : result.status === 'conflict' ? '同一设备的记录不一致，需要核对记录来源和时间。'
+      : result.status === 'supported' ? '查到了异常记录，还不能确定原因。'
+      : result.status === 'refuted' ? '查到的记录与这个原因不符。' : '没有足够的记录判断这一项。'
+    const title = result.status === 'confirmed' && found ? message.split(/[，。]/u)[0] : result.title
+    return { ...result, title, type: rule.type, message, evidence_ids,
+      support: { status: result.support_evidence_ids.length ? 'supported' : 'unknown', evidence_ids: result.support_evidence_ids },
+      refutation: { status: result.refutation_evidence_ids.length ? 'refuted' : 'unknown', evidence_ids: result.refutation_evidence_ids } }
+  })
+}
+
+export const eventRead = { serverId: 'ai-soc-event', operation: 'search_event_evidence', classUid: 4001, size: 8 }
+export function eventQuery(scope: Value, logs: boolean) {
+  const { from, to } = scope.history_window
+  const key = logs ? 'ocsf.device.ip' : 'ocsf.src_endpoint.ip'
+  return { body: { from: Date.parse(from), to: Date.parse(to), size: eventRead.size, classUid: eventRead.classUid,
+    filters: { [key]: [scope.asset.ip] } } }
+}
+
+// 只保留归属、时间和网络端点等判断字段。上游游标与完整日志正文不进入聊天、进度或 Run。
+export function eventReceipt(reply: Value) {
+  const page = reply?.data
+  if (!Array.isArray(page?.observations)) return { code: reply?.code, data: null }
+  return { code: reply.code, data: { complete: page.complete, cursor_present: Boolean(page.cursor), returned: page.observations.length,
+    observations: page.observations.slice(0, eventRead.size).map((row: Value) => {
+      const origin = row?.source, o = origin?.ocsf
+      return { id: row?.id, index: row?.index, source_asset_id: origin?.source_asset_id, time: origin?.time, class_uid: o?.class_uid,
+        device_ip: o?.device?.ip, observed: o?.time, source_ip: o?.src_endpoint?.ip, target_ip: o?.dst_endpoint?.ip }
+    }) } }
+}
+
+export function deviceEvents(reply: Value, scope: Value, logs: boolean) {
+  const page = eventReceipt(reply).data
+  if (!page || typeof page.complete !== 'boolean' || page.returned > eventRead.size || page.complete && page.cursor_present) {
+    throw new Error('SOC 返回的通信事件列表或分页信息不完整。')
+  }
+  const { from, to } = scope.history_window
+  const seen = new Set<string>()
+  const matches = page.observations.filter((row: Value) => {
+    const id = JSON.stringify([row.index, row.id])
+    if (!text(row.index) || !text(row.id) || seen.has(id) || row.class_uid !== eventRead.classUid || !Number.isSafeInteger(row.time)
+      || row.observed !== row.time || row.time < Date.parse(from) || row.time > Date.parse(to)
+      || !isIP(row.source_ip ?? '') || !isIP(row.target_ip ?? '')) return false
+    if (logs ? row.source_asset_id !== scope.asset.assetId || row.device_ip !== scope.asset.ip : row.source_ip !== scope.asset.ip) return false
+    seen.add(id)
+    return true
+  })
+  const subject = logs ? '该设备上报的网络日志' : '以该地址为来源的通信记录'
+  const message = matches.length ? '查到 ' + matches.length + ' 条' + subject + '。'
+    : page.complete && !page.returned ? '所查时段没有找到' + subject + '。' : '返回的数据中没有能核实的' + subject + '。'
+  return { ...scope.history_window, message, matched: matches.length, rejected: page.returned - matches.length,
+    complete: page.complete && page.returned === matches.length, observations: matches }
+}
+
+// IP 对查询只说明可能经过哪些设备。保留原有分段，不把两条不连续的记录补成一条路线。
+export function observerPath(payload: Value, scope: Value) {
+  const { observer, asset } = scope
+  const { diagnosis, networkPath } = payload ?? {}
+  if (!observer || !asset || !diagnosis || !Array.isArray(networkPath?.candidates)
+    || !usable(payload) || !usable(diagnosis) || diagnosis.sourceIp !== observer.ip || diagnosis.targetIp !== asset.ip
+    || [payload, diagnosis].some(row => row.natApplied === true || row.viaSrcIp && row.viaSrcIp !== observer.ip
+      || row.viaDstIp && row.viaDstIp !== asset.ip || row.srcIp && row.srcIp !== observer.ip || row.dstIp && row.dstIp !== asset.ip)) return
+  const node = (id: unknown) => {
+    if (typeof id !== 'string' || !/^[\w.:-]{1,96}$/u.test(id)) return
+    const label = networkPath.deviceLabels?.[id]
+    const ip = id === 'asset:' + observer.assetId ? observer.ip : id === 'asset:' + asset.assetId ? asset.ip : ''
+    return { id, ip, name: text(label) ? label : '' }
+  }
+  const rows = (value: unknown): Value[] => Array.isArray(value) ? value.filter(row => row && typeof row === 'object') : []
+  const candidates = rows(networkPath.candidates).flatMap(candidate => {
+    const sections = rows(candidate.sections).flatMap(section => {
+      const steps = rows(section.steps).flatMap(step => {
+        const from = node(step.from), to = node(step.to)
+        if (!from || !to || from.id === to.id || !text(step.evidence) || step.direction && step.direction !== 'forward') return []
+        return [{ from, to, direction: 'forward', fromPort: text(step.fromPort) ? step.fromPort : '',
+          toPort: text(step.toPort) ? step.toPort : '', evidence: step.evidence }]
+      })
+      return steps.length ? [{ steps }] : []
+    })
+    return sections.length ? [{ complete: false, sections }] : []
+  })
+  if (candidates.length) return { candidates, devices: [], firewall_ids: [], gaps: [] }
+}

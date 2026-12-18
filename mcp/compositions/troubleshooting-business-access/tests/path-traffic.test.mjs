@@ -157,3 +157,15 @@ test('事件明细权限失败或不存在不抹掉初始观察，也不增加�
   assert.equal(notFound.detailReads[1].status, 'NOT_FOUND')
   assert.deepEqual(notFound.flowSummary, projected.flowSummary)
 })
+
+test('回程只收反向五元组及明确方向，不能抵销或冒充去程阻断', () => {
+  const reverse = { ...event, direction: 'REVERSE', id: 'reversed', srcIp: event.dstIp, dstIp: event.srcIp,
+    srcPort: event.dstPort, dstPort: event.srcPort, action: 'reject' }
+  const traffic = projectPathTraffic(evidence([event, reverse, { ...reverse, id: 'bad', dstPort: 55555 },
+    { ...event, direction: 'REVERSE', id: 'bad-2' }]), { ...input, sourcePort: event.srcPort })
+  assert.deepEqual(traffic.returnObservations.map(item => item.id), ['reversed'])
+  assert.equal(traffic.returnObservations[0].action, 'DENY')
+  assert.equal(traffic.flowSummary.exact, 1)
+  assert.equal(traffic.flowSummary.denied, 0)
+  assert.equal(traffic.policyBlock.status, 'UNKNOWN')
+})

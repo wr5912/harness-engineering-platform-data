@@ -73,6 +73,9 @@ const fields = new Set(`
   verificationMethod evidenceRefs partialFailures sideChannelPolicy corroboration platformOnly
   recommendationId category completionCriteria stateLabel prerequisites authorization risk objects
   boundary text factId actionStatus evidenceStatus observedAt rawReceiptRefs
+  interface ifIndex acl direction vlan usage applicability applied history_window analysis_scope
+  interface_name if_index predicate evidence_id binding_conflict observation_conflict exit_reason exit_event_id rejected
+  service_observation listener evidence_ids returnObservations match observerIp dstPort srcPort eventTimeMs
 `.trim().split(/\s+/u))
 const checkNames = new Set(['status', 'baseline', 'vulnerabilities', 'reachability', 'routine', 'deep', 'soc-state', 'alerts', 'management'])
 const chatLimit = 256 * 1024
@@ -80,6 +83,7 @@ const narrative = new Set(['message', 'reason', 'error', 'summary', 'description
   'incidentSummary', 'verificationMethod', 'completionCriteria', 'risk', 'prerequisites', 'authorization'])
 
 function shortenNarrative(value, limit, key) {
+  if (['root_causes', 'localized_findings', 'rootCause', 'incidentSummary'].includes(key)) return value
   if (typeof value === 'string' && narrative.has(key) && value.length > limit) {
     return value.slice(0, limit).replace(/[\uD800-\uDBFF]$/u, '') + '…'
   }
@@ -138,6 +142,19 @@ export function renderFaultChat(model, render) {
   const duplicatePath = path && visible.report.items.some(item => item.run_id === visible.report.run_id
     && JSON.stringify(item.business_path) === JSON.stringify(path))
   const evidenceIds = link => Array.isArray(link?.evidence_ids) ? { evidence_ids: link.evidence_ids } : undefined
+  // 同一设备对同一服务的同方向、同规则、同动作流量可汇总。不同观察点或拒绝记录不能互相覆盖。
+  const summarizeTraffic = traffic => Object.fromEntries(Object.entries(traffic).map(([key, rows]) => {
+    const groups = new Map()
+    for (const row of records(rows)) {
+      const { eventTimeMs, srcPort, dstPort, count, ...context } = row
+      const service = key === 'returnObservations' ? { srcPort } : { dstPort }
+      const id = JSON.stringify([context, service])
+      const summary = groups.get(id) ?? { ...context, ...service, count: 0 }
+      summary.count += count ?? 1
+      groups.set(id, summary)
+    }
+    return [key, [...groups.values()]]
+  }))
   const compactTools = {
     ...visible,
     receipts: visible.receipts.map(receipt => receipt.text === '' ? { ...receipt, text: undefined } : receipt),
@@ -148,8 +165,9 @@ export function renderFaultChat(model, render) {
         id: cause.id, title: cause.title, status: cause.status, support: evidenceIds(cause.support),
         refutation: evidenceIds(cause.refutation), confirmation: evidenceIds(cause.confirmation ?? cause.confirm),
       })),
-      items: visible.report.items.map(({ raw_receipt_refs, ...item }) => ({
-        ...item, raw_receipt_refs: records(raw_receipt_refs).map(({ receipt_id, run_id }) => ({ receipt_id, run_id })),
+      items: visible.report.items.map(({ raw_receipt_refs, path_traffic, ...item }) => ({
+        ...item, ...(path_traffic && { path_traffic: summarizeTraffic(path_traffic) }),
+        raw_receipt_refs: records(raw_receipt_refs).map(({ receipt_id, run_id }) => ({ receipt_id, run_id })),
       })),
       field_checks: records(visible.report.field_checks).map(row => {
         if (row.tool !== 'owned-diagnostic' || !row.observation?.evidence) return row
@@ -239,8 +257,17 @@ function receiptContext(receipt) {
 // HTML 只使用同次 Run 的展示字段和已引用回执，完整结构化证据保留在 details。
 function presentation(result) {
   const projected = safeProjection(result)
-  const facts = records(result.items).filter(item => item.run_id === result.run_id)
+  const sameRun = entry => typeof result.run_id === 'string' && result.run_id.trim() && entry.run_id === result.run_id
+  const facts = records(result.items).filter(sameRun)
+  const receiptRefs = refs => records(refs).filter(ref => sameRun(ref) && typeof ref.receipt_id === 'string' && ref.receipt_id.trim())
+  const traffic = rows => records(rows).filter(row => row.match === 'EXACT').map(row =>
+    safeProjection({ direction: row.direction, match: row.match, action: row.action, observerIp: row.observerIp,
+      ruleId: row.ruleId, srcIp: row.srcIp, dstIp: row.dstIp, srcPort: row.srcPort, dstPort: row.dstPort,
+      protocol: row.protocol, eventTimeMs: row.eventTimeMs }))
   const items = facts.map(item => ({ ...safeProjection(item),
+    raw_receipt_refs: safeProjection(receiptRefs(item.raw_receipt_refs)),
+    ...(item.path_traffic && { path_traffic: Object.fromEntries(['observations', 'returnObservations']
+      .filter(key => Array.isArray(item.path_traffic[key])).map(key => [key, traffic(item.path_traffic[key])])) }),
     ...(item.check === 'unique-endpoints' ? { endpoint_identities: Object.fromEntries(['source', 'target']
       .filter(side => item.endpoint_identities?.[side]?.status === 'not_found')
       .map(side => [side, { status: 'not_found' }])) } : {}),
@@ -271,9 +298,15 @@ function presentation(result) {
       count: item.flow_summary.count, passed_count: item.flow_summary.passed_count, failed_count: item.flow_summary.failed_count } } : {}),
     ...(item.business_path ? { business_path: safeProjection(item.business_path) } : {}),
     ...Object.fromEntries(['related_devices', 'link_checks', 'policy_checks', 'candidate_policy_checks'].filter(key => Array.isArray(item[key])).map(key => [key,
-      records(item[key]).map(row => ({ ...safeProjection({ id: row.id, deviceId: row.deviceId, name: row.name, ip: row.ip, message: row.message, status: row.status, count: row.count, verdict: row.verdict, ruleId: row.ruleId, ruleName: row.ruleName }),
+      records(item[key]).map(row => ({ ...safeProjection({ id: row.id, deviceId: row.deviceId, name: row.name, ip: row.ip, message: row.message, status: row.status, count: row.count, verdict: row.verdict, ruleId: row.ruleId, ruleName: row.ruleName,
+        from: row.from, to: row.to, direction: row.direction, vlan: row.vlan, acl: row.acl, applied: row.applied,
+        binding_conflict: row.binding_conflict, observation_conflict: row.observation_conflict,
+        usage: row.usage, applicability: row.applicability, scope: row.scope }),
         ...(typeof row.firewallIp === 'string' && isIP(row.firewallIp) && { firewallIp: row.firewallIp }),
+        ...(typeof row.log_check?.enabled === 'boolean' && { log_check: {
+          enabled: row.log_check.enabled, ...safeProjection({ observed_at: row.log_check.observed_at, evidence_id: row.log_check.evidence_id }) } }),
         ...(row.log_check?.source === 'SOC' && row.log_check?.origin === 'original' && { log_check: {
+          ...(typeof row.log_check.enabled === 'boolean' && { enabled: row.log_check.enabled }),
           origin: 'original', ...safeProjection({ source: row.log_check.source, state: row.log_check.state,
             from: row.log_check.from, to: row.log_check.to, reason: row.log_check.reason }),
           ...(row.log_check.independent_state === 'unavailable' && { independent_state: 'unavailable' }),
@@ -281,8 +314,8 @@ function presentation(result) {
         ...(typeof row.interface === 'string' ? { interface: scrub(row.interface) } : {}),
         ...(typeof row.object === 'string' ? { object: scrub(row.object) } : {}) }))])),
   }))
-  const wanted = new Set(facts.flatMap(item => records(item.raw_receipt_refs).filter(ref => ref.run_id === result.run_id).map(ref => ref.receipt_id)))
-  const receipts = records(result.raw_receipts).filter(receipt => wanted.has(receipt.id)).map(receipt => {
+  const wanted = new Set(facts.flatMap(item => receiptRefs(item.raw_receipt_refs).map(ref => ref.receipt_id)))
+  const receipts = records(result.raw_receipts).filter(receipt => wanted.has(receipt.id) && (receipt.run_id === undefined || sameRun(receipt))).map(receipt => {
     const raw = scrub(receipt.raw ?? receipt.receipt ?? { error: receipt.error ?? '未保存返回内容' })
     let content = raw?.structuredContent ?? raw
     const blocks = raw?.contents ?? raw?.content
@@ -322,7 +355,15 @@ function presentation(result) {
         ? prerequisites.filter(value => typeof value === 'string' && value.trim()).join('；') || undefined : prerequisites) }
   }
   const conclusion = projected.unified_conclusion, savedConclusion = result.unified_conclusion
+  const supportedFindings = list => records(list).filter(cause =>
+    (cause.run_id === undefined || sameRun(cause)) && Array.isArray(cause.evidence_ids) && cause.evidence_ids.length
+      && cause.evidence_ids.every(id => factIndex.has(id) && factIndex.get(id).execution_status === 'completed'))
+  const rootCauses = supportedFindings(result.root_causes)
+  const localized = supportedFindings(result.localized_findings)
   const report = { kind: projected.kind, run_id: projected.run_id,
+    ...(localized.length && { localized_findings: safeProjection(localized) }),
+    ...(rootCauses.length && { root_causes: rootCauses.map(({ id, title, message, evidence_ids }) =>
+      safeProjection({ id, title, message, evidence_ids })) }),
     field_checks: [],
     generated_at: projected.generated_at,
     scope: { ...projected.scope, time: {
@@ -331,6 +372,9 @@ function presentation(result) {
         ? { initial_log_window: safeProjection({ from: initialWindow.from, to: initialWindow.to }) } : {}),
     } },
     input: projected.input, items, causes, unified_conclusion: conclusion && { ...conclusion,
+      ...(Array.isArray(conclusion.evidenceRefs) && { evidenceRefs: records(conclusion.evidenceRefs)
+        .filter(ref => ref.runId === undefined || ref.runId === result.run_id)
+        .map(ref => ref.rawReceiptRefs ? { ...ref, rawReceiptRefs: receiptRefs(ref.rawReceiptRefs) } : ref) }),
       primaryRecommendation: savedConclusion?.primaryRecommendation && recommendation(savedConclusion.primaryRecommendation),
       followupRecommendations: records(savedConclusion?.followupRecommendations).map(recommendation) }, business_path: safeProjection(result.business_path) }
   return { report, receipts }

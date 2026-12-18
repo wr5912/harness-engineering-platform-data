@@ -10,7 +10,7 @@ function fixture(evidence) {
   const soc = async (connection, operation, args) => {
     calls.push({ connection, operation, args })
     if (operation === 'list_soc_asset') return { code: 200, rows: [{ assetId: 7, ip: '192.0.2.7', assetType: 'linux' }], total: 1 }
-    if (operation === 'get_soc_asset_by_asset_id') return { code: 200, data: { assetId: 7, ip: '192.0.2.7', online: false, evidence, stateEvidence: { signals: [{ source: 'soc-heartbeat', observedAt: '2026-11-09T10:00:00Z', validity: 'VALID', supportsOnline: false }] } } }
+    if (operation === 'get_soc_asset_by_asset_id') return { code: 200, data: { assetId: 7, ip: '192.0.2.7', online: false, evidence, stateEvidence: { signals: [{ source: 'soc-heartbeat', observedAt: new Date().toISOString(), validity: 'VALID', supportsOnline: false }] } } }
     throw new Error(`设备离线fixture禁止未声明操作：${operation}`)
   }
   soc.fingerprint = id => `fixture:${id}`

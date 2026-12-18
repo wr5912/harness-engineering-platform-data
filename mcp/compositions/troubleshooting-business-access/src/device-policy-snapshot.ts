@@ -39,16 +39,23 @@ export function secPathLogQuery(firewall: Value, connection: Value, window: Valu
 }
 
 export function secPathObservation(payload: Value, firewall: Value, connection: Value, query: Value, rule: Value) {
-  return rows(payload?.observations).flatMap(row => {
+  const events = rows(payload?.observations)
+  const counts = new Map<string, number>()
+  const key = (row: Value) => JSON.stringify([row.index, row.id])
+  for (const row of events) counts.set(key(row), (counts.get(key(row)) ?? 0) + 1)
+  return events.flatMap(row => {
     const source = row.source, log = source?.ocsf, binding = source?.source_asset_id
-    if (!recognized(row.id) || typeof row.index !== 'string' || !row.index
+    const uid = log?.firewall_rule?.uid, name = log?.firewall_rule?.name
+    const actions = [log?.disposition, log?.activity_name, log?.action]
+    if (counts.get(key(row)) !== 1 || !recognized(row.id) || typeof row.index !== 'string' || !row.index
       || String(binding) !== String(firewall.assetId) || log?.class_uid !== 4001 || log.device?.ip !== firewall.ip
       || log.src_endpoint?.ip !== connection.srcIp || log.dst_endpoint?.ip !== connection.dstIp
       || log.dst_endpoint.port !== connection.port || log.connection_info?.protocol_name !== connection.protocol
       || connection.sourcePort !== undefined && log.src_endpoint?.port !== connection.sourcePort
-      || !Number.isSafeInteger(log?.time) || log.time !== source.time || log.time < query.body.from || log.time > query.body.to
-      || ![log.disposition, log.activity_name, log.action].some(denied)
-      || ![String(log.firewall_rule?.uid), log.firewall_rule?.name].some(value => value === rule.ruleId || value === rule.ruleName)) return []
+      || !Number.isSafeInteger(log?.time) || log.time !== source.time || log.time < query.body.from || log.time >= query.body.to
+      || !Number.isSafeInteger(log.src_endpoint?.port) || log.src_endpoint.port < 1 || log.src_endpoint.port > 65535
+      || !actions.some(denied) || actions.some(value => /^(allow|allowed|pass|passed|permit|permitted)$/u.test(decision(value)))
+      || uid == null && name == null || uid != null && String(uid) !== rule.ruleId || name != null && name !== rule.ruleName) return []
     return [{ id: row.id, index: row.index, observedAt: new Date(log.time).toISOString(), sourcePort: log.src_endpoint?.port }]
   })[0]
 }

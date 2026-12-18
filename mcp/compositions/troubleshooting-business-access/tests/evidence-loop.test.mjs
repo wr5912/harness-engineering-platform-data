@@ -114,3 +114,13 @@ test('端点验证尝试过后，证据冲突仍可执行已有的独立只读�
   assert.equal(decision.route, 'rule')
   assert.ok(['sourceState', 'targetState', 'routeEvidence', 'policyEvidence'].includes(decision.check))
 })
+
+test('一个疑点已确认后仍核查独立疑点，不重复执行已确认的检查', async () => {
+ const f=independentFixture()
+ f.loop.loopFirst({}, {},f.context)
+ f.shared.causes[0].status='confirmed'
+ let choice=await advance(f)
+ while(choice.route==='rule') choice=await advance(f,choice)
+ assert.deepEqual(f.calls,['identity','targetState','portEvidence','policyEvidence','routeEvidence'])
+ assert.equal(choice.route,'sufficient')
+})

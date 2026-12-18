@@ -5,7 +5,7 @@ import { create } from '../src/index.ts'
 const input = { source: { ip: '192.0.2.10' }, target: { ip: '192.0.2.20' }, protocol: 'tcp', port: 8080 }
 const config = { connections: { master: 'ai-soc-master', graph: 'ai-soc-graph', response: 'ai-soc-response' } }
 
-function fixture({ candidates = [{ mode: 'device', value: 'wrong', ip: '192.0.2.24' }], enabled = true, networkPath, routeError } = {}) {
+function fixture({ candidates = [{ mode: 'device', value: 'wrong', ip: '192.0.2.24' }], enabled = true, networkPath, routeError, route, graphError } = {}) {
   const calls = []
   const workflow = create(async (server, operation, args) => {
     calls.push({ server, operation, args })
@@ -14,8 +14,9 @@ function fixture({ candidates = [{ mode: 'device', value: 'wrong', ip: '192.0.2.
     if (operation === 'get_soc_asset_port_evidence') return { code: 200, data: { ...args, status: 'NO_RECORD' } }
     if (operation === 'get_reachability_path_by_ip') {
       if (routeError) throw new Error(routeError)
-      return { code: 200, data: { verdict: 'UNKNOWN' } }
+      return { code: 200, data: route ?? { verdict: 'UNKNOWN' } }
     }
+    if (operation === 'get_graph_path_query' && graphError) throw new Error(graphError)
     if (operation === 'get_graph_path_query') return { code: 200, data: { diagnosis: { sourceIp: args.srcIp, targetIp: args.dstIp,
       protocol: args.protocol, port: args.port, verdict: 'UNKNOWN' }, networkPath } }
     if (operation === 'get_reachability_acl_hit') return { code: 200, data: { ...args, hops: [
@@ -152,4 +153,19 @@ test('an exact source inventory miss can consult the dynamically registered SOC 
   assert.equal((await f.invoke('endpointVerification')).endpoint_verification.source.status, 'AUTHORIZATION_REQUIRED')
   assert.equal(f.shared.assets.source, undefined)
   assert.deepEqual(f.calls.map(call => call.operation), ['get_resp_action_defs', 'get_resp_actions_target_candidates'])
+})
+
+test('精确路径查询超时不抹掉已知设备，也不阻断该设备的配置核查。鉴权拒绝时停止同一来源', async () => {
+  const route = { routeOnlyPath: [{ id: 30, name: '交换机' }] }
+  const f = fixture({ route, graphError:'400 fixture timeout' })
+  const path = await f.invoke('path')
+  assert.equal(path.business_path.complete,true)
+  assert.equal(path.policy_checks[0].ruleId,'rule-7')
+  assert.ok(path.request_attempts.some(row=>row.status==='failed' && row.error.includes('400')))
+  const denied = fixture({route, graphError:'403 forbidden'})
+  await denied.invoke('path')
+  assert.equal(denied.calls.some(item=>item.operation==='get_reachability_acl_hit'),false)
+  const unauthenticated = fixture({routeError:'401 unauthorized'})
+  await unauthenticated.invoke('path')
+  assert.equal(unauthenticated.calls.length,1)
 })

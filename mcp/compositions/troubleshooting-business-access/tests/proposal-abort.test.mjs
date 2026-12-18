@@ -150,17 +150,17 @@ async function reportAfterProposalAbort(create) {
   return artifacts
 }
 
-test('当前源码组件（非 LFX 执行器）：多轮事实后提议中止，生成 unknown 报告与 v3 HTML', async () => {
+test('当前源码组件（非 LFX 执行器）：多轮事实后提议中止，生成 unknown 报告与 v4 HTML', async () => {
   const { create } = await import('../src/index.ts')
   const [report, , chat] = await reportAfterProposalAbort(create)
   for (const artifact of [report, chat]) {
-    assert.match(artifact.body, /data-fault-template="fault-diagnosis\/v3"/u)
+    assert.match(artifact.body, /data-fault-template="fault-diagnosis\/v4"/u)
     assert.doesNotMatch(artifact.body, /id="report-print-payload"/u)
   }
 })
 
 test('历史冻结组件（非 LFX 执行器）：多轮事实后提议中止，旧报告保留首屏结论和打印数据', async () => {
-  // 旧打印壳属于此前公开版本的冻结产物，不是当前 v3 模板的合同。
+  // 旧打印壳属于此前公开版本的冻结产物，不是当前 v4 模板的合同。
   const digest = '9854b5c13240c92c3a09ea690627377d4daf0c6aa804b834a00c73526acb9f92'
   const bundle = JSON.parse(await readFile(new URL(`../versions/${digest}/bundle.json`, import.meta.url), 'utf8'))
   assert.equal(createHash('sha256').update(JSON.stringify(bundle)).digest('hex'), digest)

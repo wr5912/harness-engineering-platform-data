@@ -39,3 +39,32 @@ test('固定可用性：未声明依赖或无公开执行合同时保留缺口�
   assert.match(fact.gaps.join(''), /未声明固定可用性依赖/)
   assert.equal(fact.atoms.length, 0)
 })
+
+test('两端各自复核一次。一端未登记或复核失败时保留另一端，不把子诊断的 undefined 字段传给会话', async () => {
+  for (const missingSource of [false,true]) {
+    const wf = create(async () => assert.fail('不调用上游'))
+    const shared = wf.prepare(input,config)
+    shared.assets = { ...(!missingSource && { source: input.source }), target: input.target }
+    const calls = []
+    const context = { runId:'run-fixture',nodeId:'execute',shared,signal:new AbortController().signal,call:fn=>fn(),progress(){},
+      composition:async (_selection,{asset}) => {
+        calls.push(asset.assetId)
+        if (asset.assetId === 10) throw new Error('source fixture timeout')
+        return { run_id:'target-run', items:[{atoms:[atom('asset:20')]}], gaps:[] }
+      } }
+    for (const _id of missingSource ? [20] : [10,20]) {
+      shared.causes = [{id:'source-abnormal',status:'supported'},{id:'target-offline',status:'supported'}]
+      const choice = wf.components.loopDecision({},config,context)
+      assert.equal(choice.check, 'availability')
+      assert.equal(wf.components.loopRule(choice,config,context).validated,true)
+      await wf.components.loopExecute({},config,context)
+      wf.components.loopAppend({},config,context)
+      wf.components.loopCandidates({},config,context)
+    }
+    assert.deepEqual(calls,missingSource ? [20] : [10,20])
+    assert.notEqual(wf.components.loopDecision({},config,context).check,'availability')
+    const result = Object.values(shared.facts).find(item=>item.assetId===20)
+    assert.equal(Object.hasOwn(result.availability,'items'),false)
+    assert.equal(result.atoms[0].child_run_id,'target-run')
+  }
+})

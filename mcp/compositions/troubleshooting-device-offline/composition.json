@@ -2252,5 +2252,22 @@
     "flowDigest": "9d0f3be61813867868ddf201ca4fa8932d25067dfe409e23637a8d3f317afb4f",
     "publishedAt": "2026-12-14T08:41:58.431Z"
   },
-  "publishedVersionId": "f54394f0243e9ef3565ab2d821be00cacd03342f739567278ee6fefc1fe984a4"
+  "publishedVersionId": "f54394f0243e9ef3565ab2d821be00cacd03342f739567278ee6fefc1fe984a4",
+  "draft": {
+    "toolName": "diagnose_device_offline",
+    "title": "设备不在线排查",
+    "description": "核实设备身份，分开核对电源、管理访问、网络、采集和状态更新时间。按故障时段查询设备告警和通信事件，路径查询只使用已核实的观察点。只读，不直接发包或修改设备。",
+    "connectionId": "platform-compositions",
+    "readonly": true,
+    "workflow": "troubleshooting-device-offline",
+    "connections": {
+      "detect": "ai-soc-detect",
+      "graph": "ai-soc-graph",
+      "ingest": "ai-soc-ingest",
+      "master": "ai-soc-master",
+      "event": "ai-soc-event"
+    },
+    "kind": "workflow",
+    "engine": "lfx"
+  }
 }

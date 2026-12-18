@@ -1,0 +1,111 @@
+// 只提取可单独核查的事实，不能将途经设备的拒绝和目标侧另一个问题拼成同一请求。
+type Value = Record<string, any>
+const bounded = (value: unknown) => typeof value === 'string' && /^[\w.:/-]{1,128}$/u.test(value)
+export function inFaultWindow(value: unknown, input: Value) {
+  if (typeof value !== 'string' || !/T.*(?:Z|[+-]\d{2}:\d{2})$/iu.test(value)) return false
+  const time = Date.parse(value)
+  return Number.isFinite(time) && (!input.from || time >= Date.parse(input.from))
+    && (!input.faultStartedAt || time >= Date.parse(input.faultStartedAt)) && (!input.to || time < Date.parse(input.to))
+}
+
+export function serviceObservation(input: Value, atoms: readonly Value[], raw: unknown) {
+  const current = atoms.filter(atom => bounded(atom.source_id) && bounded(atom.receipt_id) && inFaultWindow(atom.observed_at, input))
+  const unique = (predicate: string) => new Set(current.filter(atom => atom.predicate === predicate).map(atom => atom.value))
+  if (unique('listener-state').size !== 1 || unique('service-state').size !== 1) return
+  const state = current.find(atom => atom.predicate === 'service-state' && ['stopped','running'].includes(atom.value))
+  if (!state) return
+  const same = (atom: Value) => atom.source_id === state.source_id && atom.receipt_id === state.receipt_id
+    && atom.observed_at === state.observed_at
+  const listener = current.find(atom => same(atom) && atom.predicate === 'listener-state'
+    && atom.value === (state.value === 'stopped' ? 'not-listening' : 'listening'))
+  if (!listener) return
+  const exit = state.value === 'stopped' && unique('service-exit-reason').size === 1
+    ? current.find(atom => same(atom) && atom.predicate === 'service-exit-reason' && bounded(atom.value)) : null
+  const row = exit && Array.isArray(raw) ? raw[Number(exit.id.split(':').at(-1))] : null
+  const hasExit = exit && bounded(row?.eventId) && row.predicate === exit.predicate && row.value === exit.value
+  return { state: state.value, listener: listener.value, observed_at: state.observed_at,
+    source_id: state.source_id, evidence_ids: [state.id, listener.id, ...(hasExit ? [exit.id] : [])],
+    ...(hasExit && { exit_reason: exit.value, exit_event_id: row.eventId }) }
+}
+
+function originalDeny(input: Value, items: Value[]) {
+  // 未冻结源端口、只有探测时间窗或 SOC 仅报告配置匹配时，不认领原请求。
+  if (!Number.isSafeInteger(input.sourcePort) || !input.from || !input.to || !input.faultStartedAt) return
+  if (items.some(item => item.translated || item.translation_unresolved)) return
+  const detail = items.find(item => item.check === 'path-event-detail' && item.status === 'observed' && item.event_detail?.ruleId)
+  if (!detail || !detail.event_ref?.id || !detail.event_ref.index) return
+  const parent = items.find(item => item.id === detail.path_fact_id && item.check === 'pathEvidence' && item.status === 'observed')
+  const traffic = parent?.path_traffic
+  if (!parent || !traffic?.connectionMatches || !traffic.windowMatches || traffic.sameSessionConfirmed !== true
+    || traffic.requestedWindow?.startMs !== Date.parse(input.from) || traffic.requestedWindow?.endMs !== Date.parse(input.to)
+    || traffic.failures?.length || traffic.flowSummary?.excluded || traffic.flowSummary?.partial
+    || traffic.pagination?.status !== 'COMPLETE') return
+  const sameRef = (row: Value) => row.index === detail.event_ref.index && row.id === detail.event_ref.id
+  if (!detail.detail_reads?.some((row: Value) => sameRef(row) && row.status === 'VERIFIED')) return
+  const event = traffic.observations.find(sameRef), raw = detail.event_detail
+  if (!event || event.direction !== 'FORWARD' || event.action !== 'DENY' || event.match !== 'EXACT'
+    || !event.observerIp || event.observerIp !== raw.observerIp || event.eventTimeMs !== raw.eventTimeMs
+    || event.srcIp !== input.source.ip || event.dstIp !== input.target.ip || event.dstPort !== input.port
+    || event.srcPort !== input.sourcePort || event.protocol !== input.protocol.toUpperCase()
+    || !Number.isFinite(event.eventTimeMs) || !inFaultWindow(new Date(event.eventTimeMs).toISOString(), input)
+    || traffic.observations.some((row: Value) => !sameRef(row) && row.observerIp === event.observerIp)
+    || traffic.returnObservations?.some((row: Value) => row.match === 'EXACT')) return
+  const direction = ({ inbound: 'in', outbound: 'out', in: 'in', out: 'out' } as Record<string, string>)[raw.interfaceDirection]
+  const candidates = items.filter(item => item.check === 'configuration-path' && item.business_path?.complete
+    && !item.translated && !item.translation_unresolved)
+    .flatMap(item => (item.policy_checks ?? []).filter((rule: Value) => rule.applicability === 'matched'
+      && rule.status === 'abnormal' && rule.scope === 'ordered' && rule.ip === raw.observerIp
+      && raw.sourceAssetId && String(raw.sourceAssetId) === rule.deviceId
+      && raw.interfaceName && rule.interface === raw.interfaceName && direction && rule.direction === direction
+      && String(rule.ruleId) === raw.ruleId && rule.acl != null).map((rule: Value) => ({ item, rule })))
+  const associated = candidates.length === 1 ? candidates[0] : null
+  const position = [raw.interfaceName, direction === 'in' ? '入方向' : direction === 'out' ? '出方向' : ''].filter(Boolean).join(' ')
+  const label = associated ? 'ACL ' + associated.rule.acl + ' 的规则 ' : '规则 '
+  return { kind: 'policy-deny', scope: 'original', ip: raw.observerIp, ruleId: raw.ruleId,
+    ...(raw.interfaceName && { interface: raw.interfaceName }), ...(direction && { direction }),
+    ...(associated && { acl: associated.rule.acl }), observed_at: new Date(event.eventTimeMs).toISOString(),
+    evidence_ids: [parent.id, detail.id, ...(associated ? [associated.item.id] : [])],
+    message: [raw.observerIp, position, '的' + label + raw.ruleId + ' 拒绝了这次请求。'].filter(Boolean).join(' ') }
+}
+
+function interfaceFindings(items: Value[]) {
+  const findings: Value[] = []
+  for (const item of items) {
+    if (item.check !== 'configuration-path' || !item.business_path?.complete || item.translated || item.translation_unresolved) continue
+    for (const link of item.link_checks) {
+      if (link.observation_conflict || link.binding_conflict) continue
+      for (const side of ['from', 'to']) {
+        const node = link[side], rows: Value[] = node?.observations ?? []
+        if (!rows.length || rows.some(row => row.value === 'standby' || row.value === 'blocking')) continue
+        const first = rows[0]
+        // 不拼接不同来源、时刻或端口的状态，也不将主备保护本身解释为故障。
+        if (!rows.every(row => row.observed_at === first.observed_at && row.source_id === first.source_id)) continue
+        const states = new Map(rows.map(row => [row.predicate, row.value]))
+        const disabled = states.get('interface-admin-state') === 'disabled' && states.get('interface-carrier') === 'down'
+        const blocked = states.get('vlan-forwarding') === 'blocked' && states.get('aggregation-role') === 'active'
+          && states.get('interface-carrier') === 'up' && states.get('interface-admin-state') === 'enabled'
+          && states.get('stp-state') === 'forwarding'
+        if (!disabled && !blocked) continue
+        findings.push({ kind: disabled ? 'port-disabled' : 'vlan-blocked', scope: 'interface',
+          ip: node.ip, deviceId: node.id, name: node.name, interface: node.interface, direction: side === 'from' ? 'out' : 'in',
+          ...(link.vlan && { vlan: link.vlan }), observed_at: first.observed_at, evidence_ids: [item.id],
+          message: [node.name || node.ip || node.id, node.interface, disabled ? '已停用。' : '未转发 VLAN ' + link.vlan + ' 的流量。'].join(' ') })
+      }
+    }
+  }
+  return findings
+}
+
+export function localizedFindings(report: Value) {
+  if (report.identity_blocker) return []
+  const items = report.items.filter((item: Value) => item.execution_status === 'completed' && item.run_id === report.run_id
+    && item.protocol === report.input.protocol && item.port === report.input.port)
+  const deny = originalDeny(report.input, items)
+  const stopped = items.filter((item: Value) => item.check === 'portEvidence' && item.service_observation?.state === 'stopped'
+    && item.service_observation.listener === 'not-listening' && inFaultWindow(item.service_observation.observed_at, report.input))
+    .map((item: Value) => ({ kind: 'service-stopped', scope: 'target', ip: report.input.target.ip,
+      port: report.input.port, protocol: report.input.protocol, observed_at: item.service_observation.observed_at,
+      ...(item.service_observation.exit_reason && { exit_reason: item.service_observation.exit_reason }),
+      evidence_ids: [item.id], message: report.input.target.ip + ' 的服务已停止，端口 ' + report.input.port + ' 没有监听。' }))
+  return [...(deny ? [deny] : []), ...stopped, ...interfaceFindings(items)]
+}

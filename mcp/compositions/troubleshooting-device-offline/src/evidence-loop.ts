@@ -14,15 +14,34 @@ export function offlineEvidenceLoop(components:V,reassess:(context:any,fact:V)=>
  }
  const out=(c:V,v:V={})=>({diagnostic_id:c.shared.diagnostic_id??c.runId,round:loop(c).round,...v})
  const stop=(c:V,reason:string)=>{loop(c).stop_reason=reason;return out(c,{route:'stop',reason})}
- const checks:V={identity:{component:'resolve',reason:'唯一核对冻结设备及可选观察源',value:100},status:{component:'status',reason:'读取同设备SOC状态及真实来源时区',value:90},management:{component:'management',reason:'核对当前管理原子能力，缺来源不替代探测',value:80},alerts:{component:'alerts',reason:'读取明确历史窗内同设备告警',value:60},path:{component:'unknownPath',reason:'读取已核观察源至原设备的已有配置路径',value:50},capability:{component:'capability',reason:'真实响应后核对采集适用性',value:75},bindings:{component:'bindings',reason:'已核真实响应后读取唯一采集绑定',value:70},runState:{component:'runState',reason:'读取唯一采集设备运行状态',value:65},configState:{component:'configState',reason:'读取唯一采集设备配置状态',value:64},heartbeat:{component:'heartbeat',reason:'核对原始心跳能力而非替换为lastSeenAt',value:40},synchronization:{component:'synchronization',reason:'核对源事件到SOC同步能力',value:39}}
- const key=(name:string,c:V)=>canonical([name,c.shared.scope.requested,checks[name].reason])
+ const checks:V={
+  identity:{component:'resolve',source:'master',reason:'核对设备地址和观察点',value:100},
+  status:{component:'status',source:'master',reason:'查看设备在线记录和观测时间',value:90},
+  management:{component:'management',reason:'核对设备管理地址的响应记录',value:80},
+  capability:{component:'capability',source:'master',reason:'查看 SOC 可以采集哪些设备数据',value:75},
+  bindings:{component:'bindings',source:'ingest',reason:'核对这台设备关联的采集任务',value:70},
+  runState:{component:'runState',source:'ingest',reason:'查看采集任务运行记录',value:66},
+  configState:{component:'configState',source:'ingest',reason:'核对采集配置',value:65},
+  heartbeat:{component:'heartbeat',reason:'核对心跳记录',value:64},
+  synchronization:{component:'synchronization',reason:'核对设备状态是否已同步',value:63},
+  path:{component:'unknownPath',source:'graph',reason:'核对观察点到设备的网络路径',value:62},
+  deviceTraffic:{component:'deviceTraffic',source:'event',reason:'查找从这台设备的地址发出的流量',value:61},
+  deviceLogs:{component:'deviceLogs',source:'event',reason:'查找这台设备上报的网络日志',value:60},
+  alerts:{component:'alerts',source:'detect',reason:'核对同一时段的设备告警',value:59},
+ }
+ const key=(name:string,c:V)=>canonical([name,c.shared.scope.requested])
  function prereq(name:string,c:V){
+  const source=checks[name]?.source, connection=c.shared.read_sources?.[source]
+  if(source&&(!connection||c.shared.authentication_blocker?.services?.includes(connection)))return false
   if(name==='identity')return true
   if(!c.shared.scope.asset)return false
-  if(name==='alerts')return !!c.shared.scope.time.query_window
+  if(name==='alerts')return !!c.shared.scope.history_window
+  if(name==='deviceTraffic'||name==='deviceLogs')return connection==='ai-soc-event'&&!!c.shared.scope.history_window
   if(name==='path')return !!c.shared.scope.observer
-  if(['capability','bindings'].includes(name))return !!loop(c).management?.response_verified
-  if(['runState','configState','heartbeat','synchronization'].includes(name))return !!loop(c).binding?.deviceId&&!!loop(c).binding?.response_verified
+  if(name==='heartbeat'||name==='synchronization')return Object.values<V>(c.shared.facts).some(fact=>
+    fact.run_id===c.runId&&['soc-state','collection-run-state'].includes(fact.check)&&(name==='heartbeat'
+      ?!!fact.heartbeat_observation:fact.atoms?.some((atom:V)=>atom.predicate==='synchronization-state')))
+  if(['runState','configState'].includes(name))return !!loop(c).binding?.deviceId
   return true
  }
  function select(c:V){return Object.keys(checks).filter(n=>n!=='identity'&&prereq(n,c)&&!loop(c).attempts[key(n,c)]).sort((a,b)=>checks[b].value-checks[a].value).map(check=>({check,reason:checks[check].reason}))[0]}
@@ -66,12 +85,13 @@ export function offlineEvidenceLoop(components:V,reassess:(context:any,fact:V)=>
   },
   loopDecision(_v:V,_cfg:V,c:V){
    const s=loop(c);if(s.stop_reason)return stop(c,s.stop_reason)
-   if(c.shared.authentication_blocker)return stop(c,'SOC认证/业务权限停点；保留原文/来源，不自动重试，不判设备根因')
-   if(c.shared.causes.some((x:V)=>x.status==='confirmed')&&!c.shared.causes.some((x:V)=>x.status==='conflict'))return out(c,{route:'sufficient'})
    if(c.shared.request_count>=48||s.round>=24)return stop(c,'预算耗尽')
-   if(s.last?.check==='identity'&&!s.last.result.ready)return stop(c,'冻结对象未唯一核实')
-   if(c.shared.causes.some((x:V)=>x.status==='conflict'))return out(c,{route:'proposal',reason:'冲突需区分检查'})
-   const rule=select(c);return out(c,rule?{route:'rule',...rule}:{route:'proposal',reason:'无明确未尝试后继'})
+   if(s.last?.check==='identity'&&!s.last.result.ready)return stop(c,'设备身份未能唯一确定')
+   const rule=select(c)
+   if(rule)return out(c,{route:'rule',...rule})
+   if(c.shared.causes.some((x:V)=>x.type==='root_cause'&&x.status==='confirmed'))return out(c,{route:'sufficient'})
+   if(c.shared.authentication_blocker)return stop(c,'SOC 拒绝了部分查询，其他可做的检查已结束。')
+   return out(c,{route:'proposal',reason:'已核对当前可用的记录'})
   },
   loopRule:(v:V,_cfg:V,c:V)=>validate(v,c),
   async loopProposal(_v:V,config:V,c:V){

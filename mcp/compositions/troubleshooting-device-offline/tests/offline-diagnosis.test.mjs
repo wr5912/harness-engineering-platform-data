@@ -1,0 +1,283 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { create } from '../src/index.ts'
+
+globalThis.fetch = () => { throw new Error('离线证据回归禁止网络') }
+const asset = { assetId: 7, ip: '192.0.2.7' }
+const observer = { assetId: 1, ip: '192.0.2.1' }
+const binding = { assetId: 7, deviceId: 'dev-7' }
+const config = { connections: { master: 'master', graph: 'graph', detect: 'detect', ingest: 'ingest', event: 'ai-soc-event' } }
+const now = new Date(Date.now() - 5_000).toISOString()
+const observed = (predicate, value, more = {}) => ({
+  predicate, value, objectId: 'asset:7', sourceId: 'test-inventory', validity: 'VALID', applicability: 'applicable', observedAt: now, ...more,
+})
+const signal = { source: 'soc-heartbeat', validity: 'VALID', observedAt: now, supportsOnline: false }
+const task = (...items) => ({ ...binding, evidence: { items } })
+async function run({ status = [], signals = [signal], runState = task(), input = {}, devices = [binding], change = {}, matches = [asset] } = {}) {
+  const calls = [], progress = []
+  const workflow = create(async (server, operation, args) => {
+    calls.push({ operation, args, server })
+    if (change[operation]) return change[operation](args)
+    if (operation === 'list_soc_asset') {
+      const rows = args.ip === asset.ip ? matches : [observer]
+      return { code: 200, rows, total: rows.length }
+    }
+    const replies = {
+      get_soc_asset_by_asset_id: { ...asset, online: false, stateEvidence: { signals }, evidence: { items: status } },
+      get_soc_asset_collection_capability: { assetId: asset.assetId, groups: [] },
+      get_ingest_devices_by_asset_by_asset_id: devices,
+      get_admin_ingest_devices_run_state: runState,
+      get_admin_ingest_devices_plugin_configs: { ...binding, password: 'not-a-secret-test-value' },
+      list_detect_alert: { snapshotId: 's', truncated: false, totalGroups: 0, totalAlerts: 0, groups: [] },
+      search_event_evidence: { observations: [], complete: true },
+      get_graph_path_query: { verdict: 'UNKNOWN' },
+    }
+    if (!(operation in replies)) throw new Error('不支持的操作 ' + operation)
+    return { code: 200, data: replies[operation] }
+  })
+  const shared = workflow.prepare({ asset: { ip: asset.ip }, ...input }, config)
+  const ctx = { runId: 'run-offline', nodeId: 'root/execute', signal: new AbortController().signal, shared, progress(value) { progress.push(value) }, call: fn => fn() }
+  const c = workflow.components
+  let value = c.loopFirst({}, config, ctx)
+  for (let n = 0; n <= 24; n++) {
+    await c.loopExecute(value, config, ctx)
+    c.loopAppend({}, config, ctx)
+    c.loopCandidates({}, config, ctx)
+    value = c.loopDecision({}, config, ctx)
+    if (value.route !== 'rule') break
+    c.loopRule(value, config, ctx)
+  }
+  const result = c.loopReport({}, config, ctx)
+  return { result, calls, progress, fact: check => result.items.find(item => item.check === check),
+    cause: id => result.causes.find(row => row.id === id), ops: calls.map(row => row.operation) }
+}
+
+test('01 关机须有同设备电源记录，移除、过期、错设备和反证都不能确认关机', async () => {
+  const off = observed('target-power-state', 'off')
+  const management = observed('management-state', 'unreachable')
+  const yes = await run({ status: [off, management] })
+  assert.equal(yes.cause('device-offline').status, 'confirmed')
+  assert.match(yes.result.root_causes[0].message, /关机|关闭电源/)
+  assert.ok(yes.result.root_causes[0].evidence_ids.includes(yes.fact('soc-state').id))
+  assert.ok(yes.ops.includes('list_detect_alert'), '确认一个点仍应查其他独立问题')
+  for (const items of [[], [{ ...off, objectId: 'asset:8' }], [{ ...off, observedAt: '2020-01-01T00:00:00Z' }],
+    [{ ...off, validity: 'UNKNOWN' }], [off, observed('target-power-state', 'on')]]) {
+    const { result, cause } = await run({ status: [management, ...items] })
+    assert.notEqual(cause('device-offline').status, 'confirmed')
+    assert.equal(result.conclusion, 'inconclusive')
+  }
+})
+
+test('02 当前诊断保留复验资格，独立回查 10 分钟告警、流量和日志，管理无响应仍核对采集任务', async () => {
+  const { result, fact, ops, calls } = await run({ input: { observer } })
+  assert.equal(result.scope.time.query_window, null)
+  const { from, to } = result.scope.history_window
+  assert.equal(Date.parse(to) - Date.parse(from), 600_000)
+  assert.equal(calls.find(row => row.operation === 'list_detect_alert').args.req.from, from)
+  for (const operation of ['get_soc_asset_collection_capability','get_ingest_devices_by_asset_by_asset_id','get_admin_ingest_devices_run_state',
+    'get_admin_ingest_devices_plugin_configs','get_graph_path_query']) assert.ok(ops.includes(operation), operation)
+  assert.equal(fact('collection-binding').response_verified, false)
+  assert.equal(fact('raw-heartbeat').observed_at, now)
+  assert.equal(fact('state-synchronization'), undefined)
+  assert.equal(fact('configuration-path').analysis_scope, 'IP_PAIR_ONLY')
+  const history = calls.filter(row => row.operation === 'search_event_evidence')
+  assert.equal(history.length, 2)
+  for (const { args: { body } } of history) {
+    assert.equal(body.from, Date.parse(from))
+    assert.equal(body.to, Date.parse(to))
+    assert.equal(body.classUid, 4001)
+    assert.deepEqual(Object.values(body.filters), [[asset.ip]])
+  }
+  assert.deepEqual(history.map(row => Object.keys(row.args.body.filters)[0]).sort(), ['ocsf.device.ip', 'ocsf.src_endpoint.ip'])
+  assert.equal(result.root_causes.length, 0)
+  assert.doesNotMatch(JSON.stringify(result), /not-a-secret-test-value/)
+})
+
+test('02 通信事件校验设备、时段和观察来源，SOC 离线与通信并存不直接归咎采集', async () => {
+  const event = { id: 'one', index: 'events', source: { source_asset_id: 7, time: Date.parse(now),
+    ocsf: { time: Date.parse(now), class_uid: 4001, device: { ip: asset.ip }, src_endpoint: { ip: asset.ip }, dst_endpoint: { ip: observer.ip }, raw_data: 'sensitive-payload' } } }
+  const observations = [event, { ...event, id: 'two', source: { ...event.source, source_asset_id: 9 } },
+    { ...event, id: 'three', source: { ...event.source, time: 1, ocsf: { ...event.source.ocsf, time: 1 } } }]
+  const { result, fact } = await run({ change: { search_event_evidence: () => ({ code: 200, data: { complete: true, observations } }) } })
+  assert.equal(fact('device-logs').matched, 1)
+  assert.equal(fact('device-logs').rejected, 2)
+  assert.equal(result.root_causes.length, 0)
+  assert.doesNotMatch(JSON.stringify(result), /sensitive-payload/)
+})
+
+test('03 采集认证失败须由已绑定任务直接证明，查询超时、错误绑定和未核对的任务不算', async () => {
+  const interrupted = observed('collection-state', 'interrupted')
+  const authentication = observed('collection-authentication', 'failed')
+  const yes = await run({ runState: task(interrupted, authentication) })
+  assert.match(yes.cause('collection-interrupted').message, /认证失败/)
+  assert.equal(yes.cause('collection-interrupted').status, 'confirmed')
+  for (const options of [{ runState: task(authentication) }, { runState: { ...task(interrupted, authentication), deviceId: 'wrong' } },
+    { runState: task(interrupted, { ...authentication, sourceId: 'other' }) },
+    { runState: task(interrupted, authentication), devices: [binding, { ...binding, deviceId: 'second' }] },
+    { change: { get_admin_ingest_devices_run_state: () => { throw new Error('timeout') } } }]) {
+    const attempt = await run(options)
+    assert.notEqual(attempt.cause('collection-interrupted').status, 'confirmed')
+    if (options.devices) assert.ok(!attempt.ops.includes('get_admin_ingest_devices_run_state'))
+  }
+})
+
+test('04 明确采集服务停止与同一任务中断关联，仅能归因该设备，不能由离线状态推广到其他设备', async () => {
+  const stopped = observed('collection-service-state', 'stopped')
+  const interrupted = observed('collection-state', 'interrupted')
+  const { cause, result } = await run({ runState: task(interrupted, stopped) })
+  assert.equal(cause('collection-interrupted').status, 'confirmed')
+  assert.match(cause('collection-interrupted').message, /采集服务.*停止/)
+  assert.notEqual(cause('device-offline').status, 'confirmed')
+  assert.equal(result.root_causes.length, 1)
+  const stale = await run({ runState: task(interrupted, { ...stopped, observedAt: '2020-01-01T00:00:00Z' }) })
+  assert.equal(stale.result.root_causes.length, 0)
+})
+
+test('05 网卡停用需要同一接口的变更和当前状态，不可把另一块网卡的记录或掉线当停用', async () => {
+  const admin = observed('interface-admin-state', 'disabled', { ip: asset.ip, interfaceName: 'eth0' })
+  const change = observed('interface-change', 'disabled', { ip: asset.ip, interfaceName: 'eth0', eventId: 'event-1' })
+  const confirmed = await run({ status: [admin, change] })
+  assert.match(confirmed.result.root_causes[0].message, /eth0.*停用/)
+  for (const status of [[admin], [admin, { ...change, interfaceName: 'eth1' }], [admin, { ...change, eventId: '' }],
+    [observed('network-state', 'unreachable')]]) assert.equal((await run({ status })).result.root_causes.length, 0)
+})
+
+test('历史仅认可窗内原始证据，当前状态不能解释历史故障，采集状态和页面更新时间不冒充同步记录', async () => {
+  const input = { from: '2020-01-01T00:00:00Z', to: '2020-01-01T00:30:00Z' }
+  const status = [observed('target-power-state', 'off'), observed('management-state', 'unreachable')]
+  const { result, fact } = await run({ input, status, runState: { ...binding, lastSeenAt: now, updateTime: now } })
+  assert.deepEqual(result.scope.history_window, input)
+  assert.equal(fact('raw-heartbeat'), undefined)
+  assert.equal(fact('state-synchronization'), undefined)
+  assert.equal(result.root_causes.length, 0)
+  const sync = await run({ status: [observed('synchronization-state', 'stale')] })
+  assert.equal(sync.fact('state-synchronization').observed_at, now)
+  assert.notEqual(sync.cause('soc-data-not-updated').status, 'confirmed')
+})
+
+test('20 查询 400 或单一来源拒绝时保留原错误，其余独立来源能继续，拒绝同一来源不重试', async () => {
+  const { result, fact, ops } = await run({ change: { get_soc_asset_by_asset_id: () => ({ code: 400, message: '参数错误' }),
+    get_ingest_devices_by_asset_by_asset_id: () => ({ code: 403, message: '权限拒绝' }) } })
+  assert.equal(fact('soc-state').execution_status, 'failed')
+  assert.match(fact('soc-state').message, /400 参数错误/)
+  assert.equal(fact('collection-binding').execution_status, 'failed')
+  assert.ok(ops.includes('list_detect_alert'))
+  assert.ok(ops.includes('search_event_evidence'))
+  assert.ok(!ops.includes('get_admin_ingest_devices_run_state'))
+  assert.equal(result.root_causes.length, 0)
+})
+
+test('身份歧义仅确认台账有多条匹配，不能标为设备离线；观察点不唯一不影响已核设备', async () => {
+  const duplicates = await run({ matches: [asset, { ...asset, assetId: 8 }] })
+  assert.equal(duplicates.cause('identity-gap').status, 'confirmed')
+  assert.equal(duplicates.result.conclusion, 'inconclusive')
+  assert.deepEqual(duplicates.ops, ['list_soc_asset'])
+  const independent = await run({ input: { observer: { ip: observer.ip } }, change: { list_soc_asset: args => args.ip === observer.ip
+    ? { code: 200, rows: [observer, { ...observer, assetId: 9 }], total: 2 } : { code: 200, rows: [asset], total: 1 } } })
+  assert.ok(independent.ops.includes('get_soc_asset_by_asset_id'))
+  assert.ok(!independent.ops.includes('get_graph_path_query'))
+})
+
+test('02 真实 SOC DATABASE_LOCAL 格式中仅采信有效期内的当前信号，过期的心跳原值可查', async () => {
+  const local = ms => new Date(Date.now() + ms).toISOString().slice(0, -1)
+  const current = { source: 'PROBE_OR_COLLECTION_CONFIRMATION', outcome: 'reachable', observedAt: local(-60_000),
+    validity: 'CURRENT', supportsOnline: true, validUntil: local(60_000) }
+  const expired = { source: 'AGENT_HEARTBEAT', outcome: 'OBSERVED', observedAt: local(-7200_000),
+    validity: 'EXPIRED', supportsOnline: false, validUntil: local(-7000_000) }
+  const response = (more = {}) => ({ ...asset, online: 'online', stateEvidence: { online: 'online', timeBasis: 'DATABASE_LOCAL',
+    evaluatedAt: local(-1000), signals: [{ ...current, ...more }, expired] } })
+  for (const more of [{}, { validUntil: local(-10_000) }]) {
+    const { fact, result } = await run({ change: { get_soc_asset_by_asset_id: () => ({ code: 200, data: response(more) }) } })
+    assert.equal(fact('soc-state').current_observation?.observedAt, more.validUntil ? undefined : current.observedAt)
+    assert.equal(fact('raw-heartbeat').observed_at, expired.observedAt)
+    assert.match(fact('raw-heartbeat').message, /过期|失效/)
+    assert.equal(fact('raw-heartbeat').atoms.length, 0)
+    assert.equal(result.root_causes.length, 0)
+  }
+})
+
+test('中断的查询、缓存或错时证据不能确认根因，其他独立问题各自保留引用', async () => {
+  const power = observed('target-power-state', 'off')
+  const mgmt = observed('management-state', 'unreachable')
+  for (const extra of [{ complete: false }, { success: false }, { cached: true }, { truncated: true }]) {
+    const { result } = await run({ change: { get_soc_asset_by_asset_id: () => ({ code: 200, data: { ...asset, ...extra, evidence: { items: [power, mgmt] } } }) } })
+    assert.equal(result.root_causes.length, 0)
+  }
+  const { result, fact } = await run({ status: [power, mgmt],
+    runState: task(observed('collection-state', 'interrupted'), observed('collection-authentication', 'failed')) })
+  assert.deepEqual(result.root_causes.map(row => row.id), ['device-offline', 'collection-interrupted'])
+  assert.ok(result.root_causes[1].evidence_ids.includes(fact('collection-run-state').id))
+})
+
+test('采集和同步的有效记录同源同时才确认更新异常，单一接口掉线不算整机故障', async () => {
+  const sync = observed('synchronization-state', 'stale')
+  const healthy = observed('collection-state', 'healthy')
+  const confirmed = await run({ runState: task(sync, healthy) })
+  assert.equal(confirmed.cause('soc-data-not-updated').status, 'confirmed')
+  for (const status of [[sync], [sync, { ...healthy, sourceId: 'other' }], [sync, { ...healthy, observedAt: new Date(Date.parse(now)-1000).toISOString() }]]) {
+    assert.notEqual((await run({status})).cause('soc-data-not-updated').status, 'confirmed')
+  }
+  const carrier = observed('interface-carrier','down',{ip:asset.ip,interfaceName:'eth0'})
+  const adjacent = observed('adjacent-link-state','down',{ip:asset.ip,interfaceName:'eth0'})
+  assert.match((await run({status:[carrier,adjacent]})).cause('network-link-abnormal').message, /eth0.*断开/)
+  assert.equal((await run({status:[carrier,{...adjacent,interfaceName:'eth1'}]})).result.root_causes.length,0)
+})
+
+test('离线路径仅使用核实的观察点和设备，保留每个候选片段，不把接入关系当作已定位的故障段', async () => {
+  const candidate = { complete: false, sections: [{ steps: [
+    { from: 'asset:1', to: 'asset:4', fromPort: 'eth0', toPort: 'GE1/0/2', evidence: 'MAC_LEARNING' },
+    { from: 'asset:4', to: 'asset:7', fromPort: 'GE1/0/7', evidence: 'MAC_LEARNING' },
+  ] }] }
+  const path = { diagnosis: { sourceIp: observer.ip, targetIp: asset.ip, portEvaluated: false },
+    networkPath: { deviceLabels: { 'asset:4': '交换机 B' }, candidates: [candidate, candidate] } }
+  const query = data => ({ input: { observer }, change: { get_graph_path_query: () => ({ code: 200, data }) } })
+  const { calls, fact, result } = await run(query(path))
+  const item = fact('configuration-path')
+  assert.deepEqual(calls.find(row => row.operation === 'get_graph_path_query').args,
+    { srcIp: observer.ip, dstIp: asset.ip, includeNetworkPath: true, includeTrafficEvidence: false })
+  assert.equal(item.candidate_path.candidates.length, 2)
+  const steps = item.candidate_path.candidates[0].sections[0].steps
+  assert.equal(steps[0].from.ip, observer.ip)
+  assert.equal(steps[0].to.name, '交换机 B')
+  assert.equal(steps[1].to.ip, asset.ip)
+  assert.equal(steps[1].fromPort, 'GE1/0/7')
+  assert.equal(result.root_causes.length, 0)
+  for (const bad of [{ ...path, diagnosis: { sourceIp: asset.ip, targetIp: observer.ip } }, { ...path, natApplied: true }]) {
+    assert.ok(!(await run(query(bad))).fact('configuration-path').candidate_path)
+  }
+})
+
+test('独立排查不会把备用口或另一块网卡的异常归到目标地址', async () => {
+  const status = [observed('interface-admin-state', 'disabled', { ip: observer.ip, interfaceName: 'eth1' }),
+    observed('interface-change', 'disabled', { ip: observer.ip, interfaceName: 'eth1', eventId: 'a' })]
+  assert.equal((await run({status})).result.root_causes.length, 0)
+})
+
+test('采集配置包装在 MCP 文本回执中时，所有进度与结果均不得含口令', async () => {
+  const secret = 'masked-config-regression'
+  const { result, progress } = await run({ change: { get_admin_ingest_devices_plugin_configs: () => ({
+    content: [{ type: 'text', text: JSON.stringify({ code: 200, data: { deviceId: 'dev-7', password: secret } }) }],
+  }) } })
+  assert.equal(JSON.stringify(result).includes(secret), false)
+  assert.equal(JSON.stringify(progress).includes(secret), false)
+})
+
+test('业务返回明确失败的采集任务可定位认证失败，传输失败与任务失败分开', async () => {
+  const details = task(observed('collection-state', 'interrupted'), observed('collection-authentication', 'failed'))
+  const allowed = await run({ runState: { ...details, status: 'FAILED' } })
+  assert.equal(allowed.cause('collection-interrupted').status, 'confirmed')
+  const rejected = await run({ change: { get_admin_ingest_devices_run_state: () => ({ code: 403, ...details }) } })
+  assert.equal(rejected.result.root_causes.length, 0)
+})
+
+test('同一资源查询被拒绝后不重复查询，历史异向请求和访问错误不能伪装成查无记录', async () => {
+  let n = 0
+  const { fact, ops } = await run({ change: { search_event_evidence: () => {
+    n++
+    return { code: 403, message: '权限拒绝' }
+  } } })
+  assert.equal(n, 1)
+  assert.equal(fact('device-traffic').execution_status, 'failed')
+  assert.ok(ops.includes('list_detect_alert'))
+  assert.equal(fact('device-logs'), undefined)
+})

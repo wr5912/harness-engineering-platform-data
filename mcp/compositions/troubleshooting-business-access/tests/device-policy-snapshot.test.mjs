@@ -95,3 +95,25 @@ test('同设备同连接的拒绝事件可关联到规则，仍保留原客户�
   assert.match(rule.message, /仍需核对是否对应原请求/u)
   assert.ok(fact.atoms.every(atom => atom.predicate !== 'verified-path-event'))
 })
+
+test('同一条日志的规则、动作、源端口或时间相互矛盾时不可报告已观察到拒绝', async () => {
+  const { secPathObservation } = await import('../src/device-policy-snapshot.ts')
+  const connection = { srcIp: input.source.ip, dstIp: input.target.ip, sourcePort: 43000, port: 444, protocol: 'tcp' }
+  const valid = { id:'event-1', index:'fixture', source:{ source_asset_id:45, time:100, ocsf:{
+    class_uid:4001, time:100, device:{ ip:firewall.ip }, src_endpoint:{ip:connection.srcIp, port:43000},
+    dst_endpoint:{ip:connection.dstIp, port:444}, connection_info:{protocol_name:'tcp'},
+    firewall_rule:{uid:'14',name:'test-rule'}, disposition:'Blocked',
+  } } }
+  const read = (observations) => secPathObservation({observations},firewall,connection,{body:{from:99,to:101}},{ruleId:'14',ruleName:'test-rule'})
+  assert.equal(read([valid]).id,'event-1')
+  for (const delta of [{ firewall_rule:{uid:'99',name:'test-rule'} }, { action:'pass' },
+    { src_endpoint:{ip:connection.srcIp,port:44000} }, { firewall_rule:{uid:'14',name:'other'} }]) {
+    const conflict = structuredClone(valid)
+    Object.assign(conflict.source.ocsf,delta)
+    assert.equal(read([conflict]), undefined)
+    assert.equal(read([valid,conflict]), undefined)
+  }
+  const boundary = structuredClone(valid)
+  boundary.source.time = boundary.source.ocsf.time = 101
+  assert.equal(read([boundary]), undefined)
+})

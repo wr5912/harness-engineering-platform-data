@@ -8,7 +8,7 @@ export type PathEventRef = { index: string; id: string }
 type Gap = { reason: string; status?: string }
 type Failure = { layer: 'response' | 'path' | 'traffic' | 'event'; status?: string; code?: string | number; message?: string; traceId?: string }
 type Action = 'ALLOW' | 'DENY' | 'UNKNOWN'
-type EventDetail = { eventTimeMs: number; deviceUid: string | null; observerIp: string; interfaceName: string | null
+type EventDetail = { sourceAssetId?: number; eventTimeMs: number; deviceUid: string | null; observerIp: string; interfaceName: string | null
   interfaceDirection: string | null; directionId: number | null; reportedAction: string | null; ruleId: string | null; message: string | null }
 type Observation = PathEventRef & {
   match: 'EXACT' | 'PARTIAL'; placement: 'HOP' | 'UNASSIGNED' | 'CANDIDATE'; hopIndex: number | null
@@ -22,7 +22,7 @@ export type PathTrafficProjection = {
   connectionMatches: boolean; windowMatches: boolean
   probeWindowRequested: boolean | null; logQueryAttempts: number | null; sameSessionConfirmed: boolean | null
   pagination: { status: 'COMPLETE' | 'INCOMPLETE' | 'UNKNOWN'; truncated: boolean | null; hasMore: boolean | null; nextCursor: string | null; total: number | null }
-  observations: Observation[]; confirmedPath: never[]; policyBlock: { status: 'SUPPORTED' | 'UNKNOWN'; confirmed: false }
+  observations: Observation[]; returnObservations: Observation[]; confirmedPath: never[]; policyBlock: { status: 'SUPPORTED' | 'UNKNOWN'; confirmed: false }
   flowSummary: { exact: number; partial: number; allowed: number; denied: number; unknownAction: number; excluded: number }
   gaps: Gap[]; failures: Failure[]; detailReads: DetailRead[]
 }
@@ -97,11 +97,20 @@ function pagination(sources: Row[], valid: boolean, excluded: number, unique: nu
 function observation(value: Row, ref: PathEventRef, input: PathTrafficInput, placement: Observation['placement'], hopIndex: number | null): Observation | null {
   const srcIp = identity(value.srcIp), dstIp = identity(value.dstIp), dstPort = port(value.dstPort), obsProtocol = upper(value.protocol)
   const srcPort = port(value.srcPort), direction = upper(value.direction), eventTimeMs = value.eventTimeMs
+  // 回程需要服务端发往原客户端的反向五元组。未冻结源端口时只作同类回程观察。
+  const reverse = direction === 'REVERSE' || direction === 'RETURN'
+  if (reverse) {
+    if (!integer(eventTimeMs) || eventTimeMs < input.windowStartMs || eventTimeMs >= input.windowEndMs
+      || srcIp !== input.targetIp || srcPort !== input.port || dstIp !== input.sourceIp || dstPort === null
+      || input.sourcePort !== undefined && dstPort !== input.sourcePort || obsProtocol !== upper(input.protocol)) return null
+    return { ...ref, match: input.sourcePort === undefined ? 'PARTIAL' : 'EXACT', placement, hopIndex,
+      observerIp: identity(value.observerIp), direction, srcIp, srcPort, dstIp, dstPort, protocol: obsProtocol,
+      action: actionOf(value.action), reportedAction: safeText(value.action), ruleId: identity(value.ruleId), eventTimeMs }
+  }
   // 没有时间或目标服务端点不能归入本窗。出现明确错对象/错协议/错源端口则排除，不降格成部分匹配。
   if (!integer(eventTimeMs) || eventTimeMs < input.windowStartMs || eventTimeMs >= input.windowEndMs
     || dstIp !== input.targetIp || dstPort !== input.port || !missing(value.srcIp) && srcIp !== input.sourceIp
-    || !missing(value.protocol) && obsProtocol !== upper(input.protocol) || !missing(value.srcPort) && (srcPort === null || input.sourcePort !== undefined && srcPort !== input.sourcePort)
-    || direction === 'REVERSE' || direction === 'RETURN') return null
+    || !missing(value.protocol) && obsProtocol !== upper(input.protocol) || !missing(value.srcPort) && (srcPort === null || input.sourcePort !== undefined && srcPort !== input.sourcePort)) return null
   const observerIp = identity(value.observerIp)
   const match = srcIp && srcPort !== null && obsProtocol && direction === 'FORWARD' ? 'EXACT' : 'PARTIAL'
   return { ...ref, match, placement, hopIndex, observerIp, direction, srcIp, srcPort, dstIp, dstPort, protocol: obsProtocol,
@@ -110,7 +119,7 @@ function observation(value: Row, ref: PathEventRef, input: PathTrafficInput, pla
 
 function compatible(events: Observation[]): boolean {
   // 某个来源缺字段不掩盖两个非空值冲突，也不把多个不完整副本拼成一个精确观测。
-  return (['observerIp', 'direction', 'srcIp', 'srcPort', 'protocol', 'reportedAction', 'ruleId', 'eventTimeMs'] as const).every(field => {
+  return (['observerIp', 'direction', 'srcIp', 'srcPort', 'dstIp', 'dstPort', 'protocol', 'reportedAction', 'ruleId', 'eventTimeMs'] as const).every(field => {
     const values = events.map(event => typeof event[field] === 'string' && field === 'reportedAction' ? upper(event[field]) : event[field])
     return new Set(values.filter(value => value !== null)).size <= 1
   })
@@ -170,7 +179,7 @@ export function projectPathTraffic(payload: unknown, input: PathTrafficInput): P
       })
     }
   }
-  const observations: Observation[] = []
+  const observations: Observation[] = [], returnObservations: Observation[] = []
   let conflicts = 0
   for (const versions of grouped.values()) {
     const validEvents = versions.filter((event): event is Observation => event !== null)
@@ -186,9 +195,10 @@ export function projectPathTraffic(payload: unknown, input: PathTrafficInput): P
     const event = [...validEvents].sort((a, b) => Number(b.match === 'EXACT') - Number(a.match === 'EXACT')
       || Number(b.action !== 'UNKNOWN') - Number(a.action !== 'UNKNOWN')
       || Number(b.observerIp !== null) - Number(a.observerIp !== null) || Number(b.ruleId !== null) - Number(a.ruleId !== null))[0]!
-    observations.push({ ...event, placement, hopIndex: placement === 'HOP' ? hops[0]! : null })
+    const group = event.direction === 'REVERSE' || event.direction === 'RETURN' ? returnObservations : observations
+    group.push({ ...event, placement, hopIndex: placement === 'HOP' ? hops[0]! : null })
   }
-  const page = pagination(root === data ? [data, traffic] : [root, data, traffic], usable && arraysValid && failures.length === 0, excluded, observations.length, partialStatus)
+  const page = pagination(root === data ? [data, traffic] : [root, data, traffic], usable && arraysValid && failures.length === 0, excluded, observations.length + returnObservations.length, partialStatus)
   const exact = observations.filter(event => event.match === 'EXACT')
   const allowed = exact.filter(event => event.action === 'ALLOW').length, denied = exact.filter(event => event.action === 'DENY').length
   const partial = observations.length - exact.length
@@ -202,7 +212,7 @@ export function projectPathTraffic(payload: unknown, input: PathTrafficInput): P
   if (observations.length) addGap('PATH_UNCONFIRMED', '上游观察及 hop 归属不证明实际经过顺序、完整路径或连接结果')
   return { status, trafficStatus, scope, requestedWindow, returnedWindow, connectionMatches, windowMatches, probeWindowRequested,
     logQueryAttempts: count(data.logQueryAttempts), sameSessionConfirmed: bool(data.sameSessionConfirmed), pagination: page,
-    observations, confirmedPath: [], policyBlock: { status: denied ? 'SUPPORTED' : 'UNKNOWN', confirmed: false },
+    observations, returnObservations, confirmedPath: [], policyBlock: { status: denied ? 'SUPPORTED' : 'UNKNOWN', confirmed: false },
     flowSummary: { exact: exact.length, partial, allowed, denied, unknownAction: exact.length - allowed - denied, excluded }, gaps, failures, detailReads: [] }
 }
 
@@ -212,10 +222,11 @@ const timestamp = (value: unknown) => integer(value) ? value
 /** 入参须是调用方已按需、有界读取的同一 index+id 的 GET 回执；本函数只绑定及投影结构化原文。 */
 export function mergePathEventDetail(projected: PathTrafficProjection, eventRef: PathEventRef, payload: unknown): PathTrafficProjection {
   const { index, id } = eventRef
-  const event = projected.observations.find(obs => obs.index === index && obs.id === id && obs.match === 'EXACT')
+  const event = [...projected.observations, ...projected.returnObservations].find(obs => obs.index === index && obs.id === id && obs.match === 'EXACT')
   const append = (status: DetailRead['status'], reason?: string, failures?: Failure[], detail?: EventDetail): PathTrafficProjection => ({
     ...projected, detailReads: [...projected.detailReads, { index, id, status, ...(reason ? { reason } : {}), ...(failures?.length ? { failures } : {}) }],
     observations: detail ? projected.observations.map(obs => obs === event ? { ...obs, detail } : obs) : projected.observations,
+    returnObservations: detail ? projected.returnObservations.map(obs => obs === event ? { ...obs, detail } : obs) : projected.returnObservations,
   })
   if (!event) return append('NOT_ELIGIBLE', '原文引用不属于本次已核的精确观察')
   const { data, failures, valid } = envelope(payload, 'event')
@@ -234,7 +245,9 @@ export function mergePathEventDetail(projected: PathTrafficProjection, eventRef:
     || event.action === 'UNKNOWN' && upper(raw.action) !== upper(event.reportedAction)
     || event.ruleId !== null && ruleId !== event.ruleId) return append('MISMATCH', '原文的时间、采集设备、连接、动作或规则与精确观察不一致')
   // OPNsense 的接口 in/out 不是被查询连接的 FORWARD/REVERSE，不用二者相等作为条件。
-  return append('VERIFIED', undefined, undefined, { eventTimeMs: event.eventTimeMs, deviceUid: identity(device.uid), observerIp,
+  return append('VERIFIED', undefined, undefined, {
+    ...(integer(source.source_asset_id) && source.source_asset_id > 0 && { sourceAssetId: source.source_asset_id }),
+    eventTimeMs: event.eventTimeMs, deviceUid: identity(device.uid), observerIp,
     interfaceName: text(device.interface_name), interfaceDirection: text(raw.direction), directionId: count(connection.direction_id),
     reportedAction: safeText(raw.action), ruleId, message: safeText(ocsf.message) })
 }
