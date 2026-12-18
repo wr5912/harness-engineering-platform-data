@@ -12,6 +12,7 @@ import { createSoc } from '../src/soc.ts'
 
 const programRoot = process.env.HARNESS_PROGRAM_ROOT
 const { resolveComposition } = await import(pathToFileURL(join(programRoot, 'tests/support/composition-runtime.mjs')).href)
+const { createCompositionProviderRegistry } = await import(pathToFileURL(join(programRoot, 'packages/host/hep-mcp/src/composition-providers.ts')).href)
 const assets = process.env.HARNESS_ASSET_ROOT
 const root = join(assets, 'mcp')
 const buildScript = relative(assets, fileURLToPath(new URL('../build.mjs', import.meta.url)))
@@ -88,18 +89,23 @@ test('删除旧包及当前编排后仍可构建，剩余 LFX 合同从原冻结
   const output = execFileSync(process.execPath,[join(fixture,buildScript)],{encoding:'utf8',env:{...process.env,HARNESS_ASSET_ROOT:fixture}}).trim()
   assert.equal(dirname(output), join(fixture, '.hep/state/mcp/build-cache'))
   const plugin = await import(pathToFileURL(join(output,'plugin.js')).href)
-  const extension = {}, cleanup = []
+  const providers = createCompositionProviderRegistry('remove-old-assembly-fixture'), cleanup = []
   const previous = process.env.HARNESS_ASSET_ROOT
   process.env.HARNESS_ASSET_ROOT = fixture
   try {
-    await plugin.apply({platformMcp:{compositionExtension:extension,servers:{get:()=>[]}},effect: fn => cleanup.push(fn())})
-    assert.equal(typeof extension.lfxAdapter, 'function')
-    assert.ok(!extension.workflows['inspection-deep'])
-    assert.ok(!extension.workflows['policy-change'])
-    assert.equal(typeof extension.flow.assetArguments,'function')
+    await plugin.apply({ platformMcp: { registerCompositionProvider: providers.register, servers: { get: () => [] } },
+      effect: fn => cleanup.push(fn()) })
     const { published } = state.catalog.compositions.find(entry => entry.id === 'policy-change')
-    const resolved = await resolveComposition(fixture, published, state.catalog, extension, { published: true })
+    const provider = providers.snapshot().select({ ...published, provider: undefined })
+    assert.ok(provider)
+    assert.equal(typeof provider.runtime.lfxAdapter, 'function')
+    assert.ok(!provider.runtime.workflows['inspection-deep'])
+    assert.ok(!provider.runtime.workflows['policy-change'])
+    assert.equal(typeof provider.runtime.flow.assetArguments, 'function')
+    const resolved = await resolveComposition(fixture, { ...published, provider: provider.reference }, state.catalog,
+      { providerSnapshot: providers.snapshot }, { published: true })
     assert.equal(resolved.sourceDigest, published.flowDigest)
+    assert.equal(resolved.provider.sourceDigest, provider.reference.sourceDigest)
     assert.equal(typeof resolved.workflow.execute, 'function')
   } finally { cleanup.forEach(fn=>fn()); if(previous===undefined)delete process.env.HARNESS_ASSET_ROOT;else process.env.HARNESS_ASSET_ROOT=previous }
 })

@@ -2,24 +2,30 @@
   "id": "asset-discovery",
   "versions": [
     {
-      "versionId": "a5847a77c0095c85cf10930ef17b2afd866293a258c44589047e33ffcba77684",
-      "publishedAt": "2026-11-21T09:48:07.171Z",
+      "versionId": "5964d21618e2bca9ef86878d6ec31af0dc5bc4a6e39daea14039b5111e6f00fd",
+      "publishedAt": "2026-12-18T01:48:34.053Z",
       "config": {
         "toolName": "discover_assets",
         "title": "资产发现",
         "description": "按给定范围编排 SOC 资产发现，生成原生 Run 和发现产物。",
         "connectionId": "platform-compositions",
         "readonly": false,
-        "implementation": "afdd0f00dba4227b02b420263e03bca09ff5758d882455d1d83d81374bee92cd",
+        "implementation": "11f4731f6584a63d6569bb865756038ccd796230e5a9406621cf27759f69bb15",
         "workflow": "asset-discovery",
         "connections": {
           "master": "ai-soc-master"
         },
+        "provider": {
+          "namespace": "security-operations",
+          "id": "security-operations-compositions",
+          "version": "sha256:fdf471cecb4566dba700ac2b7d8f5bcf1515afd20240296594ad0b6aee7477c4",
+          "sourceDigest": "fdf471cecb4566dba700ac2b7d8f5bcf1515afd20240296594ad0b6aee7477c4"
+        },
         "kind": "workflow",
         "engine": "lfx",
-        "flowDigest": "a39709dbc898b244b44420eec3b91ec9cd8aca8c1ff3e3d3bdf484c51036032a"
+        "flowDigest": "00ae6b8f42da7acd32a933e7273afaf13826dea30b64a4b6bb2e33eda5d6e7c9"
       },
-      "implementationDigest": "afdd0f00dba4227b02b420263e03bca09ff5758d882455d1d83d81374bee92cd"
+      "implementationDigest": "11f4731f6584a63d6569bb865756038ccd796230e5a9406621cf27759f69bb15"
     }
   ],
   "published": {
@@ -28,15 +34,21 @@
     "description": "按给定范围编排 SOC 资产发现，生成原生 Run 和发现产物。",
     "connectionId": "platform-compositions",
     "readonly": false,
-    "implementation": "afdd0f00dba4227b02b420263e03bca09ff5758d882455d1d83d81374bee92cd",
+    "implementation": "11f4731f6584a63d6569bb865756038ccd796230e5a9406621cf27759f69bb15",
     "workflow": "asset-discovery",
     "connections": {
       "master": "ai-soc-master"
     },
+    "provider": {
+      "namespace": "security-operations",
+      "id": "security-operations-compositions",
+      "version": "sha256:fdf471cecb4566dba700ac2b7d8f5bcf1515afd20240296594ad0b6aee7477c4",
+      "sourceDigest": "fdf471cecb4566dba700ac2b7d8f5bcf1515afd20240296594ad0b6aee7477c4"
+    },
     "kind": "workflow",
     "engine": "lfx",
-    "flowDigest": "a39709dbc898b244b44420eec3b91ec9cd8aca8c1ff3e3d3bdf484c51036032a",
-    "publishedAt": "2026-11-21T09:48:07.171Z"
+    "flowDigest": "00ae6b8f42da7acd32a933e7273afaf13826dea30b64a4b6bb2e33eda5d6e7c9",
+    "publishedAt": "2026-12-18T01:48:34.053Z"
   },
-  "publishedVersionId": "a5847a77c0095c85cf10930ef17b2afd866293a258c44589047e33ffcba77684"
+  "publishedVersionId": "5964d21618e2bca9ef86878d6ec31af0dc5bc4a6e39daea14039b5111e6f00fd"
 }

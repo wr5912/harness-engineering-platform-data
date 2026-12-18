@@ -15,9 +15,9 @@
 
 组合沿用平台通用的装载、版本冻结和分组发布流程。业务实例的登录设置由统一网关管理。Run 准备阶段校验并记录标准化的范围、排除项和连接指纹。执行阶段通过原生 MCP 连接 `ai-soc-master` 调用 SOC，连接凭据沿用平台配置，操作权限由 SOC 接口执行。
 
-当前发布的流程、回执解码、精度核验和产物投影按 [登记](../../compositions/asset-discovery/composition.json) 的冻结摘要装载。
+当前发布按 [登记](../../compositions/asset-discovery/composition.json) 的 v2 冻结摘要装载 LFX 流程、Python 源码及输入输出合同。MCP 工具继续以 `accepted` 响应受理，发现产物继续使用 `asset-discovery/v1` 合同。SOC 接口核对调用者的目标范围权限，发现任务保留原范围与排除项。
 
-1. 在隔离环境加载包含本组合的 `security-operations-compositions` 宿主，SOC 接口使用模拟数据。源码安装使用 `./packages/tooling/hep-deploy/platform-support/dsh-platform prepare`。通过 `platform_mcp list` 核对 `extension.workflows`，再用当前目录 revision 执行 `dryRunComposition`。[平台源码主机维护入口](https://github.com/wr5912/harness-engineering-platform/blob/main/docs/platform-design/02_系统架构与部署设计.md)
+1. 在隔离环境加载包含本组合的 `security-operations-compositions` 宿主，SOC 接口使用模拟数据。源码安装使用 `./packages/tooling/hep-deploy/platform-support/dsh-platform prepare`。通过 `platform_mcp list` 核对提供方的 `lfxWorkflows`，再用当前目录 revision 执行 `dryRunComposition`。[平台源码主机维护入口](https://github.com/wr5912/harness-engineering-platform/blob/main/docs/platform-design/02_系统架构与部署设计.md)
 2. 用 `bindCompositionDrafts` 绑定草稿，通过测试实例核对来源摘要、工具发现和装载回执。使用隔离夹具覆盖免登录访问，验证同一个 Run 的状态和产物可按权限读取，越权读取会被拒绝，并且只读查询不触发 SOC 操作。
 3. 验收通过后，以同一 revision 和合法输入调用 `publishComposition` 冻结。通过 `platform_mcp test {groupId}` 核对工具 Schema 和 `platform-compositions` 成员元数据。通过 `platform_agents tasks/capabilities` 的 `fixed_binding.group_target_digest` 或原生 `tools/list` 回执核对版本绑定和分组目标摘要。保存装载回执及同一 Run 的状态和产物读取结果。
 

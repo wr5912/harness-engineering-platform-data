@@ -6,46 +6,57 @@ import { createServer } from 'node:http'
 import { join } from 'node:path'
 import test, { type TestContext } from 'node:test'
 import { fileURLToPath } from 'node:url'
+import { loadDraftLfxBundle } from '../../../../../harness-engineering-platform/packages/host/hep-mcp/src/lfx-authoring.ts'
 import { lfxRuntimeDirectory } from '../../../../../harness-engineering-platform/packages/host/hep-mcp/contracts/lfx-runtime-layout.ts'
 import { lfxFixtureApiKey, lfxFixtureRequest, startLfxFixture } from '../../../../../harness-engineering-platform/packages/host/hep-mcp/tests/lfx/native-http.mts'
 
+const root = fileURLToPath(new URL('../../../', import.meta.url))
 const program = fileURLToPath(new URL('../../../../../harness-engineering-platform/', import.meta.url))
 const apiHeaders = { 'content-type': 'application/json', 'x-api-key': lfxFixtureApiKey }
 const callbackToken = 'asset-discovery-graph-fixture'
-const binding = 'a'.repeat(64)
 const terminals = ['single-result', 'range-result']
-const singleSteps = ['probe', 'identify']
-const rangeSteps = ['plan', 'verify', 'start', 'observe']
+const single = '192.0.2.7', range = '192.0.2.0/30'
+const source = 'ai-soc-master'
+const op = {
+  probe: 'create_soc_asset_probe', identify: 'create_soc_discovery_identify', plan: 'create_soc_discovery_tasks',
+  scope: 'get_soc_discovery_tasks_scope', start: 'start_soc_discovery_tasks', task: 'get_soc_discovery_tasks_by_task_id',
+}
 const cases = [
-  { title: '单地址成功', branch: 'single', ranges: '192.0.2.7', steps: singleSteps },
-  { title: '范围成功', branch: 'range', ranges: '192.0.2.0/30', steps: rangeSteps },
-  { title: '单地址步骤失败', branch: 'single', ranges: '192.0.2.7', steps: singleSteps, failure: 'probe' },
-  { title: '范围步骤失败', branch: 'range', ranges: '192.0.2.0/30', steps: rangeSteps, failure: 'verify' },
+  { title: '单地址成功', branch: 'single', ranges: single, operations: [op.probe, op.identify] },
+  { title: '范围成功', branch: 'range', ranges: range, operations: [op.plan, op.scope, op.start, op.task, op.scope] },
+  { title: '单地址被 SOC 拒绝', branch: 'single', ranges: single, operations: [op.probe], code: 'soc_rejected' },
+  { title: '范围核对失败', branch: 'range', ranges: range, operations: [op.plan, op.scope], code: 'scope_mismatch' },
 ] as const
 
 type Scenario = (typeof cases)[number]
-type RouteInput = { ranges: string }
-type ComponentInput = { branch: string; facts: { target: string; steps: string[] }; outcome?: string; error?: string }
+const entry = JSON.parse(await readFile(new URL('../../compositions/asset-discovery/composition.json', import.meta.url), 'utf8'))
+const config = entry.draft ?? entry.published
+const bundle = loadDraftLfxBundle(root, entry.id, config)
+const { flow } = bundle
 
-const composition = JSON.parse(await readFile(new URL('../../compositions/asset-discovery/composition.json', import.meta.url), 'utf8'))
-const bundleFile = new URL(`../../compositions/asset-discovery/versions/${composition.published.flowDigest}/bundle.json`, import.meta.url)
-const flow = JSON.parse(await readFile(bundleFile, 'utf8')).flow as { data: {
-  nodes: { id: string; data: { node: { is_output?: boolean; outputs: { name: string; group_outputs?: boolean }[] } } }[]
-  edges: { source: string; target: string; data: { sourceHandle: { name: string } } }[]
-} }
-
-function componentValue(scenario: Scenario, name: string, input: RouteInput | ComponentInput) {
-  if (name === 'route') return { branch: scenario.branch, facts: { target: (input as RouteInput).ranges, steps: [] } }
-  const value = input as ComponentInput
-  if (name === 'result') return { status: value.outcome ? 'failed' : 'completed', complete: !value.outcome, ...value }
-  if (value.outcome) return value
-  if ('failure' in scenario && name === scenario.failure) return { ...value, outcome: 'failed', error: name }
-  return { ...value, facts: { ...value.facts, steps: [...value.facts.steps, name] } }
+function socFixture(scenario: Scenario) {
+  const scope = { includedRanges: scenario.ranges, excludedRanges: '', autoAdopt: false }
+  const task = { id: '19', status: 'done', coverageJson: { previewTaskId: '11', ...scope },
+    total: 1, doneCount: 1, adoptedCount: 0, pendingCount: 1, unreachableCount: 0 }
+  const preview = { taskId: '11', stage: 'preview', previewHash: 'mock-preview', ...scope }
+  const replies = new Map<string, unknown>([
+    [op.probe, { ip: scenario.ranges, reachable: true }],
+    [op.identify, { ip: scenario.ranges, vendor: 'fixture-vendor' }],
+    [op.plan, preview],
+    [op.scope, { ...preview, canStart: !('code' in scenario), requiresConfirmation: true }],
+    [op.start, { taskId: '19', task }],
+    [op.task, { task, findings: [] }],
+  ])
+  return (operation: string) => {
+    assert.ok(replies.has(operation))
+    const payload = operation === op.probe && 'code' in scenario ? { code: 403 } : { code: 200, data: replies.get(operation) }
+    return { content: [{ type: 'text', text: JSON.stringify(payload) }] }
+  }
 }
 
 async function callbackFixture(t: TestContext, scenario: Scenario) {
-  const calls: [string, string, RouteInput | ComponentInput][] = []
-  const completed: string[] = []
+  const calls: string[] = [], completed: string[] = []
+  const reply = socFixture(scenario)
   let failure: unknown
   const server = createServer(async (request, response) => {
     try {
@@ -59,11 +70,11 @@ async function callbackFixture(t: TestContext, scenario: Scenario) {
       if (event.action === 'progress') {
         if (event.status === 'completed') completed.push(event.node_id)
       } else {
-        assert.equal(event.action, 'component')
-        assert.equal(event.component_binding, binding)
-        assert.ok(!Object.hasOwn(event, 'module_digest'))
-        calls.push([event.name, event.node_id, event.input])
-        value = componentValue(scenario, event.name, event.input)
+        assert.equal(event.action, 'invoke')
+        assert.equal(event.connection, source)
+        assert.equal(event.structured_errors, true)
+        calls.push(event.operation)
+        value = reply(event.operation)
       }
       response.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ value }))
     } catch (error) {
@@ -96,8 +107,8 @@ async function assertScenario(t: TestContext, url: string, id: string, scenario:
   const input = { ranges: scenario.ranges }
   const run = await lfxFixtureRequest(`${url}/api/v2/workflows`, 'POST', { ...apiHeaders, 'x-hep-run': '1' }, JSON.stringify({
     flow_id: id, mode: 'stream', stream_protocol: 'langflow', expose_graph_state: true,
-    hep_context: { bundle: {}, input, callback: fixture.url, token: callbackToken,
-      component_bindings: { binding, children: {} } },
+    hep_context: { bundle, input, config, callback: fixture.url, token: callbackToken, run_id: randomUUID(),
+      shared: { scope: { requested: { ...input, excluded_ranges: '' } }, connection_fingerprints: { [source]: 'mock-soc' } } },
   }))
   fixture.assertValid()
   assert.equal(run.status, 200, run.text)
@@ -106,22 +117,20 @@ async function assertScenario(t: TestContext, url: string, id: string, scenario:
   assert.ok(!events.some(event => event.event === 'error'), run.text)
   const terminal = `${scenario.branch}-result`
   assert.deepEqual(fixture.completed.filter(node => terminals.includes(node.split('/').at(-1) ?? '')), [`root/${terminal}`])
-  assert.deepEqual(fixture.calls.map(([name, node]) => [name, node]), [
-    ['route', 'root/route'], ...scenario.steps.map(step => [step, `root/${step}`]), ['result', `root/${terminal}`],
-  ])
-  assert.deepEqual(fixture.calls[0][2], input)
-  assert.deepEqual(fixture.calls[1][2], { branch: scenario.branch, facts: { target: scenario.ranges, steps: [] } })
-  const failed = 'failure' in scenario
-  const steps = failed ? scenario.steps.slice(0, scenario.steps.findIndex(step => step === scenario.failure)) : scenario.steps
+  assert.deepEqual(fixture.calls, scenario.operations)
   const results = events.filter(event => event.event === 'end_vertex').map(event => event.data.build_data)
-    .filter(vertex => terminals.includes(vertex?.id)).map(vertex => [vertex.id, vertex.data.artifacts.result.raw])
-  assert.deepEqual(results, [[terminal, { status: failed ? 'failed' : 'completed', complete: !failed,
-    branch: scenario.branch, facts: { target: scenario.ranges, steps },
-    ...(failed ? { outcome: 'failed', error: scenario.failure } : {}),
-  }]])
+    .filter(vertex => terminals.includes(vertex?.id)).map(vertex => vertex.data.artifacts.result.raw)
+  assert.equal(results.length, 1)
+  const [result] = results
+  const failed = 'code' in scenario
+  assert.equal(result.status, failed ? 'failed' : 'completed')
+  assert.equal(result.complete, !failed)
+  assert.equal(result.ranges, scenario.ranges)
+  assert.equal(result.summary.code, failed ? scenario.code : undefined)
+  assert.ok(result.facts)
 }
 
-test('锁定 LFX 在成功和失败时都只构建所选分支的终点', { timeout: 45_000 }, async t => {
+test('锁定 LFX 在成功和失败时都只构建所选分支的 Python 终点', { timeout: 45_000 }, async t => {
   const python = process.env.HEP_LFX_PYTHON
   assert.ok(python, '请先通过统一入口加载锁定的 LFX Runtime')
   assert.deepEqual(flow.data.nodes.filter(node => node.data.node.is_output).map(node => node.id).sort(), [...terminals].sort())

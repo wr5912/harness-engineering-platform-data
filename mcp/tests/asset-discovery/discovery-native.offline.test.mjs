@@ -10,7 +10,7 @@ import test from 'node:test'
 
 const program = process.env.HARNESS_PROGRAM_ROOT
 const packageRoot = fileURLToPath(new URL('../../compositions/asset-discovery/', import.meta.url))
-const config = JSON.parse(await readFile(join(packageRoot, 'composition.json'), 'utf8'))
+const definition = JSON.parse(await readFile(join(packageRoot, 'composition.json'), 'utf8'))
 const input = { ranges: '192.0.2.0/30', excluded_ranges: '192.0.2.1' }
 const scope = { includedRanges: input.ranges, excludedRanges: input.excluded_ranges, autoAdopt: false }
 const previewId = '1234567890'.repeat(26), taskId = '1234567890'.repeat(25) + '1234567891'
@@ -41,10 +41,16 @@ test('发现原生链：未启动、排队、首轮截止、重连、产物晚�
   const control = platform.configureBusinessControlStateRoot(root, join(root, 'business-control-fixture'))
   const dir = join(root, 'mcp/compositions/asset-discovery')
   await mkdir(dir, { recursive: true })
-  await cp(join(packageRoot, 'versions', config.published.flowDigest), join(dir, 'versions', config.published.flowDigest), { recursive: true })
+  await cp(join(packageRoot, 'flow.json'), join(dir, 'flow.json'))
+  await cp(join(packageRoot, 'src'), join(dir, 'src'), { recursive: true })
   const catalog = join(root, 'mcp/compositions.json')
-  const entry = config
-  await writeFile(catalog, JSON.stringify({ schema_version: '1.0', compositions: [entry] }))
+  const publishedFields = ['flowDigest', 'implementation', 'publishedAt', 'provider']
+  const draft = Object.fromEntries(Object.entries(definition.published).filter(([key]) => !publishedFields.includes(key)))
+  const entry = { id: definition.id, draft }
+  await writeFile(join(dir, 'composition.json'), JSON.stringify(entry))
+  await writeFile(catalog, JSON.stringify({ schema_version: '2.0', compositions: [
+    { id: entry.id, path: `compositions/${entry.id}/composition.json` },
+  ] }))
 
   const calls = []
   const read = Promise.withResolvers()
@@ -93,6 +99,21 @@ test('发现原生链：未启动、排队、首轮截止、重连、产物晚�
   const ownerRead = (endpoint, params) => platform.managementDispatch(root, () => handler(endpoint, params))
   const status = id => ownerRead('compositionRun', { run_id: id })
   const artifact = id => ownerRead('compositionArtifact', { run_id: id, artifactId: 'discovery' })
+
+  const revision = (await ownerRead('compositionRevision')).value.revision
+  const candidate = { compositionId: definition.id, version: 'draft', revision, input, receipt: 'compact' }
+  const preview = await ownerRead('dryRunComposition', candidate)
+  assert.equal(preview.ok, true, JSON.stringify(preview.error))
+  const published = await ownerRead('publishComposition', { ...candidate,
+    expectedCandidateDigest: preview.value.candidateDigest, expectedVersionId: preview.value.candidateVersionId })
+  assert.equal(published.ok, true, JSON.stringify(published.error))
+  assert.equal(published.value.publishedVersionId, preview.value.candidateVersionId)
+  assert.equal(published.value.dry.upstreamRequests, 0)
+  const current = JSON.parse(await readFile(join(dir, 'composition.json'), 'utf8'))
+  const frozen = JSON.parse(await readFile(join(dir, 'versions', current.published.flowDigest, 'bundle.json'), 'utf8'))
+  assert.equal(frozen.schemaVersion, 2)
+  assert.equal(frozen.typescript, undefined)
+  assert.equal(current.versions.length, 1)
 
   const listed = await rpc('tools/list')
   assert.deepEqual(listed.result.tools.map(entry => entry.name), [tool.start])
