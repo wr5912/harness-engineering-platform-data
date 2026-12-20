@@ -9,6 +9,16 @@ def prepare(value, _config, _context):
 
 async def resolve(value, node_id):
     try:
+        if value["stop"] == "draft" and not current_run.get().get("caller_binding"):
+            return {"stop": "draft", "proceed": False, "stage": "draft-context-required",
+                    "message": "保存草稿需要可信会话归属"}
+        if value["stop"] == "apply":
+            value = await business("policy_confirmation").restore(value)
+            if value.get("proceed") is False:
+                return value
+            value = await business("policy_confirmation").claim(value)
+            if value.get("proceed") is False:
+                return value
         return await business("policy_input").resolve(value, node_id)
     except (ValueError, RuntimeError) as error:
         await progress(node_id, status="failed", error=business("soc_receipt").safe_detail(error))
@@ -16,7 +26,12 @@ async def resolve(value, node_id):
 
 
 async def preview(value, node_id):
-    return await business("policy_risk").preview(value, node_id)
+    if value.get("proceed") is False:
+        return value
+    checked = await business("policy_risk").preview(value, node_id)
+    if value["stop"] == "preview":
+        return {**checked, **await business("policy_confirmation").freeze(checked)}
+    return checked
 
 
 def unbound(value, message):

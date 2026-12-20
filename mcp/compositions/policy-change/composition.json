@@ -3,10 +3,10 @@
   "published": {
     "toolName": "policy_change",
     "title": "策略变更",
-    "description": "策略变更：支持只读预览和保存草稿；在原生面板确认后，按同一预览送审、批准原待办、单次下发和回读。单条全局 IPv4 ACL 新增的 changes 业务对象支持两端非空地址数组（IPv4 或 CIDR），也兼容完整的旧单 IP 字段对，不能混传；复杂或批量变更用完整变更数组。aclAdd 仅供旧调用兼容，原草稿用 taskId。",
+    "description": "策略变更。使用 stop=preview 查看真实规则和风险。仅保存草稿使用 stop=draft。执行只传 stop=apply 与本轮预览 run_id，由 DSH 原生审批后继续。单条全局 IPv4 ACL 使用 changes 对象，其他完整变更用数组。原草稿按 taskId 预览。",
     "connectionId": "platform-compositions",
     "readonly": false,
-    "implementation": "da3c1b49cf7ae9cf43e2e5a0a5df2e6930b1e98debd496faa6953b3ab2e97499",
+    "implementation": "be75f538d7c6330b50d1e7bb2b561ffd7f7aa4a4d8628741ece01b469a0c61ac",
     "workflow": "policy-change",
     "connections": {
       "ingest": "ai-soc-ingest",
@@ -24,21 +24,21 @@
     },
     "kind": "workflow",
     "engine": "lfx",
-    "flowDigest": "b436123586dae66491f885d03f007740fc9b33b55c981fd54123ddfc1b00ab39",
-    "publishedAt": "2026-12-16T22:25:23.622Z"
+    "flowDigest": "4001b014f3012f0a0d5aa968edc6ca5f43072285a0b6f7e0a3016481da977543",
+    "publishedAt": "2026-12-20T15:13:26.670Z"
   },
-  "publishedVersionId": "15df4bec3ecfa5e71ab0af5bd798984777c2e673156d0741015d0aae744eab1a",
+  "publishedVersionId": "def66c7b30d25db022056b2d7906346b7188a0f30e98c672c64de9b665d0492b",
   "versions": [
     {
-      "versionId": "15df4bec3ecfa5e71ab0af5bd798984777c2e673156d0741015d0aae744eab1a",
-      "publishedAt": "2026-12-16T22:25:23.622Z",
+      "versionId": "def66c7b30d25db022056b2d7906346b7188a0f30e98c672c64de9b665d0492b",
+      "publishedAt": "2026-12-20T15:13:26.670Z",
       "config": {
         "toolName": "policy_change",
         "title": "策略变更",
-        "description": "策略变更：支持只读预览和保存草稿；在原生面板确认后，按同一预览送审、批准原待办、单次下发和回读。单条全局 IPv4 ACL 新增的 changes 业务对象支持两端非空地址数组（IPv4 或 CIDR），也兼容完整的旧单 IP 字段对，不能混传；复杂或批量变更用完整变更数组。aclAdd 仅供旧调用兼容，原草稿用 taskId。",
+        "description": "策略变更。使用 stop=preview 查看真实规则和风险。仅保存草稿使用 stop=draft。执行只传 stop=apply 与本轮预览 run_id，由 DSH 原生审批后继续。单条全局 IPv4 ACL 使用 changes 对象，其他完整变更用数组。原草稿按 taskId 预览。",
         "connectionId": "platform-compositions",
         "readonly": false,
-        "implementation": "da3c1b49cf7ae9cf43e2e5a0a5df2e6930b1e98debd496faa6953b3ab2e97499",
+        "implementation": "be75f538d7c6330b50d1e7bb2b561ffd7f7aa4a4d8628741ece01b469a0c61ac",
         "workflow": "policy-change",
         "connections": {
           "ingest": "ai-soc-ingest",
@@ -56,9 +56,9 @@
         },
         "kind": "workflow",
         "engine": "lfx",
-        "flowDigest": "b436123586dae66491f885d03f007740fc9b33b55c981fd54123ddfc1b00ab39"
+        "flowDigest": "4001b014f3012f0a0d5aa968edc6ca5f43072285a0b6f7e0a3016481da977543"
       },
-      "implementationDigest": "da3c1b49cf7ae9cf43e2e5a0a5df2e6930b1e98debd496faa6953b3ab2e97499"
+      "implementationDigest": "be75f538d7c6330b50d1e7bb2b561ffd7f7aa4a4d8628741ece01b469a0c61ac"
     }
   ]
 }

@@ -5,7 +5,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import test from 'node:test'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../../..')
-const program = resolve(root, '../../harness-engineering-platform')
+const program = process.env.HARNESS_PROGRAM_ROOT ?? resolve(root, '../../harness-engineering-platform')
 const python = process.env.HEP_LFX_PYTHON
 
 async function runPreview(positionMode) {

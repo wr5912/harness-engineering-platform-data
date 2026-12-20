@@ -14,29 +14,73 @@
             {
               "type": "object",
               "required": [
+                "stop",
                 "aclAdd"
               ],
               "properties": {
+                "stop": {
+                  "enum": [
+                    "preview",
+                    "draft"
+                  ]
+                },
+                "name": {},
+                "changeReason": {},
                 "aclAdd": {}
-              }
+              },
+              "additionalProperties": false
             },
             {
               "type": "object",
               "required": [
+                "stop",
                 "changes"
               ],
               "properties": {
+                "stop": {
+                  "enum": [
+                    "preview",
+                    "draft"
+                  ]
+                },
+                "name": {},
+                "changeReason": {},
                 "changes": {}
-              }
+              },
+              "additionalProperties": false
             },
             {
               "type": "object",
               "required": [
+                "stop",
                 "taskId"
               ],
               "properties": {
+                "stop": {
+                  "enum": [
+                    "preview",
+                    "draft"
+                  ]
+                },
+                "name": {},
+                "changeReason": {},
                 "taskId": {}
-              }
+              },
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "required": [
+                "stop",
+                "run_id"
+              ],
+              "properties": {
+                "stop": {
+                  "const": "apply"
+                },
+                "run_id": {}
+              },
+              "additionalProperties": false
             }
           ],
           "properties": {
@@ -58,26 +102,6 @@
             "taskId": {
               "type": "string",
               "pattern": "^[0-9]+$"
-            },
-            "riskAck": {
-              "type": "object",
-              "additionalProperties": false,
-              "required": [
-                "fingerprint",
-                "reason"
-              ],
-              "properties": {
-                "fingerprint": {
-                  "type": "string",
-                  "minLength": 1,
-                  "description": "本次预览或同一草稿风险回执的 riskReview.fingerprint"
-                },
-                "reason": {
-                  "type": "string",
-                  "minLength": 1,
-                  "description": "用户接受本次风险后由业务调用方传入的固定说明，原样转给 SOC；无需用户手填"
-                }
-              }
             },
             "aclAdd": {
               "type": "object",
@@ -155,14 +179,6 @@
                   ]
                 }
               }
-            },
-            "aclPreviewFingerprint": {
-              "type": "string",
-              "description": "aclAdd 执行时原样传同一次真实预览返回的指纹，绑定实际规则与渲染结果"
-            },
-            "dispatchPreviewFingerprint": {
-              "type": "string",
-              "description": "自动审批下发版执行时原样传本次已确认的预览指纹；仅用于内容复核，不是授权凭据"
             },
             "changes": {
               "description": "单条全局 IPv4 ACL 新增可用业务对象，支持 IPv4 地址和网段；复杂或批量变更用完整变更数组。不接受 JSON 字符串或混传。",
@@ -481,6 +497,11 @@
                   }
                 }
               ]
+            },
+            "run_id": {
+              "type": "string",
+              "pattern": "^run-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$",
+              "description": "当前会话经 DSH 原生审批的预览 Run 编号，仅用于 apply。"
             }
           }
         },
@@ -495,7 +516,8 @@
         "policy_input": "src/policy_input.py",
         "policy_risk": "src/policy_risk.py",
         "policy_approval": "src/policy_approval.py",
-        "soc_receipt": "@mcp/shared/soc/receipt.py"
+        "soc_receipt": "@mcp/shared/soc/receipt.py",
+        "policy_confirmation": "src/policy_confirmation.py"
       },
       "hooks": {
         "prepare": "policy_workflow.prepare"
