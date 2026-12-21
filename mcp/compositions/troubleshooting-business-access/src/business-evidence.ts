@@ -1,4 +1,5 @@
 // 只投影本次已读到的 SOC 结果；不发现能力、不发请求、不生成观测时间。
+import { isIP } from 'node:net'
 import { serviceObservation } from './localized-findings.ts'
 import { aclBinding, bindInterfaceRecords, linkEndpoints, logSetting } from './link-evidence.ts'
 import { targetConnectionCheck } from './target-connection.ts'
@@ -177,6 +178,8 @@ export function candidatePolicyFacts(payload: unknown, input?: Value) {
       gap(devices.length ? '候选配置及相关设备不证明实际经过顺序、规则生效或放行/阻断' : valid ? '无已返回候选设备策略，不证明无设备或无过滤' : '候选策略数据不可用、对象不明或不完整')]) }
 }
 
+const missingLinkStatus = '有序设备路径不等同于相邻接口链路状态，部分链路未核实'
+
 export function pathFacts(payload: unknown, input: Value, receipt?: Value) {
   const p = object(payload) ? payload : {}, diagnosis = object(p.diagnosis) ? p.diagnosis : null
   const exact = diagnosis && exactDiagnosis(diagnosis, input)
@@ -213,7 +216,7 @@ export function pathFacts(payload: unknown, input: Value, receipt?: Value) {
     const state = binding.binding_conflict ? '' : enumOf(edge?.status ?? edge?.state)
     return { object: `${deviceLabel(from)} → ${deviceLabel(to)}`, status: state === 'UP' ? 'normal' : state === 'DOWN' ? 'abnormal' : 'unknown',
       message: state === 'UP' ? 'SOC记录接口链路正常' : state === 'DOWN' ? 'SOC记录接口链路异常' : 'SOC路由模型列经此段；接口链路状态待核查',
-      ...binding }
+      ...binding, ...(matches.length > 1 && { binding_conflict: true }) }
   }) : []
   bindInterfaceRecords(link_checks, p, input, receipt)
   const model = diagnosis ?? p
@@ -227,7 +230,7 @@ export function pathFacts(payload: unknown, input: Value, receipt?: Value) {
       : failed ? 'SOC路径数据不可用或不完整' : !complete ? 'SOC尚未返回完整设备路径，待核实实际首跳、经过设备及回程'
         : modelNormal ? 'SOC路由模型判定可达，不代表当前连接成功' : '已取得SOC有序设备路径，实际转发待核查'
   if (!complete && (!gaps.length || !same || translated)) gaps.push(gap(message))
-  if (link_checks.some(check => check.status === 'unknown')) gaps.push(gap('有序设备路径不等同于相邻接口链路状态，部分链路未核实'))
+  if (link_checks.some(check => check.status === 'unknown')) gaps.push(gap(missingLinkStatus))
   // 精确配置模型的拒绝只支持候选，不构造成生效判据；不从 reachable=false 推导拒绝。
   const deny = diagnosis && exact && !failed && !translated && !translation_unresolved && !identityConflict && diagnosis.portEvaluated === true && ['DENY', 'BLOCKED'].includes(enumOf(diagnosis.verdict))
   return { business_path: { complete, nodes, devices, status: modelNormal ? 'normal' : 'unknown', message }, link_checks, devices,
@@ -236,6 +239,52 @@ export function pathFacts(payload: unknown, input: Value, receipt?: Value) {
       source: text(diagnosis?.viaSrcIp ?? p.viaSrcIp), target: text(diagnosis?.viaDstIp ?? p.viaDstIp),
     } }),
     atoms: deny ? [latestAtom('configuration-model-deny', pairId(input), 'path-verdict', 'DENY')] : [], observation_mode: SOC_LATEST }
+}
+
+// 设备顺序相同还不够。只接纳本次精确查询中可独立核实的整段，不把两次各自的半侧记录拼成断链。
+function supplementLink(first: Value, second: Value) {
+  if (first.binding_conflict || first.observation_conflict || first.non_forwarding || second.binding_conflict
+    || first.direction !== second.direction || first.vlan != null && first.vlan !== second.vlan) return first
+  for (const side of ['from', 'to']) {
+    const a = first[side], b = second[side]
+    if (!b.interface || a.interface && a.interface !== b.interface || a.ifIndex != null && a.ifIndex !== b.ifIndex) return first
+  }
+  if (second.observation_conflict || first.status !== 'unknown' && second.status !== 'unknown' && first.status !== second.status) {
+    return { ...first, reported_status: first.status, status: 'unknown', observation_conflict: true,
+      message: '两次查询的接口状态不一致，无法确认这段链路是否正常。' }
+  }
+  if (first.from.observations?.length || first.to.observations?.length) return first
+  if (second.status === 'unknown' && !second.non_forwarding) return first
+  if (first.status === second.status && !second.from.observations?.length && !second.to.observations?.length) return first
+  return second
+}
+
+export function combinePathFacts(first: Value, second: Value, payload: unknown, input: Value) {
+  const selected = first.translated || first.translation_unresolved ? first
+    : second.translated || second.translation_unresolved || !first.business_path.complete && second.business_path.complete ? second : first
+  const message = selected.business_path.complete || first.translated ? selected.message : second.message
+  const result = { ...selected, business_path: { ...selected.business_path, message }, message,
+    translated: first.translated || second.translated, translation_unresolved: first.translation_unresolved || second.translation_unresolved,
+    atoms: [...first.atoms, ...second.atoms], gaps: uniqueGaps([...first.gaps, ...second.gaps]) }
+  if (!first.business_path.complete || !second.business_path.complete || !object(payload) || !object(payload.diagnosis)
+    || !exactDiagnosis(payload.diagnosis, input)
+    || ![payload, payload.diagnosis].every(row => echo(row, ['sourcePort', 'srcPort'], input.sourcePort))) return result
+  const prior: Device[] = first.business_path.nodes, next: Device[] = second.business_path.nodes
+  if (![input.source, input.target].every(end => Number.isSafeInteger(end.assetId) && end.assetId > 0)
+    || prior.length !== next.length || !prior.every((node, i) => node.id === next[i]?.id && isIP(node.ip) && node.ip === next[i]?.ip)
+    || new Set(prior.map(n => n.ip)).size !== prior.length
+    || new Set(prior.map(n => n.id.replace(/^asset:/u, ''))).size !== prior.length) {
+    result.gaps.push(gap('两次查询未能核对到相同的设备和经过顺序，保留各自的接口记录。'))
+    return result
+  }
+  const links = first.link_checks.map((link: Value, i: number) => supplementLink(link, second.link_checks[i]))
+  if (links.every((link: Value, i: number) => link === first.link_checks[i])) return result
+  if (links.every((link: Value) => link.status !== 'unknown')) result.gaps = result.gaps.filter(g => g.reason !== missingLinkStatus)
+  if (links.some((link: Value) => link.status !== 'normal')) {
+    result.business_path.status = 'unknown'
+    result.message = result.business_path.message = '已核对两次查询的设备路径，逐段状态见链路记录。'
+  }
+  return { ...result, link_checks: links }
 }
 
 export function candidateNetworkPath(payload: unknown, input: Value) {
@@ -294,9 +343,8 @@ export function policyFacts(payload: unknown, devices: readonly Device[], input:
   const ids = devices.map(device => device.id)
   const usable = object(payload) && !unusable(p) && connectionMatches(p, input) && Array.isArray(p.hops)
     && hops.length === p.hops.length && ids.every(validDeviceId) && new Set(ids).size === ids.length
-    && new Set(hops.map(hop => deviceId(hop.deviceId))).size === hops.length && hops.every(hop => ids.includes(deviceId(hop.deviceId)))
-  const checks = devices.map(device => {
-    const hop = usable ? hops.find(entry => deviceId(entry.deviceId) === device.id) : null
+    && hops.every(hop => ids.includes(deviceId(hop.deviceId)))
+  const project = (device: Device, hop: Value | null) => {
     const verified = !!hop && connectionMatches(hop, input) && !unusable(hop)
     const verdict = verified ? enumOf(hop.verdict) : ''
     const binding = aclBinding(verified ? hop : null, device, links, scope)
@@ -311,8 +359,20 @@ export function policyFacts(payload: unknown, devices: readonly Device[], input:
     const setting = verified && logSetting(p, input, receipt, device.id, hop)
     return { object: deviceLabel(device), deviceId: device.id, ip: device.ip, name: device.name, ...binding.metadata,
       ...(setting && { log_check: setting }), status: permit ? 'normal' : deny ? 'abnormal' : 'unknown', verdict, message, ruleId }
+  }
+  const checks = devices.flatMap(device => {
+    const matches = usable ? hops.filter(entry => deviceId(entry.deviceId) === device.id) : []
+    if (matches.length <= 1) return [project(device, matches[0] ?? null)]
+    // 一台设备可以在入口和出口分别过滤。若同一方向有多个判定，不猜规则顺序，也不丢掉其他设备的结果。
+    if (matches.length === 2) {
+      const sides = matches.map(hop => project(device, hop))
+      if (sides.every(row => row.applicability === 'matched') && sides[0]!.direction !== sides[1]!.direction) {
+        return sides.map(row => ({ ...row, object: row.object + ' ' + row.interface + (row.direction === 'in' ? ' 入方向' : ' 出方向') }))
+      }
+    }
+    return [{ ...project(device, null), message: '这台设备返回多条策略，无法确定本次请求具体受哪条规则影响。' }]
   })
-  const coverage = usable && devices.length > 0 && hops.length === devices.length && checks.every(check => check.status !== 'unknown')
+  const coverage = usable && devices.length > 0 && checks.every(check => check.status !== 'unknown')
   const verdict = checks.some(check => check.status === 'abnormal') ? 'DENY' : coverage ? 'ALLOW' : null
   return { policy_checks: checks, atoms: verdict ? [latestAtom('path-latest-policy', pairId(input), 'path-verdict', verdict)] : [],
     observation_mode: SOC_LATEST, gaps: [

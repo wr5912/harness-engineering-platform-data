@@ -5,7 +5,7 @@ import { unpack, rows, type Soc } from '@harness-platform/security-operations/ac
 import { faultReportArtifacts } from './generated/fault-report/index.mjs'
 import { buildConclusion } from '@harness-platform/security-operations/reports/conclusion.ts'
 import { diagnosticTime, candidateStates } from '@harness-platform/security-operations/diagnostic-context.ts'
-import { assessDevice, candidateRules, databaseTime, deviceAtoms, deviceEvents, eventQuery, eventRead, eventReceipt, identityAtom, observerPath, statusSignals, unregisteredEventIp } from './device-evidence.ts'
+import { assessDevice, bindingCondition, candidateRules, databaseTime, deviceAtoms, deviceEvents, disabledPlugins, eventQuery, eventRead, eventReceipt, identityAtom, observerPath, statusSignals, unregisteredEventIp, usable } from './device-evidence.ts'
 
 type Value = Record<string, any>
 type Context = { runId: string; nodeId: string; signal: AbortSignal; shared: Value; progress(value: Value): void; call<T>(call: () => Promise<T>): Promise<T> }
@@ -121,6 +121,7 @@ async function locate(selector: Value, call: ReturnType<typeof reader>) {
   const candidates: Value[] = [], ids = new Set<number>(); let total: number | undefined
   for (let pageNum = 1; ; pageNum++) {
     const reply = await call('master', 'list_soc_asset', { ip: selector.ip, pageNum, pageSize: 100 }), page = rows(reply)
+    if (!usable(reply) || !usable(data(reply))) throw new Error('SOC 返回的台账记录不完整或已过期。')
     const currentTotal = reply.total ?? data(reply).total
     if (!Number.isSafeInteger(currentTotal) || currentTotal < 0 || total !== undefined && currentTotal !== total) throw new Error('资产分页总数缺失或变化，未截断或默选')
     total = currentTotal
@@ -215,20 +216,37 @@ function branchResult(value: Value, context: Context) {
   progress(context, { status: 'completed', result })
   return result
 }
-function verifiedAsset(context: Context) {
-  const asset = context.shared.scope.asset
-  return asset && Object.values<Value>(context.shared.facts).some(fact => fact.check === 'resolve' && fact.run_id === context.runId
-    && fact.ready === true && fact.exact_matches?.asset === 1 && fact.candidates?.asset?.[0]?.assetId === asset.assetId
-    && fact.candidates.asset[0].ip === asset.ip && fact.raw_receipt_refs?.some((ref: Value) => {
-      const row = context.shared.receipts[ref.receipt_id]
-      return row?.operation === 'list_soc_asset' && row.arguments?.ip === asset.ip && row.response_received && !row.error
+// Verify the original per-run reply again before releasing dependent reads.
+function savedRows(receipt: Value) {
+  if (!object(receipt) || !usable(receipt) || !usable(data(receipt))) return []
+  try { return rows(receipt) } catch { return [] }
+}
+function verifiedAsset(context: Context, role: 'asset' | 'observer' = 'asset') {
+  const { scope, facts, receipts, read_sources } = context.shared
+  const asset = scope[role], requested = scope.requested[role]
+  if (!asset || !requested || requested.ip !== asset.ip || requested.assetId != null && requested.assetId !== asset.assetId) return false
+  return Object.values<Value>(facts).some(fact => fact.check === 'resolve' && fact.run_id === context.runId
+    && fact.ready === true && fact.exact_matches?.[role] === 1 && fact.candidates?.[role]?.[0]?.assetId === asset.assetId
+    && fact.candidates[role][0].ip === asset.ip && fact.raw_receipt_refs?.some((ref: Value) => {
+      const row = receipts[ref.receipt_id]
+      return ref.run_id === context.runId && ref.node_id === fact.id && row?.serverId === read_sources.master
+        && row.operation === 'list_soc_asset' && row.arguments?.ip === asset.ip && row.response_received && !row.error
+        && savedRows(row.receipt).some(item => item?.assetId === asset.assetId && item.ip === asset.ip)
     }))
 }
 function verifiedBinding(value: Value, context: Context) {
-  const fact = context.shared.facts[value.id]
+  const { facts, receipts, scope, read_sources } = context.shared
+  const fact = facts[value.id]
   return verifiedAsset(context) && fact?.run_id === context.runId && fact.check === 'collection-binding' && fact.status === 'observed'
     && fact.execution_status === 'completed' && fact.devices?.length === 1 && fact.devices[0].deviceId === value.deviceId
-    && fact.devices[0].assetId === context.shared.scope.asset.assetId
+    && fact.devices[0].assetId === scope.asset.assetId && fact.raw_receipt_refs?.some((ref: Value) => {
+      const row = receipts[ref.receipt_id]
+      const devices = savedRows(row?.receipt)
+      return ref.run_id === context.runId && ref.node_id === fact.id && row?.serverId === read_sources.ingest
+        && row.operation === 'get_ingest_devices_by_asset_by_asset_id' && row.arguments?.assetId === scope.asset.assetId
+        && row.response_received && !row.error && devices.length === 1
+        && devices[0]?.deviceId === value.deviceId && devices[0]?.assetId === scope.asset.assetId
+    })
 }
 function verifiedResponse(value: Value, context: Context) {
   const id = value.observation_id ?? value.id, fact = context.shared.facts[id]
@@ -284,13 +302,18 @@ export function create(soc: Soc) {
     const receipts: Value[] = [], call = reader(soc, config, context, receipts)
     try {
       if (!verifiedBinding(value, context)) throw new Error('没有本次已核真实响应，无法确定这台设备对应的采集任务。')
-      const reply = data(await call('ingest', operation, { deviceId: value.deviceId }))
+      const response = await call('ingest', operation, { deviceId: value.deviceId }), reply = data(response)
+      if (response !== reply && !usable(response)) throw new Error('SOC 返回的采集任务记录不完整或已过期。')
       const scope = context.shared.scope
       if (reply?.assetId != null && reply.assetId !== scope.asset.assetId || reply?.deviceId != null && reply.deviceId !== value.deviceId) {
         throw new Error('采集任务返回的设备与本次排查不一致。')
       }
-      const atoms = check === 'collection-run-state' && object(reply) ? deviceAtoms(reply, 'task', scope, receipts.at(-1)!) : []
+      const paused = !scope.time.query_window && bindingCondition(context.shared.facts[value.id].devices[0])
+      const identified = object(reply) && reply.deviceId === value.deviceId
+      const atoms = check === 'collection-run-state' && identified && !paused ? deviceAtoms(reply, 'task', scope, receipts.at(-1)!) : []
       const message = check === 'collection-config' ? '已核对这台设备的采集配置。'
+        : paused ? paused + '运行记录仅用于核对过去的情况。'
+        : !identified ? 'SOC 返回的运行记录没有标明这台设备的采集任务。'
         : atoms.length ? '查到这台设备的采集任务记录。' : '采集任务没有提供所查时段的运行结果。'
       return store(context, check, atoms.length ? 'observed' : 'unknown', { deviceId: value.deviceId, evidence: check === 'collection-config' ? publicConfiguration(reply) : redact(reply), atoms, message }, receipts)
     } catch (error: any) { businessFailure(context, error); return store(context, check, 'failed', { ...errorFields(error), gaps: ['本项未完成，其余独立检查保留'] }, receipts) }
@@ -331,7 +354,9 @@ export function create(soc: Soc) {
   }
   const path = async (_value: Value, config: Value, context: Context) => {
     const receipts: Value[] = [], call = reader(soc, config, context, receipts), scope = context.shared.scope
-    if (!scope.observer) return store(context, 'configuration-path', 'unavailable', { executed: false, gaps: ['没有唯一已核观察源，不猜源地址、不从平台发探测'] })
+    if (!verifiedAsset(context) || !verifiedAsset(context, 'observer')
+      || scope.observer.ip === scope.asset.ip || scope.observer.assetId === scope.asset.assetId)
+      return store(context, 'configuration-path', 'unavailable', { executed: false, gaps: ['没有核实与目标不同的观察点，未查询路径。'] })
     try {
       const reply = data(await call('graph', 'get_graph_path_query', { srcIp: scope.observer.ip, dstIp: scope.asset.ip,
         includeNetworkPath: true, includeTrafficEvidence: false }))
@@ -377,8 +402,9 @@ export function create(soc: Soc) {
           if (!ready) gaps.push(asset.length ? '同一地址匹配到多台设备，需先选定设备。' : 'SOC 台账没有找到这台设备。')
           if (ready && input.observer) {
             try {
-              observer = await locate(input.observer, call)
-              if (observer.length !== 1) gaps.push('没有找到唯一的观察点，无法核对这条路径。')
+              observer = input.observer.ip === asset[0].ip ? [] : await locate(input.observer, call)
+              if (observer.length === 1 && observer[0].assetId === asset[0].assetId) observer = []
+              if (observer.length !== 1) gaps.push('没有找到与目标不同的唯一观察点，未查询这条路径。')
             } catch (error) {
               businessFailure(context, error)
               gaps.push('查询观察点失败。' + message(error))
@@ -394,7 +420,8 @@ export function create(soc: Soc) {
       async status(_value: Value, config: Value, context: Context) {
         const receipts: Value[] = [], call = reader(soc, config, context, receipts), asset = context.shared.scope.asset
         try {
-          const reply = data(await call('master', 'get_soc_asset_by_asset_id', { assetId: asset.assetId }))
+          const response = await call('master', 'get_soc_asset_by_asset_id', { assetId: asset.assetId }), reply = data(response)
+          if (response !== reply && !usable(response)) throw new Error('SOC 返回的设备状态记录不完整或已过期。')
           if (reply.assetId !== asset.assetId || reply.ip !== asset.ip) throw new Error('状态响应与冻结身份不一致')
           const signals = Array.isArray(reply.stateEvidence?.signals) ? reply.stateEvidence.signals : []
           const receipt = receipts.at(-1)!, scope = context.shared.scope
@@ -402,8 +429,9 @@ export function create(soc: Soc) {
           const managementAtoms = observations.filter(atom => atom.predicate === 'management-state' && ['reachable', 'unreachable'].includes(String(atom.value)))
           const { atoms: signalAtoms, ...observed } = statusSignals(reply, scope, receipt)
           const atoms = [...signalAtoms, ...observations]
+          const pluginNote = !scope.time.query_window && disabledPlugins(reply)
           return store(context, 'soc-state', 'unknown', { assetId: asset.assetId, ip: asset.ip, reported_state: reply.online, onlineBasis: reply.onlineBasis,
-            ...observed, time_basis: reply.stateEvidence?.timeBasis,
+            ...observed, ...(pluginNote && { message: pluginNote }), time_basis: reply.stateEvidence?.timeBasis,
             stateEvidence: reply.stateEvidence, source_observations: signals, source_time_evidence: signals, atoms, management_atoms: managementAtoms,
             gaps: atoms.length ? [] : ['SOC 没有提供所查时段有效的设备状态记录。'] }, receipts)
         } catch (error: any) { businessFailure(context, error); return store(context, 'soc-state', 'failed', { ...errorFields(error) }, receipts) }
@@ -505,10 +533,16 @@ export function create(soc: Soc) {
           if (!verifiedAsset(context)) throw new Error('设备身份还没有核实，无法查询采集任务。')
           const verified = verifiedResponse(value, context)
           const reply = await call('ingest', 'get_ingest_devices_by_asset_by_asset_id', { assetId: asset.assetId }), devices = rows(reply)
-          if (devices.some(device => device.assetId !== asset.assetId)) throw new Error('采集设备关联与冻结资产不一致')
+          const total = reply.total ?? data(reply).total
+          if (!usable(reply) || !usable(data(reply)) || total != null && total !== devices.length)
+            throw new Error('SOC 返回的采集绑定列表不完整或已过期。')
+          if (devices.some(device => device.assetId !== asset.assetId)) throw new Error('采集任务关联的设备与本次排查的设备不一致。')
           const bound = devices.length === 1 && typeof devices[0].deviceId === 'string' && !!devices[0].deviceId.trim()
+          const message = bound ? bindingCondition(devices[0]) ?? '查到这台设备关联的采集任务。'
+            : !devices.length ? 'SOC 没有查到这台设备关联的采集任务。'
+            : '无法确定这台设备使用的是哪一项采集任务。'
           return { ...store(context, 'collection-binding', bound ? 'observed' : 'unknown', { devices: redact(devices), response_verified: verified,
-            gaps: bound ? [] : ['未取得唯一采集设备；空绑定或多候选不默选、不宣称采集正常'] }, receipts), branch: bound ? 'bound' : 'none', response_verified: verified, observation_id: value.observation_id ?? value.id, ...(bound ? { deviceId: devices[0].deviceId, items: [...COLLECTION_ITEMS] } : {}) }
+            message, gaps: bound ? [] : [message] }, receipts), branch: bound ? 'bound' : 'none', response_verified: verified, observation_id: value.observation_id ?? value.id, ...(bound ? { deviceId: devices[0].deviceId, items: [...COLLECTION_ITEMS] } : {}) }
         } catch (error: any) { businessFailure(context, error); return { ...store(context, 'collection-binding', 'failed', { ...errorFields(error) }, receipts), branch: 'none', response_verified: false } }
       },
       runState: queryCollection('get_admin_ingest_devices_run_state', 'collection-run-state'),

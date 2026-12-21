@@ -5,7 +5,7 @@ import { controlledDiagnosticProposal } from '@harness-platform/security-operati
 import { businessConfirmCriteria, normalizeDiagnosticAtoms } from '@harness-platform/security-operations/diagnostic-atoms.ts'
 import { unpack, rows, type Soc } from '@harness-platform/security-operations/action-api.ts'
 import { faultReportArtifacts } from './generated/fault-report/index.mjs'
-import { assessBusinessSupport, candidateNetworkPath, candidatePolicyFacts, enrichBusinessConclusion, flowFacts, latestState, pathFacts, policyFacts, portFacts, selectBusinessEvidence, socLocalTime } from './business-evidence.ts'
+import { assessBusinessSupport, candidateNetworkPath, candidatePolicyFacts, combinePathFacts, enrichBusinessConclusion, flowFacts, latestState, pathFacts, policyFacts, portFacts, selectBusinessEvidence, socLocalTime } from './business-evidence.ts'
 import { buildConclusion } from '@harness-platform/security-operations/reports/conclusion.ts'
 import { diagnosticTime, candidateStates, evaluateCandidate } from '@harness-platform/security-operations/diagnostic-context.ts'
 import { devicePolicyRead, eligiblePathTraffic, localTargetListener, pathEventRead, pathTrafficRead, policyFlowRead, sourceTcpAction, targetConnectionIdentity, targetConnectionRead, targetPortRead, toolPoolV1 } from './tool-pool-v1.ts'
@@ -702,14 +702,11 @@ export function create(soc: Soc) {
               const exact = await read('graph', 'get_graph_path_query', { ...connection, includeNetworkPath: true }, config, context, receipts)
               const matched = pathFacts(exact.data, input, receipts.at(-1))
               const candidate = candidateNetworkPath(exact.data, input)
-              const ordered = facts.translated || facts.translation_unresolved ? facts
-                : matched.translated || matched.translation_unresolved ? matched
-                  : facts.business_path.complete || !matched.business_path.complete ? facts : matched
-              const message = ordered.business_path.complete || facts.translated ? ordered.message : matched.message
-              facts = { ...ordered, business_path: { ...ordered.business_path, message },
-                translated: facts.translated || matched.translated, translation_unresolved: facts.translation_unresolved || matched.translation_unresolved,
-                atoms: [...facts.atoms, ...matched.atoms], gaps: [...facts.gaps, ...matched.gaps, ...(candidate?.gaps ?? [])],
-                ...(candidate && { candidate_path: candidate }), message }
+              facts = combinePathFacts(facts, matched, exact.data, input)
+              if (candidate) {
+                facts.candidate_path = candidate
+                facts.gaps.push(...candidate.gaps)
+              }
             } catch (error: any) {
               if (error?.persistenceFailure) throw error
               context.signal.throwIfAborted()
@@ -760,29 +757,38 @@ export function create(soc: Soc) {
         const shared = context.shared, request = shared.input
         const { alias, definitions, candidates } = sourceTcpAction.discovery
         const receipts: Value[] = []
+        const sourceId = shared.assets.source?.ip === request.source.ip && assetId(shared.assets.source.assetId)
+          ? shared.assets.source.assetId : undefined
         const source = { ip: request.source.ip, provider: 'SOC', action: sourceTcpAction.actionKey,
+          ...(sourceId && { assetId: sourceId }),
           status: 'ENDPOINT_UNVERIFIED', reason: '原客户端身份未唯一核实。' }
         const target = { ip: request.target.ip, status: 'LOCAL_BINDING_CHECK', provider: localTargetListener.source,
           reason: '按本次目标和端口查询现有 SOC 监听证据。实例承接目标地址时还可读取本机监听；其他情况下以实际取得的目标回执为准。' }
         if (!endpointVerificationNeeded(shared)) return store(context, 'endpointVerification', 'not_checked', { message: '当前证据未触发端点补证。' })
         const identity = endpointIdentities(Object.values<Value>(shared.facts))?.source
         const exactAddress = addressOnlyEvidence(identity, request.source)
-        if (shared.assets.source?.ip === request.source.ip && assetId(shared.assets.source.assetId) || exactAddress) {
+        if (sourceId || exactAddress) {
           try {
             const actions = rows(await read(alias, definitions, {}, config, context, receipts))
               .filter(item => item?.actionKey === sourceTcpAction.actionKey)
             const action = actions.length === 1 ? actions[0] : null
-            if (action?.enabled !== true || action.agentExecutable !== true || action.execKind !== 'DEVICE_DISPATCH') {
+            if (action?.enabled !== true || action.agentExecutable !== true || action.execKind !== 'DEVICE_DISPATCH'
+              || action.simulated != null && action.simulated !== false || action.delFlag != null && ![0, '0'].includes(action.delFlag)) {
               Object.assign(source, { status: 'NO_REGISTERED_PROVIDER', reason: '未找到唯一启用且允许智能体调用的 SOC 源端 TCP 动作。' })
             } else {
               const matches = rows(await read(alias, candidates, { actionKey: sourceTcpAction.actionKey }, config, context, receipts))
                 .filter(item => item?.mode === 'device' && item.ip === source.ip && typeof item.value === 'string' && item.value.trim())
-              const states = matches.length === 1
-                ? { status: 'AUTHORIZATION_REQUIRED', reason: 'SOC 动作候选与原客户端唯一匹配，可按单端口探测授权办理。' }
-                : matches.length > 1
-                  ? { status: 'AMBIGUOUS_DEVICE', reason: '动作目录中存在多个匹配原客户端的执行点。' }
-                  : { status: 'NO_ELIGIBLE_DEVICE', reason: '原客户端不在 SOC 动作的合格候选中。' }
-              Object.assign(source, states)
+              const assetMismatch = sourceId && matches.length === 1 && matches[0].assetId != null
+                && ![sourceId, String(sourceId)].includes(matches[0].assetId)
+              if (assetMismatch) {
+                Object.assign(source, { status: 'AMBIGUOUS_DEVICE', reason: '探测候选与源设备的 IP 相同，但资产编号不一致。' })
+              } else if (matches.length === 1) {
+                Object.assign(source, { status: 'AUTHORIZATION_REQUIRED', reason: 'SOC 动作候选与原客户端唯一匹配，可按单端口探测授权办理。' })
+              } else if (matches.length > 1) {
+                Object.assign(source, { status: 'AMBIGUOUS_DEVICE', reason: '动作目录中存在多个匹配原客户端的执行点。' })
+              } else {
+                Object.assign(source, { status: 'NO_ELIGIBLE_DEVICE', reason: '原客户端不在 SOC 动作的合格候选中。' })
+              }
             }
           } catch (error: any) {
             if (error?.persistenceFailure) throw error

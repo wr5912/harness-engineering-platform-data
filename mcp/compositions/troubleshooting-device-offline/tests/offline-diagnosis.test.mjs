@@ -361,3 +361,114 @@ test('同一查询必须有本次台账空记录原回执，不能凭传入的 I
   }
   assert.deepEqual(calls,['list_soc_asset'])
 })
+
+test('04 采集暂停和停用是配置事实，仍查运行历史，不能把它解释成设备关机或整个采集服务停止', async () => {
+  const affected = task(observed('collection-state', 'interrupted'), observed('collection-service-state', 'stopped'))
+  for (const [flags, expected] of [[{ enabled: true, paused: true }, /暂停/], [{ enabled: false, paused: false }, /停用/]]) {
+    const { fact, ops, result } = await run({ devices: [{ ...binding, ...flags }], runState: affected })
+    assert.match(fact('collection-binding').message, expected)
+    assert.ok(ops.includes('get_admin_ingest_devices_run_state'))
+    assert.ok(ops.includes('get_admin_ingest_devices_plugin_configs'))
+    assert.ok(ops.includes('list_detect_alert'))
+    assert.match(fact('collection-run-state').message, /本次|当前/)
+    assert.deepEqual(result.root_causes, [])
+  }
+  const historical = await run({ devices: [{ ...binding, paused: true }], runState: affected,
+    input: { from: new Date(Date.parse(now) - 30_000).toISOString(), to: new Date(Date.parse(now) + 1_000).toISOString() } })
+  assert.equal(historical.cause('collection-interrupted').status, 'confirmed', '当前配置不会改写过去有独立时间证据的事件')
+})
+
+test('04 台账已登记与采集实际启用是两回事，插件名和宿主机均不能用来确定采集方向', async () => {
+  const plugins = ['generic-ssh', 'huawei-switch-snmp-trap', 'huawei-switch-syslog', 'snmp-metric']
+    .map(pluginId => ({ pluginId, enabled: 0, lastStatus: 'error' }))
+  const query = collectionConfig => run({ devices: [{ ...binding, enabled: true, paused: false, sourceIp: asset.ip, pluginIds: [] }],
+    change: { get_soc_asset_by_asset_id: () => ({code: 200, data: { ...asset, hostIp: observer.ip, hostAssetId: observer.assetId,
+      hasCollectionBinding: 0, collectionConfig, stateEvidence: { automaticProbe: { executionConfirmed: false },
+        collectionHeartbeat: { reason: 'NO_VERIFIED_HEARTBEAT_SOURCE' } } } }) } })
+  const disabled = await query(plugins)
+  assert.match(disabled.fact('soc-state').message, /4.*采集.*(未启用|停用)/)
+  assert.equal(disabled.result.root_causes.length, 0)
+  assert.equal(disabled.result.scope.observer, null)
+  assert.ok(!disabled.ops.includes('get_graph_path_query'))
+  for (const config of [[], [...plugins, { pluginId: 'another', enabled: 1 }], [...plugins, {pluginId: 'unknown'}]]) {
+    const mixed = await query(config)
+    assert.doesNotMatch(mixed.fact('soc-state').message ?? '', /全部停用|均未启用/)
+  }
+})
+
+test('04 绑定列表不完整不释放设备查询，运行回执缺少任务归属不得提升为本次根因', async () => {
+  const interrupted = observed('collection-state', 'interrupted'), stopped = observed('collection-service-state', 'stopped')
+  for (const flags of [{truncated:true},{cached:true},{complete:false},{total:2}]) {
+    const { ops, result } = await run({ change: { get_ingest_devices_by_asset_by_asset_id: () => ({ code:200, data:[binding], ...flags }) },
+      runState: task(interrupted, stopped) })
+    assert.ok(!ops.includes('get_admin_ingest_devices_run_state'))
+    assert.ok(ops.includes('search_event_evidence'))
+    assert.deepEqual(result.root_causes, [])
+  }
+  const other = { ...stopped, objectId: 'asset:8' }
+  for (const runState of [{ evidence: { items: [interrupted, stopped] } }, task(interrupted, other),
+    task(interrupted, { ...stopped, sourceId: 'another' }), task(interrupted, { ...stopped, observedAt: new Date(Date.parse(now)-1000).toISOString() })]) {
+    const record = await run({ runState })
+    assert.deepEqual(record.result.root_causes, [])
+  }
+})
+
+test('04 观察点必须由原请求及本次回执核实，不能查询自身或把反方向片段当成正向', async () => {
+  const same = await run({ input: { observer: asset } })
+  assert.ok(!same.ops.includes('get_graph_path_query'))
+  assert.ok(same.ops.includes('search_event_evidence'))
+  for (const flags of [{truncated:true}, {cached:true}, {complete:false}]) {
+    const incomplete = await run({ input:{observer}, change:{list_soc_asset:args => args.ip === observer.ip
+      ? {code:200,total:1,rows:[observer],...flags} : {code:200,total:1,rows:[asset]}} })
+    assert.ok(!incomplete.ops.includes('get_graph_path_query'))
+    assert.ok(incomplete.ops.includes('get_ingest_devices_by_asset_by_asset_id'))
+  }
+  const wrongDirection = await run({ input:{observer}, change:{get_graph_path_query:()=>({code:200,data:{
+    diagnosis:{sourceIp:observer.ip,targetIp:asset.ip},networkPath:{candidates:[{sections:[{steps:[
+      {from:'asset:7',to:'asset:1',evidence:'MAC_LEARNING'}]}]}]}}})} })
+  assert.equal(wrongDirection.fact('configuration-path').candidate_path, undefined)
+  assert.ok(wrongDirection.ops.includes('get_graph_path_query'))
+  assert.ok(!wrongDirection.result.root_causes.length)
+})
+
+test('04 不能手工填入观察点绕过本次解析，也不能复用上次解析的采集绑定', async () => {
+  const calls = []
+  const workflow = create(async (_, op, args) => {
+    calls.push(op)
+    if (op === 'list_soc_asset') return {code:200,total:1,rows:[args.ip === observer.ip ? observer : asset]}
+    if (op === 'get_ingest_devices_by_asset_by_asset_id') return {code:200,data:[binding]}
+    return {code:200,data:{}}
+  })
+  const shared = workflow.prepare({asset,observer},config)
+  const c = {runId:'r',nodeId:'resolve',shared,signal:new AbortController().signal,progress(){},call:fn=>fn()}
+  await workflow.components.resolve({},config,c)
+  const bound = await workflow.components.bindings({},config,{...c,nodeId:'binding'})
+  await workflow.components.unknownPath({},config,{...c,runId:'other',nodeId:'wrong-run'})
+  shared.scope.observer.ip = '192.0.2.250'
+  await workflow.components.unknownPath({},config,{...c,nodeId:'wrong-ip'})
+  for(const ref of bound.raw_receipt_refs) delete shared.receipts[ref.receipt_id]
+  await workflow.components.runState(bound,config,{...c,nodeId:'wrong-binding'})
+  assert.deepEqual(calls,['list_soc_asset','list_soc_asset','get_ingest_devices_by_asset_by_asset_id'])
+})
+
+test('04 告警提到另一设备、记录含采集设备编号，不会把这些对象当作采集点或共同故障', async () => {
+  const { fact, result, ops } = await run({ devices: [{ ...binding, sourceIp: observer.ip }],
+    change: {
+      list_detect_alert: () => ({code:200,data:{snapshotId:'s',truncated:false,totalGroups:1,totalAlerts:1,groups:[{groupKey:'g'}]}}),
+      get_detect_alert_group_members: () => ({code:200,data:{snapshotId:'s',groupKey:'g',members:[
+        {alertId:'another',assetId:observer.assetId,ip:observer.ip,title:'采集服务停止'}],total:1,nextCursor:null}}),
+    } })
+  assert.equal(fact('alerts').complete, true)
+  assert.ok(!ops.includes('get_graph_path_query'))
+  assert.equal(result.scope.observer, null)
+  assert.deepEqual(result.root_causes, [])
+})
+
+test('04 回执外层标记过期或不完整，内层的停服记录不能确认故障', async () => {
+  const record = task(observed('collection-state','interrupted'), observed('collection-service-state','stopped'))
+  for (const flags of [{cached:true},{truncated:true},{complete:false}]) {
+    const {result, ops} = await run({ change: { get_admin_ingest_devices_run_state: () => ({code:200,data:record,...flags}) } })
+    assert.ok(ops.includes('get_admin_ingest_devices_plugin_configs'))
+    assert.deepEqual(result.root_causes, [])
+  }
+})

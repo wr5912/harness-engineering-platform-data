@@ -71,9 +71,23 @@ export function deviceAtoms(payload: Value, source: keyof typeof sourcePredicate
   })
 }
 
-const usable = (payload: Value) => !payload.error && payload.success !== false && payload.complete !== false
+export const usable = (payload: Value) => !payload.error && payload.success !== false && payload.complete !== false
   && payload.cached !== true && payload.truncated !== true && payload.collected !== false
   && !/^(?:FAILED|ERROR|UNAVAILABLE|NOT_COLLECTED|CONFLICT|PARTIAL|NOT_SUPPORTED|DENIED)$/i.test(String(payload.status ?? ''))
+
+// A binding identifies a managed device, not the process or network address doing the polling.
+export function bindingCondition(device: Value) {
+  if (device.enabled === false || device.enabled === 0) return '这台设备的采集任务当前已停用。'
+  if (device.paused === true || device.paused === 1) return '这台设备的采集任务当前已暂停。'
+}
+
+export function disabledPlugins(payload: Value) {
+  const plugins = payload.collectionConfig
+  if (!usable(payload) || !Array.isArray(plugins) || !plugins.length
+      || !plugins.every(row => text(row?.pluginId) && (row.enabled === false || row.enabled === 0))
+      || new Set(plugins.map(row => row.pluginId)).size !== plugins.length) return
+  return 'SOC 列出的 ' + plugins.length + ' 个采集插件当前均未启用。'
+}
 
 export function statusSignals(payload: Value, scope: Value, receipt: Value) {
   const state = payload.stateEvidence ?? {}
@@ -273,7 +287,8 @@ export function observerPath(payload: Value, scope: Value) {
     const sections = rows(candidate.sections).flatMap(section => {
       const steps = rows(section.steps).flatMap(step => {
         const from = node(step.from), to = node(step.to)
-        if (!from || !to || from.id === to.id || !text(step.evidence) || step.direction && step.direction !== 'forward') return []
+        if (!from || !to || from.id === to.id || from.id === 'asset:' + asset.assetId || to.id === 'asset:' + observer.assetId
+          || !text(step.evidence) || step.direction && step.direction !== 'forward') return []
         return [{ from, to, direction: 'forward', fromPort: text(step.fromPort) ? step.fromPort : '',
           toPort: text(step.toPort) ? step.toPort : '', evidence: step.evidence }]
       })

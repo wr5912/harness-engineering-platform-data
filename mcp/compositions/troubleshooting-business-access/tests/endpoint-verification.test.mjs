@@ -5,11 +5,11 @@ import { create } from '../src/index.ts'
 const input = { source: { ip: '192.0.2.10' }, target: { ip: '192.0.2.20' }, protocol: 'tcp', port: 8080 }
 const config = { connections: { master: 'ai-soc-master', graph: 'ai-soc-graph', response: 'ai-soc-response' } }
 
-function fixture({ candidates = [{ mode: 'device', value: 'wrong', ip: '192.0.2.24' }], enabled = true, networkPath, routeError, route, graphError } = {}) {
+function fixture({ candidates = [{ mode: 'device', value: 'wrong', ip: '192.0.2.24' }], enabled = true, action = {}, networkPath, routeError, route, graphError } = {}) {
   const calls = []
   const workflow = create(async (server, operation, args) => {
     calls.push({ server, operation, args })
-    if (operation === 'get_resp_action_defs') return { code: 200, data: [{ actionKey: 'diagnose-source-tcp', enabled, agentExecutable: true, execKind: 'DEVICE_DISPATCH', capabilityKind: 'SOURCE_TCP_PROBE' }] }
+    if (operation === 'get_resp_action_defs') return { code: 200, data: [{ actionKey: 'diagnose-source-tcp', enabled, agentExecutable: true, execKind: 'DEVICE_DISPATCH', capabilityKind: 'SOURCE_TCP_PROBE', ...action }] }
     if (operation === 'get_resp_actions_target_candidates') return { code: 200, data: candidates }
     if (operation === 'get_soc_asset_port_evidence') return { code: 200, data: { ...args, status: 'NO_RECORD' } }
     if (operation === 'get_reachability_path_by_ip') {
@@ -144,13 +144,15 @@ test('台账查询失败后仍获取原请求的独立来源和源端候选', as
 })
 
 test('an exact source inventory miss can consult the dynamically registered SOC action directory', async () => {
-  const source = { mode: 'device', value: 'current-source-action', ip: input.source.ip }
+  const source = { mode: 'device', value: 'current-source-action', ip: input.source.ip, assetId: 47 }
   const f = fixture({ candidates: [source] })
   delete f.shared.assets.source
   f.shared.facts.identity = { id: 'identity', check: 'unique-endpoints', endpoint_identities: {
     source: { status: 'not_found', requested: input.source },
   } }
-  assert.equal((await f.invoke('endpointVerification')).endpoint_verification.source.status, 'AUTHORIZATION_REQUIRED')
+  const original = (await f.invoke('endpointVerification')).endpoint_verification.source
+  assert.equal(original.status, 'AUTHORIZATION_REQUIRED')
+  assert.equal(Object.hasOwn(original, 'assetId'), false)
   assert.equal(f.shared.assets.source, undefined)
   assert.deepEqual(f.calls.map(call => call.operation), ['get_resp_action_defs', 'get_resp_actions_target_candidates'])
 })
@@ -168,4 +170,20 @@ test('精确路径查询超时不抹掉已知设备，也不阻断该设备的�
   const unauthenticated = fixture({routeError:'401 unauthorized'})
   await unauthenticated.invoke('path')
   assert.equal(unauthenticated.calls.length,1)
+})
+
+test('源端动作已删除、仅模拟或同 IP 换设备时不得派发，不从设备目录反推受核资产', async () => {
+  const candidate = { mode: 'device', value: 'src', ip: input.source.ip, assetId: '10' }
+  for (const action of [{ simulated: true }, { delFlag: 1 }, { delFlag: '1' }]) {
+    const f = fixture({ action, candidates: [candidate] })
+    assert.equal((await f.invoke('endpointVerification')).endpoint_verification.source.status, 'NO_REGISTERED_PROVIDER')
+    assert.equal(f.calls.length, 1)
+  }
+  for (const id of [10, '10', 11, '11', 'invalid']) {
+    const f = fixture({ action: { simulated: false, delFlag: '0' }, candidates: [{ ...candidate, assetId: id }] })
+    const source = (await f.invoke('endpointVerification')).endpoint_verification.source
+    assert.equal(source.assetId, 10)
+    assert.equal(source.status, String(id) === '10' ? 'AUTHORIZATION_REQUIRED' : 'AMBIGUOUS_DEVICE')
+    assert.equal(Object.hasOwn(source, 'requires_ssh'), false)
+  }
 })
