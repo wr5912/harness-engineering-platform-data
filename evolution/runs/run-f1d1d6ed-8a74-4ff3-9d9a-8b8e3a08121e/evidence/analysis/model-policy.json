@@ -1,0 +1,141 @@
+{
+  "agent_id": "daily-inspection-assistant",
+  "manifest_sha256": "7e28e8021ea65ea0235fcc6bc912c6f8fd8657716b6ccf45856908c533f73fd6",
+  "business_model_revision": "b724ce4a5b37d182e780b23d80dc8afd56cbfa99cb4f0a4ec0e2d404889e1aba",
+  "allowed": [
+    {
+      "provider": "deepseek-official",
+      "model": "deepseek-flash"
+    },
+    {
+      "provider": "deepseek-official",
+      "model": "deepseek-v4-pro"
+    },
+    {
+      "provider": "local-qwen",
+      "model": "Qwen3.8-27B"
+    },
+    {
+      "provider": "codex",
+      "model": "gpt-6.3-astra"
+    },
+    {
+      "provider": "codex",
+      "model": "gpt-6-luna"
+    },
+    {
+      "provider": "codex",
+      "model": "gpt-6.2-astra"
+    },
+    {
+      "provider": "codex",
+      "model": "gpt-6.2-sol"
+    },
+    {
+      "provider": "codex",
+      "model": "gpt-5.6-luna"
+    },
+    {
+      "provider": "codex",
+      "model": "gpt-6.1-terra"
+    },
+    {
+      "provider": "codex",
+      "model": "gpt-6.1-sol"
+    },
+    {
+      "provider": "codex",
+      "model": "gpt-6-astra"
+    },
+    {
+      "provider": "codex",
+      "model": "gpt-6-sol"
+    }
+  ],
+  "default": {
+    "provider": "local-qwen",
+    "model": "Qwen3.8-27B"
+  },
+  "patch": [
+    {
+      "id": "agent-default-model",
+      "config": {
+        "provider": "local-qwen",
+        "model": "Qwen3.8-27B"
+      }
+    },
+    {
+      "id": "llm-deepseek",
+      "config": {
+        "apiKeyEnv": "DEEPSEEK_API_KEY",
+        "thinking": "enabled",
+        "reasoningEffort": "max",
+        "maxTokens": 256000,
+        "defaultContextWindow": 1000000,
+        "models": [
+          {
+            "id": "deepseek-flash",
+            "name": "DeepSeek-V4.1-Flash",
+            "contextWindow": 1048576,
+            "systemPromptUpdate": "in-history",
+            "toolUpdate": "addition-only",
+            "inputModalities": [
+              "text",
+              "image"
+            ]
+          },
+          {
+            "id": "deepseek-v4-pro",
+            "name": "DeepSeek-V4-Pro",
+            "description": "Stronger agentic coding, knowledge, and difficult reasoning; suited to complex or quality-critical tasks at higher cost.",
+            "contextWindow": 1048576,
+            "inputModalities": [
+              "text"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "llm-deepseek-account",
+      "disabled": true
+    },
+    {
+      "id": "llm-pi-ai",
+      "config": {
+        "providers": {
+          "local-qwen": {
+            "apiKeyEnv": "LOCAL_LLM_API_KEY",
+            "displayName": "业务模型",
+            "api": "openai-completions",
+            "baseURL": "http://172.16.138.233:8000/v1",
+            "compat": {
+              "chatTemplateKwargs": {},
+              "chatTemplateArgs": {}
+            },
+            "defaultContextWindow": 1000000,
+            "defaultMaxTokens": 128000,
+            "models": [
+              {
+                "id": "Qwen3.8-27B",
+                "name": "Qwen3.8-27B",
+                "contextWindow": 131072,
+                "maxTokens": 8192,
+                "input": [],
+                "reasoningEfforts": false,
+                "compat": {
+                  "chatTemplateKwargs": {},
+                  "chatTemplateArgs": {}
+                }
+              }
+            ]
+          }
+        }
+      }
+    }
+  ],
+  "credential_refs": [
+    "DEEPSEEK_API_KEY",
+    "LOCAL_LLM_API_KEY"
+  ]
+}

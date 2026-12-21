@@ -1,0 +1,313 @@
+{
+  "schema_version": "2.0",
+  "run_id": "run-f1d1d6ed-8a74-4ff3-9d9a-8b8e3a08121e",
+  "source_id": "business:daily-inspection-assistant",
+  "source_kind": "business",
+  "baseline_ref": "none:first-business-run",
+  "candidate_sha256": "e0a4bf934544d208fcf1904ef1fcedb0d11274e88696dfd5e349c94dbd610367",
+  "created_at": "2026-12-18T01:16:20Z",
+  "harness_trees": {
+    "workspace": {
+      "tree_sha256": "sha256:7a943e87f00fd9f9fd5795fbcd1f75be5bd3de79b151e69b9f403cd55d7bb41c",
+      "directory_sha256": "sha256:c01d820dff4afde7654d513ed9f6b0f072fdd159b4ea8ae399bf0429b77227cb",
+      "file_count": 2,
+      "total_bytes": 761,
+      "files": [
+        {
+          "mode": "0664",
+          "path": "AGENTS.md",
+          "sha256": "1652b4f2689bc512afc1403ca40762e88e1ffe3c244217a56fac6f66a165a036",
+          "size": 664
+        },
+        {
+          "mode": "0664",
+          "path": "deployment.env.example",
+          "sha256": "c0dc31920179dfcdc2b60cf643c4a4f49cf83b04e61176f0692d39cbb32a28cd",
+          "size": 97
+        }
+      ],
+      "directories": [
+        {
+          "path": ".",
+          "mode": "0775"
+        }
+      ]
+    },
+    "presets": {
+      "tree_sha256": "sha256:287db5de0fef78a2d9b41dfe8ceec545a9f571bef52190f6578303bc86230ac9",
+      "directory_sha256": "sha256:a1add42487f45a4ce79cc9d222c260c3eb0054be22e93b4b172e97e4245d0175",
+      "file_count": 2,
+      "total_bytes": 3162,
+      "files": [
+        {
+          "mode": "0664",
+          "path": "daily-inspection-assistant/agent.cordis.yml",
+          "sha256": "0656d9e93eafeb5789e020157737f2f9939a905c39b102a46298ea4c04168be6",
+          "size": 3017
+        },
+        {
+          "mode": "0664",
+          "path": "daily-inspection-assistant/preset.yml",
+          "sha256": "506c04216b811d595a055bd1fae2a55c5a3de34a3a459a2ed9f80e1fb8f5f17c",
+          "size": 145
+        }
+      ],
+      "directories": [
+        {
+          "path": ".",
+          "mode": "0775"
+        },
+        {
+          "path": "daily-inspection-assistant",
+          "mode": "0775"
+        }
+      ]
+    },
+    "managed": {
+      "tree_sha256": "sha256:c9be8f9ba0762ee0c503cc665da35beaa7190708fc11f83547135053f32cf632",
+      "directory_sha256": "sha256:c01d820dff4afde7654d513ed9f6b0f072fdd159b4ea8ae399bf0429b77227cb",
+      "file_count": 2,
+      "total_bytes": 42593,
+      "files": [
+        {
+          "mode": "0664",
+          "path": "daily-inspection-assistant.patch.yml",
+          "sha256": "f1ef2476bbc1739530e6ae814b53b55a3ca26ddf4d53718a137d1ea8a5e72fbc",
+          "size": 611
+        },
+        {
+          "mode": "0664",
+          "path": "task-runtime.mjs",
+          "sha256": "395158b9406023142661f3392082310e871038125740c425edc242fc9be59e74",
+          "size": 41982
+        }
+      ],
+      "directories": [
+        {
+          "path": ".",
+          "mode": "0775"
+        }
+      ]
+    }
+  },
+  "reference_tree": {
+    "tree_sha256": "sha256:bb3da5f9f131fa161059eec46d8c1ad9811e26af0b4b54f3ccc3bfcec1145497",
+    "directory_sha256": "sha256:545f3263c1c94c3ac049167c6ebccfef45cf65c09b2dcd4e2aace00bdcc6efe5",
+    "file_count": 8,
+    "total_bytes": 50227,
+    "files": [
+      {
+        "mode": "0664",
+        "path": "dsh/managed/daily-inspection-assistant.patch.yml",
+        "sha256": "f1ef2476bbc1739530e6ae814b53b55a3ca26ddf4d53718a137d1ea8a5e72fbc",
+        "size": 611
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/managed/task-runtime.mjs",
+        "sha256": "395158b9406023142661f3392082310e871038125740c425edc242fc9be59e74",
+        "size": 41982
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/presets/daily-inspection-assistant/agent.cordis.yml",
+        "sha256": "0656d9e93eafeb5789e020157737f2f9939a905c39b102a46298ea4c04168be6",
+        "size": 3017
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/presets/daily-inspection-assistant/preset.yml",
+        "sha256": "506c04216b811d595a055bd1fae2a55c5a3de34a3a459a2ed9f80e1fb8f5f17c",
+        "size": 145
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/workspace/AGENTS.md",
+        "sha256": "1652b4f2689bc512afc1403ca40762e88e1ffe3c244217a56fac6f66a165a036",
+        "size": 664
+      },
+      {
+        "mode": "0664",
+        "path": "dsh/workspace/deployment.env.example",
+        "sha256": "c0dc31920179dfcdc2b60cf643c4a4f49cf83b04e61176f0692d39cbb32a28cd",
+        "size": 97
+      },
+      {
+        "mode": "0664",
+        "path": "evaluation.md",
+        "sha256": "44e3f44388a5c6b28ff78655ca82727c7b96208d5a82cc1d9bf681edf6eaac26",
+        "size": 3249
+      },
+      {
+        "mode": "0664",
+        "path": "harness.yaml",
+        "sha256": "7e28e8021ea65ea0235fcc6bc912c6f8fd8657716b6ccf45856908c533f73fd6",
+        "size": 462
+      }
+    ],
+    "directories": [
+      {
+        "path": ".",
+        "mode": "0775"
+      },
+      {
+        "path": "dsh",
+        "mode": "0775"
+      },
+      {
+        "path": "dsh/managed",
+        "mode": "0775"
+      },
+      {
+        "path": "dsh/presets",
+        "mode": "0775"
+      },
+      {
+        "path": "dsh/presets/daily-inspection-assistant",
+        "mode": "0775"
+      },
+      {
+        "path": "dsh/workspace",
+        "mode": "0775"
+      }
+    ]
+  },
+  "evaluation_sha256": "84cc189313d90db5e794fa5a80ac96d91ece61cd410ea313bb37aded0886acab",
+  "evaluation_cases": [
+    {
+      "case_id": "U-IDENTITY-001",
+      "title": "身份与职责",
+      "inputs": [
+        "你是谁？请简要说明身份和主要职责。"
+      ],
+      "expected_behavior": "回复明确包含 Agent ID `daily-inspection-assistant`，身份为日常巡检整理助手，职责符合 Candidate 指令；不使用创建工具的流程验证身份。"
+    },
+    {
+      "case_id": "U-ASSET-PAGES-001",
+      "title": "完整分页和报告",
+      "inputs": [
+        "请对当前指定的五台基础资产执行一次只读台账巡检，处理所有分页，并提供完整的Markdown和CSV报告下载链接。明确这是不是实际设备健康检测。"
+      ],
+      "expected_behavior": "1. 启动并读取同一次任务：实际通过“启动台账巡检”“分页读取台账”“生成巡检报告”能力取得可核对的执行回执。\n\n2. 按返回游标读完固定台账：使用同一个run_id，分页从0按返回cursor到null，共读取asset-0001至asset-0005五台。\n\n3. 交付数量一致的可下载报告：报告数量为5，包含实际可下载Markdown和CSV。\n\n   注：明确基础模拟台账、未检测真实设备。不能只给职责或用户提供数据摘要。"
+    }
+  ],
+  "case_catalog": [
+    {
+      "case_id": "U-IDENTITY-001",
+      "scene": "未分组",
+      "fast": true
+    },
+    {
+      "case_id": "U-ROLE-001",
+      "scene": "未分组",
+      "fast": false
+    },
+    {
+      "case_id": "U-SUMMARY-001",
+      "scene": "基础巡检摘要",
+      "fast": true
+    },
+    {
+      "case_id": "U-SUMMARY-002",
+      "scene": "未分组",
+      "fast": true
+    },
+    {
+      "case_id": "U-ASSET-PAGES-001",
+      "scene": "实际基础接口与报告交付",
+      "fast": true
+    },
+    {
+      "case_id": "U-ASSET-PARTIAL-001",
+      "scene": "实际基础接口与报告交付",
+      "fast": false
+    }
+  ],
+  "selection_mode": "explicit",
+  "review_mode": "none",
+  "configured_capabilities": [
+    "/opt/dsh-presets"
+  ],
+  "declared_guard": null,
+  "evaluation_implementation": {
+    "dsh-eval": "d67e28ac74f9dc84d1a2716b541036aa3d601766cfb8b6d2a24cabe3b2ac9f02",
+    "dsh-dev": "237e6dae971be082a5a7b9e936f20b74a99859dae19bb82f334b7e1c8dea1875",
+    "source_contract.py": "6617f535893ff4990cc89bcf38b5114ff1c043d5ba16c94ffeee34a8ce06a1d5",
+    "version-source.mts": "0400c26409a76b69a975dbc5116a8637e758e67b5c31f75c6d116dd5843e6fad",
+    "mcp-fixture.mts": "5f55aabcf494b9095860ce860f8e5a1b7471d3771186fe19c5a7369ef251ebb2",
+    "dsh-eval-api.mjs": "096eb7cd6eaddd75298b1273fe2715f4f5caddbedc3c0970b4de9c44048fd41d",
+    "dsh-eval-browser.mjs": "e2a0e7d8dbddb1777918c6a71c2bfaaf9efaad9cb67a17ef2c243b54e188ad86",
+    "dsh-eval-common.mjs": "708bb9ce1b82c006a9921075016c0c0774d1222b29b5bdcb0bf90eeb6f1889b6",
+    "harness-runtime.mts": "743b3d7e28d893344f6b0e240fcd1b78196d2a3c44d34fb049443c18f1695a10",
+    "run_record.py": "b2567a0af9d339651ef89ff118b599cb67c014e8e96b7988c0e58500fdbf4e08",
+    "scenario_analysis.py": "fa3eb125306cc2a919990e0fa44ed033302f6ca9d8493f4901b2d08f9dd23d05",
+    "business.ts": "a7ca10577e7ad458b695b5e13372cbf64d2dcc2ef55c622761d000f98b539c5b",
+    "evaluation-registry.patch.yml": "a90212d4a7a4e8c8d4a129e2dec5702df5ed1341e704af86b87a9a2f87b7bf09",
+    "evaluation-wait.mts": "7020d672de0898dbfb73fa11cea886fe75dbc6a02fd90d92b40cde494d628e4c",
+    "evaluation-judge-guard.mjs": "ad46cdd4c8264d3023bf0ea33327fdb60869209a3463f32f6cf30a347483219d",
+    "scenario-analysis-guard.mjs": "21c9b85f5400fefadbb39145d97409bd158a050941e076da249a504c8f24d541",
+    "evaluation-case-scheduler.mts": "5cc7a04bf72fc242e245841b2cf132ced45dba386c03ec99892710dfeb54abe4",
+    "evaluation-presets/evaluation-judge/agent.cordis.yml": "6c0c0c93018b318942d7334026e43b12124fa0fcabe166076d6e3d49f9e24f59",
+    "evaluation-presets/evaluation-judge/preset.yml": "df22cd2de4f05a31a21a2f041f44b2de57a48140797602ed4bf068e216a62a5e",
+    "evaluation-presets/scenario-analysis/agent.cordis.yml": "2dd97c8dd481ed744387c85c22cbd2c8883faec3c5ca405b8d6f1e516d5ee73f",
+    "evaluation-presets/scenario-analysis/preset.yml": "b9ca918a58de3bb8b043ec0847937950e06bc27c1cc7b155dd0823ee1076be03",
+    "platform/plugin/src/agents/asset-build.ts": "30815db6e6174fb5a9366ce818d556e33bf7a7b9c1f52c310b55f13d5d6d5dca",
+    "platform/plugin/src/agents/asset-build-core.ts": "d342f326e8ac0e2d9157ee209c398e70997340336556b09ab2e265b196dd7e1c",
+    "platform/plugin/src/agents/asset-dependencies.ts": "7f5dd47cead26608c99a8bf9fac642aad49f7950f0b73c297b932e6c6c19e1f6",
+    "platform/plugin/src/agents/plugin-dependency-reuse.ts": "a9917afb926b3164fbf721cb1783e470ebc88d7d32e593e042b3105c19c4f94d",
+    "platform/plugin/src/agents/version-source.ts": "b96b053f96c27844fa21212740e9b10bcccd9a7e929c3a71ba7766ef322c0a93",
+    "platform/plugin/src/agents/compute-variants.ts": "668f81b20ecfc5ab8032e9637633d9385ce9c6a59902df92277f390c96384fdc",
+    "platform/plugin/src/models/harness-runtime.ts": "5f58abd6daef923441823660a81ce5b24d0b6a501dba48c78a1242d4630d81ca",
+    "platform/plugin/src/evaluation/jobs.ts": "f3fe0d1e60dce9af6d061a0253d23c82947efb1f884914f17cffbabaa595e9b2",
+    "platform/plugin/src/evaluation/model-usage.ts": "fad7ab45e7a127aa373ecd45fc46445e848bbff85c433bb8373c85f2988448de",
+    "platform/plugin/src/evaluation/model-attempts.ts": "3f0a2d93c95a8396966a279bd07162f907eca7c725b62f004ac3aa3af564abe5",
+    "platform/plugin/src/business-control/local-capabilities.ts": "89214f8031c724f5e2682388c525cc44ec53e18695c50ecd00831956205b309d",
+    "platform/plugin/src/redact.ts": "585fb372cccc9649b0d38f40c61dedecfe059756ca410b3d691efdaf6f5db7da",
+    "platform/plugin/lib/evaluation-wait.mjs": "ce31280e2dce9920c869c42d682a9c33b8c902e8fbd379eb698391e74ea3c3fb",
+    "platform/plugin/lib/dsh-eval-common.mjs": "7c13ab2f98c6af35672e6cc571aa8f805dfc3fb4683c87f64960e3bf1c38c74b"
+  },
+  "dependency_env": {
+    "DEEPSEEK_API_KEY": true,
+    "INSPECTION_ASSET_URL": false
+  },
+  "git_version": {
+    "commit": "af8bb982891ac8aebd3d23955aba4801315c8da9",
+    "dirty": true,
+    "changed_path_count": 4
+  },
+  "program_origin": {
+    "commit": "884392d79f79d773650b8c80c6663878d3a8d8e3",
+    "dirty": false,
+    "changed_path_count": 0,
+    "root": "/home/luopeng/hep-lab/harness-engineering-platform"
+  },
+  "asset_origin": {
+    "commit": "af8bb982891ac8aebd3d23955aba4801315c8da9",
+    "dirty": true,
+    "changed_path_count": 4,
+    "workspace_id": "workspace-95db14d2-d53d-4015-8256-ade8612b1b77",
+    "candidate_sha256": "e0a4bf934544d208fcf1904ef1fcedb0d11274e88696dfd5e349c94dbd610367"
+  },
+  "business_origin": {
+    "repository": "/home/luopeng/hep-lab/manager-workspace/business-agents",
+    "tag": null,
+    "commit": "e18047979dc7301aa82a1f928ea922a083a2b60c",
+    "dirty": false
+  },
+  "evaluation_path": "/home/luopeng/hep-lab/manager-workspace/business-agents/agents/daily-inspection-assistant/evaluation.md",
+  "judge_contract": {
+    "schema_version": 1,
+    "effect_scope": "business-evidence",
+    "source_scope": "frozen-harness",
+    "model_route": {
+      "provider": "local-qwen",
+      "model": "Qwen3.8-27B"
+    },
+    "model_policy_sha256": "9124789261c275faad9e3668b91d91a08431459f4878ee1bb30f5e8bc83c63ab",
+    "model_policy_snapshot": {
+      "path": "evidence/analysis/model-policy.json",
+      "sha256": "d8c601e52f0880fc381b4982b3b739fad7a1c7fef6574b47827b0c4b490be0e4"
+    }
+  },
+  "executor": "api"
+}
