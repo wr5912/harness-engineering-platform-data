@@ -15,7 +15,9 @@ const bound = (node: Endpoint, port: string, ifIndex: unknown) => ({
 export function linkEndpoints(from: Endpoint, to: Endpoint, edge: Value | null) {
   const local = label(edge?.fromPort), peer = label(edge?.toPort), reported = label(edge?.interface)
   // 仅 source → target 一致且边的设备、接口与来源一致时，才将单侧接口编号绑定到设备。
-  const conflict = !!edge && (edge.ip != null && (!from.ip || edge.ip !== from.ip)
+  const conflict = !!edge && (edge.binding_conflict || edge.observation_conflict || edge.candidate === true
+    || edge.scope === 'candidate' || edge.active === false || edge.standby === true || edge.non_forwarding === true || /^(standby|backup)$/i.test(edge.role ?? '')
+    || edge.ip != null && (!from.ip || edge.ip !== from.ip)
     || !!local && !!reported && local !== reported
     || edge.direction != null && label(edge.direction).toLowerCase() !== 'forward')
   const accepted = conflict ? null : edge

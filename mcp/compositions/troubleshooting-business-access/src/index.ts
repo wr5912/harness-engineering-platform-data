@@ -734,6 +734,12 @@ export function create(soc: Soc) {
               if (denied() || !facts.business_path.complete) return store(context, 'configuration-path', 'partial', facts, receipts)
             }
           }
+          // A later ACL read can fail independently of the path receipts.
+          const selector = (asset: Value) => ({ ip: asset.ip, ...(assetId(asset.assetId) && { assetId: asset.assetId }) })
+          if (facts.business_path.complete || facts.candidate_path) facts.path_scope = {
+            source: selector(input.source), target: selector(input.target),
+            receipt_ids: receipts.filter(row => row.response_received && !row.error).map(row => row.id),
+          }
           const ordered = facts.business_path.complete
           const devices = ordered ? facts.devices : facts.candidate_path?.devices ?? []
           if (devices.length) {

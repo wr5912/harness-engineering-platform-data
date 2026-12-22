@@ -311,12 +311,17 @@ export function deviceEvents(reply: Value, scope: Value, logs: boolean, addressO
 }
 
 // IP 对查询只说明可能经过哪些设备。保留原有分段，不把两条不连续的记录补成一条路线。
+const invalidSegment = (edge: Value) => edge.binding_conflict || edge.observation_conflict
+  || edge.active === false || edge.standby === true || edge.non_forwarding === true || /^(standby|backup)$/i.test(edge.role ?? '')
+  || edge.natApplied === true || edge.natCandidates?.length || edge.translation_unresolved
+const candidateOnly = (edge: Value) => edge.candidate === true || edge.scope === 'candidate'
+
 export function observerPath(payload: Value, scope: Value) {
   const { observer, asset } = scope
   const { diagnosis, networkPath } = payload ?? {}
   if (!observer || !asset || !diagnosis || !Array.isArray(networkPath?.candidates)
     || !usable(payload) || !usable(diagnosis) || diagnosis.sourceIp !== observer.ip || diagnosis.targetIp !== asset.ip
-    || [payload, diagnosis].some(row => row.natApplied === true || row.viaSrcIp && row.viaSrcIp !== observer.ip
+    || [payload, diagnosis, networkPath].some(row => invalidSegment(row) || row.viaSrcIp && row.viaSrcIp !== observer.ip
       || row.viaDstIp && row.viaDstIp !== asset.ip || row.srcIp && row.srcIp !== observer.ip || row.dstIp && row.dstIp !== asset.ip)) return
   const node = (id: unknown) => {
     if (typeof id !== 'string' || !/^[\w.:-]{1,96}$/u.test(id)) return
@@ -326,10 +331,12 @@ export function observerPath(payload: Value, scope: Value) {
   }
   const rows = (value: unknown): Value[] => Array.isArray(value) ? value.filter(row => row && typeof row === 'object') : []
   const candidates = rows(networkPath.candidates).flatMap(candidate => {
+    if (invalidSegment(candidate)) return []
     const sections = rows(candidate.sections).flatMap(section => {
+      if (invalidSegment(section)) return []
       const steps = rows(section.steps).flatMap(step => {
         const from = node(step.from), to = node(step.to)
-        if (!from || !to || from.id === to.id || from.id === 'asset:' + asset.assetId || to.id === 'asset:' + observer.assetId
+        if (invalidSegment(step) || !from || !to || from.id === to.id || from.id === 'asset:' + asset.assetId || to.id === 'asset:' + observer.assetId
           || !text(step.evidence) || step.direction && step.direction !== 'forward') return []
         return [{ from, to, direction: 'forward', fromPort: text(step.fromPort) ? step.fromPort : '',
           toPort: text(step.toPort) ? step.toPort : '', evidence: step.evidence }]
@@ -338,5 +345,49 @@ export function observerPath(payload: Value, scope: Value) {
     })
     return sections.length ? [{ complete: false, sections }] : []
   })
-  if (candidates.length) return { candidates, devices: [], firewall_ids: [], gaps: [] }
+  if (!candidates.length) return
+  // Expose only explicit asset references, never a topology label parsed as an address.
+  const members = new Map<string, Value>()
+  for (const candidate of candidates) for (const section of candidate.sections) for (const step of section.steps) {
+    for (const end of [step.from, step.to]) {
+      const id = /^asset:([1-9]\d*)$/u.exec(end.id)?.[1]
+      if (id && !end.ip && Number.isSafeInteger(Number(id))) members.set(id, { ...end, id })
+    }
+  }
+  return { candidates, devices: [...members.values()], firewall_ids: [], gaps: [] }
+}
+
+// The graph describes a configured IP route. It does not prove delivery of a
+// heartbeat, or supply an interface state without an independent observation.
+export function collectionRoute(reply: Value, source: Value, target: Value) {
+  const diagnosis = reply?.diagnosis
+  if (!diagnosis || !Array.isArray(reply.routeOnlyPath) || !reply.routeOnlyPath.length || reply.routeOnlyPath.length > 12
+    || !Array.isArray(reply.edges) || diagnosis.sourceIp !== source.ip || diagnosis.targetIp !== target.ip
+    || [reply, diagnosis].some(row => !usable(row) || invalidSegment(row) || candidateOnly(row)
+      || row.srcIp && row.srcIp !== source.ip || row.dstIp && row.dstIp !== target.ip
+      || row.viaSrcIp && row.viaSrcIp !== source.ip || row.viaDstIp && row.viaDstIp !== target.ip)) return
+  const endpoint = (asset: Value) => ({ id: 'asset:' + asset.assetId, ip: asset.ip, name: asset.hostname || asset.ip })
+  const devices = []
+  for (const hop of reply.routeOnlyPath) {
+    const id = String(hop?.deviceId ?? hop?.id ?? '')
+    if (!hop || !usable(hop) || invalidSegment(hop) || candidateOnly(hop) || !/^[1-9]\d*$/u.test(id) || !Number.isSafeInteger(Number(id)) || hop.assetId != null && String(hop.assetId) !== id
+      || [source.assetId, target.assetId].includes(Number(id)) || isIP(hop.ip ?? '') !== 4
+      || hop.managementIp && hop.managementIp !== hop.ip || hop.deviceIp && hop.deviceIp !== hop.ip) return
+    devices.push({ id, ip: hop.ip, name: text(hop.name) ? hop.name : hop.ip })
+  }
+  const nodes = [endpoint(source), ...devices, endpoint(target)]
+  if (new Set(nodes.map(n => n.id)).size !== nodes.length || new Set(nodes.map(n => n.ip)).size !== nodes.length) return
+  const bind = (node: Value, port: unknown, index: number) => ({ ...node,
+    ...(text(port) && { interface: port }), ...(Number.isSafeInteger(index) && index > 0 && { ifIndex: index }) })
+  const link_checks = []
+  for (let i = 1; i < nodes.length; i++) {
+    const a = nodes[i - 1], b = nodes[i]
+    const edges = reply.edges.filter((e: Value) => String(e?.source ?? e?.from) === a.id && String(e?.target ?? e?.to) === b.id)
+    const e = edges[0]
+    if (edges.length !== 1 || !usable(e) || invalidSegment(e) || candidateOnly(e) || e.direction && e.direction !== 'forward' || e.ip && e.ip !== a.ip
+      || e.binding_conflict || e.interface && e.interface !== e.fromPort) return
+    link_checks.push({ object: a.name + ' → ' + b.name, direction: 'forward', status: 'unknown',
+      from: bind(a, e.fromPort, e.ifIndex), to: bind(b, e.toPort, e.peerIfIndex) })
+  }
+  return { business_path: { complete: true, nodes, devices, status: 'unknown' }, link_checks }
 }

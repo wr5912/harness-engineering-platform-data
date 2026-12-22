@@ -6,7 +6,7 @@ import { unpack, rows, type Soc } from '@harness-platform/security-operations/ac
 import { faultReportArtifacts } from './generated/fault-report/index.mjs'
 import { buildConclusion } from '@harness-platform/security-operations/reports/conclusion.ts'
 import { diagnosticTime, candidateStates } from '@harness-platform/security-operations/diagnostic-context.ts'
-import { assessDevice, bindingCondition, candidateRules, databaseTime, deviceAtoms, deviceEvents, disabledPlugins, eventQuery, eventRead, eventReceipt, identityAtom, observerPath, statusSignals, unregisteredEventIp, usable } from './device-evidence.ts'
+import { assessDevice, bindingCondition, candidateRules, databaseTime, deviceAtoms, deviceEvents, disabledPlugins, eventQuery, eventRead, eventReceipt, identityAtom, collectionRoute, observerPath, statusSignals, unregisteredEventIp, usable } from './device-evidence.ts'
 
 type Value = Record<string, any>
 type Context = { runId: string; nodeId: string; signal: AbortSignal; shared: Value; progress(value: Value): void; call<T>(call: () => Promise<T>): Promise<T> }
@@ -368,7 +368,7 @@ export function create(soc: Soc) {
       : { observed_at: latest.observed_at }
     return store(context, check, 'observed', { ...details, atoms, message }, receipts)
   }
-  // A collector is only a plausible origin for pull tasks. Root the lookup in
+  // Polling starts at the collector, heartbeat delivery at the device. Root the lookup in
   // this run's unique binding, then independently verify its inventory record.
   function collector(context: Context) {
     const { scope, facts } = context.shared
@@ -376,9 +376,9 @@ export function create(soc: Soc) {
     const bindings = Object.values<Value>(facts).filter(f => f.check === 'collection-binding')
     const binding = bindings[0], device = binding?.devices?.[0]
     if (bindings.length !== 1 || !device || !verifiedBinding({ id: binding.id, deviceId: device.deviceId }, context)
-      || device.collectionDirection !== 'pull' || !isIP(device.collectorIp ?? '') || !Number.isSafeInteger(device.collectorAssetId)
+      || !['pull', 'push'].includes(device.collectionDirection) || !isIP(device.collectorIp ?? '') || !Number.isSafeInteger(device.collectorAssetId)
       || device.collectorAssetId <= 0 || device.collectorAssetId === scope.asset.assetId || device.collectorIp === scope.asset.ip) return
-    return { ip: device.collectorIp, assetId: device.collectorAssetId }
+    return { ip: device.collectorIp, assetId: device.collectorAssetId, direction: device.collectionDirection }
   }
   const path = async (_value: Value, config: Value, context: Context) => {
     const receipts: Value[] = [], call = reader(soc, config, context, receipts), scope = context.shared.scope
@@ -387,7 +387,7 @@ export function create(soc: Soc) {
     if (origin) {
       try {
         const matches = await locate({ ip: origin.ip }, call)
-        if (matches.length === 1 && matches[0].assetId === origin.assetId) observer = origin
+        if (matches.length === 1 && matches[0].assetId === origin.assetId) observer = { ip: origin.ip, assetId: origin.assetId }
       } catch (error) {
         businessFailure(context, error)
         return store(context, 'configuration-path', 'failed', { message: '核对采集设备身份失败。' + message(error) }, receipts)
@@ -395,15 +395,21 @@ export function create(soc: Soc) {
     }
     if (!verifiedAsset(context) || !observer || observer.ip === scope.asset.ip || observer.assetId === scope.asset.assetId)
       return store(context, 'configuration-path', 'unavailable', { executed: false, gaps: ['没有核实与目标不同的观察点，未查询路径。'] }, receipts)
+    const direction = origin?.direction ?? 'explicit'
+    const [source, target] = direction === 'push' ? [scope.asset, observer] : [observer, scope.asset]
+    const endpoints = { source, target, collection_direction: direction, observer, analysis_scope: 'IP_PAIR_ONLY' }
     try {
-      const reply = data(await call('graph', 'get_graph_path_query', { srcIp: observer.ip, dstIp: scope.asset.ip,
+      const reply = data(await call('graph', 'get_graph_path_query', { srcIp: source.ip, dstIp: target.ip,
         includeNetworkPath: true, includeTrafficEvidence: false }))
-      const candidate_path = observerPath(reply, { ...scope, observer })
-      const message = candidate_path ? 'SOC 查到 ' + candidate_path.candidates.length + ' 条可能经过的路径，尚不能确定请求在哪一段中断。'
+      const candidate_path = observerPath(reply, { observer: source, asset: target })
+      const ordered = collectionRoute(reply, source, target)
+      const path_scope = { source, target, receipt_ids: [receipts.at(-1)!.id] }
+      const message = ordered ? '已查到' + (direction === 'push' ? '心跳上报' : '采集查询') + '方向的配置路径。实际通信情况需要结合接口和收发记录判断。'
+        : candidate_path ? 'SOC 查到 ' + candidate_path.candidates.length + ' 条可能经过的路径，尚不能确定请求在哪一段中断。'
         : 'SOC 没有返回能与这两台设备对应的路径记录。'
-      return store(context, 'configuration-path', 'unknown', { source: observer, target: scope.asset, analysis_scope: 'IP_PAIR_ONLY',
+      return store(context, 'configuration-path', 'unknown', { ...endpoints, path_scope, ...ordered,
         evidence: reply, ...(candidate_path && { candidate_path }), message, gaps: [message] }, receipts)
-    } catch (error: any) { businessFailure(context, error); return store(context, 'configuration-path', 'failed', { ...errorFields(error), gaps: ['路径查询失败不等于无路径'] }, receipts) }
+    } catch (error: any) { businessFailure(context, error); return store(context, 'configuration-path', 'failed', { ...endpoints, ...errorFields(error), gaps: ['路径查询失败不等于无路径'] }, receipts) }
   }
   const workflow = {
      inputSchema,

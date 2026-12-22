@@ -115,3 +115,29 @@ test('16 同设备同位置多条策略不猜顺序，B 冲突不能抹去 C，�
   }
   assert.deepEqual(policy([entry, c, { ...exit, deviceId: 99 }]).atoms, [])
 })
+
+test('同一轮路径查询成功以后，策略查询失败不能抹去可核实的路径及两端身份',async()=>{
+  const wf=create(async (_server,op)=>{
+    if(op==='get_reachability_path_by_ip')return {code:200,data:route}
+    if(op==='get_graph_path_query')return {code:200,data:full}
+    throw Error('策略查询超时')
+  })
+  const config={connections:{graph:'ai-soc-graph'}}
+  const shared=wf.prepare(input,config)
+  shared.assets={source:input.source,target:input.target}
+  const ctx={runId:'r',nodeId:'path',shared,signal:new AbortController().signal,progress(){},call:fn=>fn()}
+  const r=await wf.components.path({},config,ctx)
+  assert.equal(r.status,'partial')
+  assert.equal(r.request_attempts.at(-1).status,'failed')
+  assert.deepEqual(r.path_scope,{source:input.source,target:input.target,receipt_ids:r.request_attempts.slice(0,2).map(x=>x.id)})
+})
+
+test('B7 拓扑边自身标为候选、备用或观察冲突时不得当作正式接口状态',()=>{
+  for (const marker of [{candidate:true},{scope:'candidate'},{observation_conflict:true},{role:'standby'},{non_forwarding:true},{active:false}]){
+    const copy=structuredClone(route)
+    Object.assign(copy.edges[0],marker)
+    const link=pathFacts(copy,input).link_checks[0]
+    assert.equal(link.status,'unknown')
+    assert.ok(link.binding_conflict||link.observation_conflict)
+  }
+})

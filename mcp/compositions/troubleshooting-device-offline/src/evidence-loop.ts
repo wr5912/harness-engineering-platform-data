@@ -25,7 +25,7 @@ export function offlineEvidenceLoop(components:V,reassess:(context:any,fact:V)=>
   configState:{component:'configState',source:'ingest',reason:'核对采集配置',value:65},
   heartbeat:{component:'heartbeat',reason:'核对心跳记录',value:64},
   synchronization:{component:'synchronization',reason:'核对设备状态是否已同步',value:63},
-  path:{component:'unknownPath',source:'graph',reason:'核对观察点到设备的网络路径',value:62},
+  path:{component:'unknownPath',source:'graph',reason:'核对设备与采集节点之间的网络路径',value:62},
   deviceTraffic:{component:'deviceTraffic',source:'event',reason:'查找从这台设备的地址发出的流量',value:61},
   deviceLogs:{component:'deviceLogs',source:'event',reason:'查找这台设备上报的网络日志',value:60},
   alerts:{component:'alerts',source:'detect',reason:'核对同一时段的设备告警',value:59},
@@ -41,7 +41,7 @@ export function offlineEvidenceLoop(components:V,reassess:(context:any,fact:V)=>
   if(name==='alerts')return !!c.shared.scope.history_window
   if(name==='path')return !!c.shared.scope.observer || !c.shared.scope.requested.observer && !c.shared.scope.time.query_window
     && Object.values<V>(c.shared.facts).some(f=>f.check==='collection-binding'&&f.devices?.length===1
-      &&f.devices[0]?.collectionDirection==='pull'&&f.devices[0]?.collectorIp&&f.devices[0]?.collectorAssetId)
+      &&['pull','push'].includes(f.devices[0]?.collectionDirection)&&f.devices[0]?.collectorIp&&f.devices[0]?.collectorAssetId)
   if(name==='heartbeat'||name==='synchronization')return Object.values<V>(c.shared.facts).some(fact=>
     fact.run_id===c.runId&&['soc-state','collection-run-state'].includes(fact.check)&&(name==='heartbeat'
       ?!!fact.heartbeat_observation:fact.atoms?.some((atom:V)=>atom.predicate==='synchronization-state')))

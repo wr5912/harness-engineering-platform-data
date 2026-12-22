@@ -517,12 +517,12 @@ test('SOC 用自身评估时刻判断当前信号，不能把相同信号移给�
   assert.equal(statusSignals(snapshot,scope,receipt).atoms.length,0)
 })
 
-test('从唯一采集任务核实观察点，只对明确主动采集且台账一致的设备查路径',async()=>{
-  for(const [direction,id,expected] of [['pull',1,1],['push',1,0],['pull',8,0],['',1,0]]){
+test('从唯一采集任务核实观察点，按实际轮询和心跳方向查路径，拒绝身份不符的采集点',async()=>{
+  for(const [direction,id,expected] of [['pull',1,1],['push',1,1],['pull',8,0],['',1,0]]){
     const {calls}=await run({devices:[{...binding,collectorIp:observer.ip,collectorAssetId:id,collectionDirection:direction}]})
     const queries=calls.filter(q=>q.operation==='get_graph_path_query')
     assert.equal(queries.length,expected)
-    if(expected)assert.deepEqual([queries[0].args.srcIp,queries[0].args.dstIp],[observer.ip,asset.ip])
+    if(expected)assert.deepEqual([queries[0].args.srcIp,queries[0].args.dstIp],direction==='push'?[asset.ip,observer.ip]:[observer.ip,asset.ip])
   }
 })
 
@@ -540,4 +540,55 @@ test('04 同一回执、同一采集进程和同一时刻的多个任务同时�
   assert.doesNotMatch(await message(peer,{...peer,value:'healthy'}), /同一采集进程/)
   const mixed = await run({runState:task(own,{...stop,processId:'p-8'})})
   assert.notEqual(mixed.cause('collection-interrupted').status, 'confirmed')
+})
+
+test('采集与上报保留请求方向，中间设备仅提供候选身份，不推断端口故障',async()=>{
+  for(const direction of ['pull','push']){
+    const [src,dst]=direction==='push'?[asset,observer]:[observer,asset]
+    const {fact}=await run({devices:[{...binding,collectorIp:observer.ip,collectorAssetId:1,collectionDirection:direction}],
+      change:{get_graph_path_query:()=>({code:200,data:{diagnosis:{sourceIp:src.ip,targetIp:dst.ip},
+        networkPath:{candidates:[{sections:[{steps:[
+          {from:'asset:'+src.assetId,to:'asset:4',evidence:'MAC_LEARNING'},
+          {from:'asset:4',to:'asset:'+dst.assetId,evidence:'MAC_LEARNING'},
+        ]}]}]}}})}})
+    const path=fact('configuration-path')
+    assert.equal(path.collection_direction,direction)
+    assert.equal(path.source.ip,src.ip)
+    assert.equal(path.target.ip,dst.ip)
+    assert.equal(path.candidate_path.candidates[0].sections[0].steps[0].from.ip,src.ip)
+    assert.deepEqual(path.candidate_path.devices.map(x=>x.id),['4'])
+    assert.equal(path.candidate_path.candidates[0].complete,false)
+    assert.deepEqual(path.atoms,[])
+  }
+})
+
+test('离线采集有有序路径时核对每一对接口，不用 IP 对判定某次心跳在其中丢失',async()=>{
+  const route={diagnosis:{sourceIp:observer.ip,targetIp:asset.ip},
+    routeOnlyPath:[{id:2,name:'B',ip:'192.0.2.2'},{id:3,name:'C',ip:'192.0.2.3'}],
+    edges:[{source:'asset:1',target:'2'},{source:'2',target:'3',fromPort:'GE2',toPort:'GE3',ifIndex:2,peerIfIndex:3},
+      {source:'3',target:'asset:7'}]}
+  const get=async data=>(await run({input:{observer},change:{get_graph_path_query:()=>({code:200,data})}})).fact('configuration-path')
+  const path=await get(route)
+  assert.equal(path.business_path?.complete,true)
+  assert.equal(path.link_checks.length,3)
+  assert.equal(path.link_checks[1].from.interface,'GE2')
+  assert.equal(path.link_checks[1].to.ifIndex,3)
+  assert.ok(path.link_checks.every(link=>link.status==='unknown'))
+  for(const bad of [{natApplied:true},{edges:route.edges.slice(1)},{edges:[...route.edges,route.edges[1]]},
+      {diagnosis:{sourceIp:asset.ip,targetIp:observer.ip}},{routeOnlyPath:[route.routeOnlyPath[0],route.routeOnlyPath[0]]}]){
+    assert.ok(!(await get({...route,...bad})).business_path)
+  }
+})
+
+test('B7 候选边、冲突端口、备用链路与未解析地址转换均不能升级为采集路径',async()=>{
+  const {collectionRoute,observerPath}=await import('../src/device-evidence.ts')
+  const route={diagnosis:{sourceIp:observer.ip,targetIp:asset.ip},routeOnlyPath:[{id:2,ip:'192.0.2.2'}],
+    edges:[{source:'asset:1',target:'2'},{source:'2',target:'asset:7'}]}
+  for(const flags of [{candidate:true},{scope:'candidate'},{role:'standby'},{non_forwarding:true},{observation_conflict:true},{active:false}]){
+    assert.equal(collectionRoute({...route,edges:[{...route.edges[0],...flags},route.edges[1]]},observer,asset),undefined)
+  }
+  const step={from:'asset:1',to:'asset:2',evidence:'MAC_LEARNING'}
+  const graph=x=>({diagnosis:route.diagnosis,networkPath:{candidates:[{sections:[{steps:[{...step,...x}]}]}]}})
+  assert.equal(observerPath({...graph({}),natCandidates:[{}]},{observer,asset}),undefined)
+  assert.equal(observerPath(graph({binding_conflict:true}),{observer,asset}),undefined)
 })

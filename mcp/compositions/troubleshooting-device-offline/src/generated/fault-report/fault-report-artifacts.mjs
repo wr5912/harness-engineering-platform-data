@@ -51,7 +51,7 @@ const fields = new Set(`
   conjunction logic field field_name fieldName operator expected actual expected_value actual_value value
   value_type valueType expected_type actual_type outcome explanation matched supported contradicted
   conflict cause status_label business_path businessPath business_paths path_nodes pathNodes nodes edges
-  links candidate_path sections steps fromPort toPort chains fault_chains faultChains correlations common_causes commonCauses topology dispositions
+  links path_scope receipt_ids collection_direction observer candidate_path sections steps fromPort toPort chains fault_chains faultChains correlations common_causes commonCauses topology dispositions
   disposition recovery_records recoveryRecords verifications verification actions action action_status
   advice suggestions records environment details_count normalized_status executionPoint code sourceTime
   source_time sourceTimeZone response_time observed_time execution_time report_generated_at blocked
@@ -134,6 +134,7 @@ export function renderFaultChat(model, render) {
   const visible = { ...compact, report: { ...compact.report,
     items: compact.report.items.map(({ execution_point, source, source_timezone, source_observations, business_result, recorded_at, node_id, candidate_path, gaps, ...item }) => ({
       ...item,
+      ...(item.path_scope && { source }),
       ...(candidate_path && { candidate_path: { candidates: candidate_path.candidates } }),
       ...(Array.isArray(gaps) && { gaps: [...new Set(gaps.map(gap => typeof gap === 'string' ? gap : gap?.reason).filter(Boolean))] }),
     })),
@@ -297,6 +298,7 @@ function presentation(result) {
     request_attempts: records(item.request_attempts).filter(attempt => attempt.status === 'failed'
       || item.check === 'configuration-path' && attempt.status === 'completed').map(attempt => ({
       id: typeof attempt.id === 'string' ? scrub(attempt.id) : undefined,
+      ...(attempt.response_received === true && { response_received: true }),
       status: attempt.status, name: typeof attempt.name === 'string' ? scrub(attempt.name) : undefined,
       error: typeof attempt.error === 'string' ? scrub(attempt.error) : undefined,
       http_status: Number.isInteger(attempt.http_status) ? attempt.http_status : undefined,
