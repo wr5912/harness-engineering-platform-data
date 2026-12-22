@@ -2,7 +2,7 @@
 
 组合登记以 [`../compositions.json`](../compositions.json) 为唯一入口，当前状态由 `hep mcp catalog` 从组合定义计算。各组合的定义、实现、当前发布制品和测试材料保存在对应目录中。
 
-已知 ID 时直接读取 `<id>/composition.json`，按 `publishedVersionId` 定位当前冻结制品。有运行 ID 时查询该次运行及其产物。运行以下命令盘点目录和依赖闭包。
+管理页面和管理助手按编排 ID 从平台查询当前状态及相应源码。宿主从 `<id>/composition.json` 读取登记，以当前发布的 `flowDigest` 定位冻结制品。有运行 ID 时通过平台查询该次运行及其产物。在数据工作树运行以下命令盘点目录和依赖闭包。
 
 ```bash
 node mcp/validate-catalog.mts --json
