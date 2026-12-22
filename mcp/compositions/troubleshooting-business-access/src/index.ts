@@ -1,3 +1,4 @@
+import { preparingAlert } from './alert-ready.ts'
 import { isIP } from 'node:net'
 import { localizedFindings, reconcilePolicyChecks } from './localized-findings.ts'
 import { addressOnlyEvidence, alertWindow, availabilitySide, endpointIdentities, endpointVerificationNeeded, evidenceLoop, identityBlocker, identityBlockedChecks } from './evidence-loop.ts'
@@ -101,7 +102,9 @@ const hostTypes = new Set(['host', 'server'])
 // 仅折叠已有 SOC 类型与归属证据的组件；未知类型、独立设备、同宿主的多台主机不能据此合并。
 const endpointComponentTypes = new Set(['waf'])
 function endpointCandidate(asset: Value) {
-  return { assetId: asset.assetId, ip: asset.ip, hostname: typeof asset.hostname === 'string' ? asset.hostname : null,
+  const network = object(asset.network) && Object.fromEntries(['vlan','gateway','accessDeviceId','policyDomain','egressId','natDomain']
+    .filter(key => typeof asset.network[key] === 'string' || Number.isSafeInteger(asset.network[key])).map(key => [key,asset.network[key]]))
+  return { ...(network && {network}), assetId: asset.assetId, ip: asset.ip, hostname: typeof asset.hostname === 'string' ? asset.hostname : null,
     assetType: typeof asset.assetType === 'string' ? asset.assetType : null, hostAssetId: assetId(asset.hostAssetId) ? asset.hostAssetId : null,
     selector: { ip: asset.ip, assetId: asset.assetId } }
 }
@@ -263,7 +266,7 @@ function report(input: Value, context: Context, terminal: string) {
 const artifacts = faultReportArtifacts
 
 export function create(soc: Soc) {
-  async function read(alias: string, operation: string, args: Value, config: Value, context: Context, receipts: Value[], receiptOffset = 0) {
+  async function read(alias: string, operation: string, args: Value, config: Value, context: Context, receipts: Value[], receiptOffset = 0, attempt = 0): Promise<Value> {
     const serverId = config.connections[alias], started_at = new Date().toISOString()
     const id = `${context.nodeId}:round:${context.shared.diagnostic_loop?.round ?? 0}:receipt:${receiptOffset + receipts.length + 1}`
     let raw: any, attempted = false
@@ -297,6 +300,14 @@ export function create(soc: Soc) {
     } catch (error: any) {
       if (error?.persistenceFailure) throw error
       context.signal.throwIfAborted()
+      const pending = preparingAlert(operation, raw, attempt)
+      if (pending && context.shared.request_count < policy.request_limit) {
+        receipts.push({ id, serverId, operation, attempted, response_received: true, arguments: args, started_at,
+          finished_at: new Date().toISOString(), raw: redact(raw), preparing: true, retry_after_ms: pending.delay })
+        recordProgress(context, { status: 'running', result: { kind: 'fault-evidence', items: [], raw_receipts: receipts } })
+        await pending.wait(context.signal)
+        return read(alias, operation, args, config, context, receipts, receiptOffset, attempt + 1)
+      }
       const httpStatus = (raw ?? error.receipt)?._meta?.['io.deepseek.dsh/openapi-response']?.status
       const mcpStatus = error.status ?? error.statusCode
       let upstream = raw?.structuredContent ?? raw
@@ -395,7 +406,16 @@ export function create(soc: Soc) {
       return save('not_checked', 'BINDING_UNAVAILABLE', '本版本未绑定已核 SOC 事件/资产来源连接，未读取目标 TCP 记录。')
     }
     // 与 Run 的既有尝试登记独立防重；同一冻结范围未知执行不得重发。三个请求共同计入原预算。
-    const previous = Object.values<Value>(context.shared.receipts).some(r => r.operation === targetConnectionRead.operation && r.attempted)
+    const previous = Object.values<Value>(context.shared.receipts).some(r => {
+      if (r.operation !== targetConnectionRead.operation || !r.attempted) return false
+      // A prior firewall search observes a different device. Unknown legacy attempts stay protected.
+      const body = r.arguments?.body, observers = body?.filters?.['ocsf.device.ip']
+      if (Array.isArray(observers) && observers.length === 1 && isIP(observers[0]) && observers[0] !== plan.target.ip) return false
+      if (!body?.filters || !Number.isFinite(body.from) || !Number.isFinite(body.to)) return true
+      const current = plan.args.body
+      return body.from === current.from && body.to === current.to && body.classUid === current.classUid
+        && Object.keys(current.filters).every(key => JSON.stringify(body.filters[key]) === JSON.stringify(current.filters[key]))
+    })
     if (previous || context.shared.diagnostic_loop?.staged?.some((row: Value) => row.fact.check === targetConnectionCheck)) {
       return save('not_checked', 'ALREADY_ATTEMPTED', '同次排查已尝试目标侧检查，不自动重发。')
     }
@@ -862,7 +882,7 @@ export function create(soc: Soc) {
           const summary = evidenceSummary({ check: input.check, payload: reply.data })
           const endpoint = context.shared.assets.target ?? frozen.target
           const facts: Value = input.check === 'portEvidence' ? portFacts(reply.data, { ...frozen, target: endpoint }, atoms)
-            : input.check === 'policyEvidence' ? flowFacts(reply.data, frozen)
+            : input.check === 'policyEvidence' ? flowFacts(reply.data, frozen, context.shared.scope.time.query_window ?? initialWindow)
               : input.check === 'pathEvidence' ? candidatePolicyFacts(reply.data, frozen)
                 : { atoms, message: '仅保留现有 SOC 记录，不构成因果确认' }
           if (input.check === 'pathEvidence') {

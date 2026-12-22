@@ -123,7 +123,7 @@ function jsonKey(v: unknown): string {
   return JSON.stringify(v) ?? 'undefined'
 }
 
-export function flowFacts(payload: unknown, input: Value) {
+export function flowFacts(payload: unknown, input: Value, window?: Value) {
   const p = object(payload) ? payload : {}
   if (enumOf(p.status) !== 'AVAILABLE' || unusable(p) || !connectionMatches(p, input)
     || !Array.isArray(p.exact) || !Array.isArray(p.destination) || [...p.exact, ...p.destination].some(log => !object(log))) {
@@ -136,10 +136,21 @@ export function flowFacts(payload: unknown, input: Value) {
   if (p.exact.some((log: Value) => !match(log))) return { observation_mode: SOC_LATEST, atoms: [], message: 'SOC精确流量列表与冻结连接不一致',
     gaps: [gap('精确流量命中项有缺字段或不匹配，不能确认这一查询窗的放行或阻断数量')] }
   const exact = [...p.exact, ...p.destination.filter(match)]
-  const unique = [...new Map<string, Value>(exact.map(log => [jsonKey(log), log])).values()]
+  const matched = [...new Map<string, Value>(exact.map(log => [jsonKey(log), log])).values()]
+  let outside = 0, undated = 0
+  const unique = !window ? matched : matched.filter(log => {
+    const at = log.eventTimeMs
+    if (!Number.isSafeInteger(at) || at <= 0) { undated++; return false }
+    if (at < Date.parse(window.from) || at > Date.parse(window.to)) { outside++; return false }
+    return true
+  })
+  const scope = window ? { observation_window: window, outside_window: outside, undated_count: undated } : {}
+  if (!unique.length && undated) return { ...scope, observation_mode: SOC_LATEST, atoms: [],
+    message: 'SOC 返回了同一连接的记录，但缺少可核对的发生时间，无法判断是否属于本次排查时段。',
+    gaps: [gap('记录缺少发生时间，未计入本次放行或阻断数量')] }
   const passed = unique.filter(log => /^(PASS|PERMIT|ALLOW)$/.test(enumOf(log.action))).length
   const blocked = unique.filter(log => /^(BLOCK|DENY|DROP|REJECT)$/.test(enumOf(log.action))).length
-  return { observation_mode: SOC_LATEST, atoms: [], flow_summary: { count: unique.length, passed_count: passed, failed_count: blocked },
+  return { observation_mode: SOC_LATEST, atoms: [], ...scope, flow_summary: { count: unique.length, passed_count: passed, failed_count: blocked },
     message: unique.length ? `该业务流量记录 ${unique.length} 条：放行 ${passed} 条，阻断 ${blocked} 条` : 'SOC未查到该业务连接的流量记录',
     gaps: [...(passed + blocked < unique.length ? [gap(`${unique.length - passed - blocked}条匹配记录的动作未确认`)] : []),
       gap(unique.length ? '仅是SOC查询窗内该方向、目标服务的流量观察；不是故障会话或源端当前访问实测' : '精确流量记录为空不证明放行、阻断或该访问正常')] }

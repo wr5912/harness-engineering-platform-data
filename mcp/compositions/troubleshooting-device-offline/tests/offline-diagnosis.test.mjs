@@ -6,7 +6,7 @@ globalThis.fetch = () => { throw new Error('离线证据回归禁止网络') }
 const asset = { assetId: 7, ip: '192.0.2.7' }
 const observer = { assetId: 1, ip: '192.0.2.1' }
 const binding = { assetId: 7, deviceId: 'dev-7' }
-const config = { connections: { master: 'master', graph: 'graph', detect: 'detect', ingest: 'ingest', event: 'ai-soc-event' } }
+const config = { connections: { master: 'ai-soc-master', graph: 'graph', detect: 'detect', ingest: 'ingest', event: 'ai-soc-event' } }
 const now = new Date(Date.now() - 5_000).toISOString()
 const observed = (predicate, value, more = {}) => ({
   predicate, value, objectId: 'asset:7', sourceId: 'test-inventory', validity: 'VALID', applicability: 'applicable', observedAt: now, ...more,
@@ -24,6 +24,7 @@ async function run({ status = [], signals = [signal], runState = task(), input =
     }
     const replies = {
       get_soc_asset_by_asset_id: { ...asset, online: false, stateEvidence: { signals }, evidence: { items: status } },
+      get_soc_asset_source_records: [],
       get_soc_asset_collection_capability: { assetId: asset.assetId, groups: [] },
       get_ingest_devices_by_asset_by_asset_id: devices,
       get_admin_ingest_devices_run_state: runState,
@@ -471,4 +472,72 @@ test('04 回执外层标记过期或不完整，内层的停服记录不能确�
     assert.ok(ops.includes('get_admin_ingest_devices_plugin_configs'))
     assert.deepEqual(result.root_causes, [])
   }
+})
+
+test('告警准备中只跟进原查询，保留过程，最终空快照按完成计', async () => {
+  const reqs = []
+  const {fact} = await run({change:{list_detect_alert: ({req}) => {
+    reqs.push(req)
+    return reqs.length===1 ? {code:500,errorCode:'ALERT_QUERY_PREPARING',data:{retryAfterMs:1}}
+      : {code:200,data:{snapshotId:'ready',totalGroups:0,totalAlerts:0,truncated:false,groups:[]}}
+  }}})
+  assert.equal(reqs.length,2)
+  assert.deepEqual(reqs[0],reqs[1])
+  assert.equal(fact('alerts').execution_status,'completed')
+  assert.equal(fact('alerts').raw_receipt_refs.length,2)
+})
+
+test('告警准备有次数上限，明确被拒不重试，其他诊断继续', async () => {
+  for (const code of [500,403]) {
+    const {ops,fact} = await run({change:{list_detect_alert:()=>({code,errorCode:'ALERT_QUERY_PREPARING',data:{retryAfterMs:1}})}})
+    assert.equal(ops.filter(t=>t==='list_detect_alert').length,code===500?3:1)
+    assert.equal(fact('alerts').execution_status,'failed')
+    assert.ok(ops.includes('search_event_evidence'))
+  }
+})
+
+test('采集能力为空时继续按已核资产查来源，保留同一设备的可公开信息', async () => {
+  const {fact,ops}=await run({change:{get_soc_asset_source_records:()=>({code:200,data:[
+    {assetId:7,source:'edr_agent',sourceRef:'hidden',lastSyncAt:now},{assetId:8,source:'other'}]})}})
+  assert.ok(ops.includes('get_soc_asset_source_records'))
+  assert.deepEqual(fact('collection-capability').asset_sources.map(s=>s.source),['edr_agent'])
+  assert.ok(!JSON.stringify(fact('collection-capability').asset_sources).includes('hidden'))
+})
+
+test('SOC 用自身评估时刻判断当前信号，不能把相同信号移给历史时段',async()=>{
+  const observation={source:'PROBE_OR_COLLECTION_CONFIRMATION',outcome:'unreachable',validity:'CURRENT',supportsOnline:false,
+    observedAt:'2026-01-01T09:58:00',validUntil:'2026-01-01T10:02:00'}
+  const {statusSignals}=await import('../src/device-evidence.ts')
+  const snapshot={stateEvidence:{timeBasis:'DATABASE_LOCAL',evaluatedAt:'2026-01-01T10:00:00',signals:[observation]}}
+  const receipt={id:'e1',received_at:'2026-01-01T02:00:00Z'}
+  const scope={asset,time:{},history_window:{from:'2026-01-01T01:50:00Z',to:receipt.received_at}}
+  assert.equal(statusSignals(snapshot,scope,receipt).current_observation?.observedAt,observation.observedAt)
+  assert.equal(statusSignals(snapshot,{...scope,time:{query_window:scope.history_window}},receipt).atoms.length,0)
+  snapshot.stateEvidence.evaluatedAt='2026-01-01T10:03:00'
+  assert.equal(statusSignals(snapshot,scope,receipt).atoms.length,0)
+})
+
+test('从唯一采集任务核实观察点，只对明确主动采集且台账一致的设备查路径',async()=>{
+  for(const [direction,id,expected] of [['pull',1,1],['push',1,0],['pull',8,0],['',1,0]]){
+    const {calls}=await run({devices:[{...binding,collectorIp:observer.ip,collectorAssetId:id,collectionDirection:direction}]})
+    const queries=calls.filter(q=>q.operation==='get_graph_path_query')
+    assert.equal(queries.length,expected)
+    if(expected)assert.deepEqual([queries[0].args.srcIp,queries[0].args.dstIp],[observer.ip,asset.ip])
+  }
+})
+
+test('04 同一回执、同一采集进程和同一时刻的多个任务同时中断，才说明共同影响', async () => {
+  const process = {collectorId:'c-1', processId:'p-7', taskId:'t-7'}
+  const own = observed('collection-state','interrupted',process)
+  const stop = observed('collection-service-state','stopped',process)
+  const peer = {...own, objectId:'asset:8', taskId:'t-8'}
+  const message = async (...rows) => (await run({runState:task(own,stop,...rows)})).cause('collection-interrupted').message
+  assert.match(await message(peer), /同一采集进程.*2 台设备/)
+  for (const changes of [{processId:'p-8'},{collectorId:'c-2'},{taskId:'t-7'},{taskId:null},
+    {sourceId:'other'},{validity:'EXPIRED'},{observedAt:new Date(Date.parse(now)-1000).toISOString()}]) {
+    assert.doesNotMatch(await message({...peer,...changes}), /同一采集进程/)
+  }
+  assert.doesNotMatch(await message(peer,{...peer,value:'healthy'}), /同一采集进程/)
+  const mixed = await run({runState:task(own,{...stop,processId:'p-8'})})
+  assert.notEqual(mixed.cause('collection-interrupted').status, 'confirmed')
 })

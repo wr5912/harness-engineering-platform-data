@@ -39,7 +39,9 @@ export function offlineEvidenceLoop(components:V,reassess:(context:any,fact:V)=>
     &&!!(c.shared.scope.asset||unregisteredEventIp(c))
   if(!c.shared.scope.asset)return false
   if(name==='alerts')return !!c.shared.scope.history_window
-  if(name==='path')return !!c.shared.scope.observer
+  if(name==='path')return !!c.shared.scope.observer || !c.shared.scope.requested.observer && !c.shared.scope.time.query_window
+    && Object.values<V>(c.shared.facts).some(f=>f.check==='collection-binding'&&f.devices?.length===1
+      &&f.devices[0]?.collectionDirection==='pull'&&f.devices[0]?.collectorIp&&f.devices[0]?.collectorAssetId)
   if(name==='heartbeat'||name==='synchronization')return Object.values<V>(c.shared.facts).some(fact=>
     fact.run_id===c.runId&&['soc-state','collection-run-state'].includes(fact.check)&&(name==='heartbeat'
       ?!!fact.heartbeat_observation:fact.atoms?.some((atom:V)=>atom.predicate==='synchronization-state')))

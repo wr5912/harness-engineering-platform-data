@@ -50,6 +50,29 @@ function inWindow(value: string, scope: Value, receipt: Value) {
   return timed(value) && Date.parse(value) >= Date.parse(window.from) && Date.parse(value) <= end && Date.parse(value) <= Date.parse(receipt.received_at)
 }
 
+// Count only tasks explicitly tied to the same stopped collector in this receipt.
+// Other devices must not contribute atoms to the device being diagnosed.
+function affectedDevices(items: Value[], stop: Value) {
+  if (!text(stop.collectorId) || !text(stop.processId) || !text(stop.taskId)) return
+  const affected = new Set<string>()
+  const conflicts = new Set<string>()
+  const tasks = new Map<string, string>()
+  for (const row of items) {
+    if (row?.collectorId !== stop.collectorId || row.processId !== stop.processId || row.sourceId !== stop.sourceId
+      || row.validity !== 'VALID' || row.applicability !== 'applicable' || !timed(row.observedAt)
+      || !/^asset:[1-9][0-9]*$/u.test(row.objectId) || Date.parse(row.observedAt) < Date.parse(stop.observedAt)) continue
+    if (row.predicate === 'collection-service-state' && row.value !== 'stopped') return
+    if (row.predicate !== 'collection-state') continue
+    if (row.value !== 'interrupted') { conflicts.add(row.objectId); continue }
+    if (Date.parse(row.observedAt) !== Date.parse(stop.observedAt) || !text(row.taskId)) continue
+    if (tasks.has(row.taskId) && tasks.get(row.taskId) !== row.objectId) return
+    tasks.set(row.taskId, row.objectId)
+    affected.add(row.objectId)
+  }
+  for (const id of conflicts) affected.delete(id)
+  if (tasks.get(stop.taskId) === stop.objectId && affected.has(stop.objectId) && affected.size > 1) return affected.size
+}
+
 // 只消费现有 evidence.items 合同。可选字段必须在真实回执中给出，不从状态字符串或查询错误猜测。
 export function deviceAtoms(payload: Value, source: keyof typeof sourcePredicates, scope: Value, receipt: Value) {
   // 查询成功返回的任务失败状态，与查询接口失败是两件事。
@@ -58,6 +81,7 @@ export function deviceAtoms(payload: Value, source: keyof typeof sourcePredicate
   const objectId = 'asset:' + scope.asset.assetId
   const items = payload.evidence?.items ?? payload.items
   const atoms = normalizeDiagnosticAtoms(payload, { objectId, sourceId: receipt.serverId, receiptId: receipt.id })
+  const impacts = new Map<string, number | undefined>()
   return atoms.flatMap((atom: Value) => {
     const item = items[Number(atom.id.split(':').at(-1))]
     if (!sourcePredicates[source].has(atom.predicate) || !inWindow(atom.observed_at, scope, receipt) || !text(atom.value)) return []
@@ -66,7 +90,15 @@ export function deviceAtoms(payload: Value, source: keyof typeof sourcePredicate
       && (item.ip !== scope.asset.ip || !text(item.interfaceName))) return []
     if (atom.predicate === 'interface-change' && !text(item.eventId)) return []
     const predicate = atom.predicate === 'target-management-state' ? 'management-state' : atom.predicate
-    return [{ ...atom, predicate, ...(text(item.interfaceName) && { interface_name: item.interfaceName }),
+    const task = source === 'task' ? [item.collectorId, item.processId, item.taskId] : []
+    if (task.some(value => value != null && !text(value))) return []
+    const binding = JSON.stringify(task)
+    if (source === 'task' && predicate === 'collection-service-state' && atom.value === 'stopped') {
+      const group = JSON.stringify([binding, atom.source_id, atom.observed_at])
+      if (!impacts.has(group)) impacts.set(group, affectedDevices(items, item))
+      atom.affected_devices = impacts.get(group) ?? null
+    }
+    return [{ ...atom, predicate, ...(source === 'task' && { task_binding: binding }), ...(text(item.interfaceName) && { interface_name: item.interfaceName }),
       ...(text(item.eventId) && { event_id: item.eventId }) }]
   })
 }
@@ -95,13 +127,21 @@ export function statusSignals(payload: Value, scope: Value, receipt: Value) {
   const local = state.timeBasis === 'DATABASE_LOCAL'
   // 同一 SOC 时钟内比较先后，原始时间按原样保存，不把查询时刻当成心跳。
   const instant = (value: string) => local && databaseTime(value) ? value + 'Z' : value
+  // CURRENT and validUntil use the database's own clock. Never infer a timezone
+  // from the gap between the collector and the machine running this workflow.
+  const localNow = local && !scope.time.query_window && databaseTime(state.evaluatedAt) ? Date.parse(instant(state.evaluatedAt)) : NaN
+  const relevant = (signal: Value) => {
+    if (!Number.isFinite(localNow) || signal.validity !== 'CURRENT') return inWindow(instant(signal.observedAt), scope, receipt)
+    const observed = Date.parse(instant(signal.observedAt))
+    return databaseTime(signal.observedAt) && observed <= localNow && localNow - observed <= 600_000
+  }
   const ordered = (a: Value, b: Value) => Date.parse(instant(b.observedAt)) - Date.parse(instant(a.observedAt))
   const heartbeats = signals.filter(signal => ['soc-heartbeat', 'AGENT_HEARTBEAT'].includes(signal.source)
     && ['CURRENT', 'VALID', 'EXPIRED'].includes(signal.validity) && timed(instant(signal.observedAt))
-    && (signal.validity !== 'EXPIRED' || scope.time.query_window ? inWindow(instant(signal.observedAt), scope, receipt)
+    && (signal.validity !== 'EXPIRED' || scope.time.query_window ? relevant(signal)
       : Date.parse(instant(signal.observedAt)) <= Date.parse(receipt.received_at)))
   const observations = signals.filter(signal => {
-    if (!text(signal.source) || typeof signal.supportsOnline !== 'boolean' || !inWindow(instant(signal.observedAt), scope, receipt)) return false
+    if (!text(signal.source) || typeof signal.supportsOnline !== 'boolean' || !relevant(signal)) return false
     if (signal.validity === 'VALID') return true
     if (signal.validity !== 'CURRENT') return false
     const times = [signal.observedAt, state.evaluatedAt, signal.validUntil]
@@ -132,7 +172,7 @@ export function identityAtom(count: number, assetId: number | undefined, receipt
     observed_at: receipt.received_at, applicability: 'applicable', result: 'observed', provenance_verified: true }]
 }
 
-const key = (atom: Value) => JSON.stringify([atom.receipt_id, atom.source_id, atom.interface_name, Date.parse(atom.observed_at)])
+const key = (atom: Value) => JSON.stringify([atom.receipt_id, atom.source_id, atom.interface_name, atom.task_binding, Date.parse(atom.observed_at)])
 const pair = (atom: Value, criterion: Criterion) => atom.predicate === criterion.predicate && atom.value === criterion.value
 function proof(rule: Rule, atoms: Value[]) {
   const choices = [rule.confirm]
@@ -191,7 +231,9 @@ export function assessDevice(facts: Value[], objectId: string) {
     }
     const relevant = new Set([...result.support_evidence_ids, ...result.confirmation_evidence_ids, ...result.refutation_evidence_ids, ...result.conflicts])
     const evidence_ids = facts.filter(fact => fact.atoms?.some((atom: Value) => relevant.has(atom.id))).map(fact => fact.id)
+    const impacted = found?.criteria === stoppedService && found.group.find(row => row.affected_devices)?.affected_devices
     const message = result.status === 'confirmed' && found ? confirmedMessage(rule.id, found.first, confirmed)
+      + (impacted ? '同一采集进程负责的 ' + impacted + ' 台设备在同一时间中断了采集。' : '')
       : result.status === 'conflict' ? '同一设备的记录不一致，需要核对记录来源和时间。'
       : result.status === 'supported' ? '查到了异常记录，还不能确定原因。'
       : result.status === 'refuted' ? '查到的记录与这个原因不符。' : '没有足够的记录判断这一项。'

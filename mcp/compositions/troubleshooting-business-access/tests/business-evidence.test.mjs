@@ -232,3 +232,14 @@ test('建议绑定同 Run 的设备行和路径来源，不因 IP 相同混入�
   assert.deepEqual(followupRecommendations[0].evidenceRefs, [path.id, route.id])
   assert.equal(rootCause.statusCode, 'UNKNOWN')
 })
+
+test('历史策略流量按观测时间核对，窗外拒绝和缺时间记录不算当前命中', () => {
+  const window = { from:'2026-12-22T00:00:00Z', to:'2026-12-22T00:10:00Z' }
+  const [deny, pass] = logs(['deny', 'pass'])
+  const data = {status:'AVAILABLE',exact:[{...deny,eventTimeMs:Date.parse(window.from)-1}, {...pass,eventTimeMs:Date.parse(window.to)},deny],destination:[]}
+  const result = flowFacts(data, input, window)
+  assert.deepEqual(result.flow_summary, { count:1,passed_count:1,failed_count:0 })
+  assert.equal(result.outside_window,1)
+  assert.equal(result.undated_count,1)
+  assert.equal(flowFacts({...data,exact:[deny]},input,window).flow_summary,undefined)
+})

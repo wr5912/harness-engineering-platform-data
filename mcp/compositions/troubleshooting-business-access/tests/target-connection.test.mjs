@@ -49,7 +49,7 @@ function mcpFailure(status, code, message) {
 }
 function fixture({ request = replay.request, sourceAssetReply = replay.sourceAssetReply, targetAssetReply = replay.targetAssetReply,
   route = incompletePath(), exact = replay.exactPathReply, sourceRecordsReply = replay.sourceRecordsReply, identityReply = replay.identityReply,
-  searchReply = replay.searchReply, portReply = replay.portReply, historicalPath = pathReply, config: runConfig = config } = {}) {
+  searchReply = replay.searchReply, portReply = replay.portReply, historicalPath = pathReply, onAlert, config: runConfig = config } = {}) {
   const calls = [], unexpected = [], signal = new AbortController().signal
   let callDepth = 0
   const rejectCall = (...args) => { unexpected.push(args); throw new Error('替身拒绝未声明的入口或参数') }
@@ -73,7 +73,7 @@ function fixture({ request = replay.request, sourceAssetReply = replay.sourceAss
       case 'ai-soc-graph/get_graph_path_evidence': return historicalPath
       case 'ai-soc-graph/get_reachability_policy_flow_evidence': return { code: 200, data: { status: 'UNAVAILABLE' } }
       case 'ai-soc-graph/get_reachability_route_candidates': return { code: 200, data: { status: 'CANDIDATES', candidates: [] } }
-      case 'ai-soc-detect/list_detect_alert': return { code: 200, data: { groups: [], totalGroups: 0, totalAlerts: 0, truncated: false,
+      case 'ai-soc-detect/list_detect_alert': return onAlert?.(args) ?? { code: 200, data: { groups: [], totalGroups: 0, totalAlerts: 0, truncated: false,
         snapshotId: 'fixture-empty-alerts', asOf: request.to } }
       default: return rejectCall(connection, operation, args)
     }
@@ -350,4 +350,33 @@ test('无显式历史窗、非 TCP 或目标同 IP 多资产时不搜索，不�
     assert.ok(!state.checks.includes('targetConnection'))
     assert.ok(!state.report.items.some(item => item.check === 'targetConnection'))
   })
+})
+
+test('防火墙日志和目标进程日志独立去重，已查过相同目标仍不重发', async () => {
+  const f = fixture({ searchReply: replyWith([]) })
+  await f.invoke('resolve')
+  await f.invoke('path')
+  f.shared.receipts.fw = { operation: searchOp, attempted: true,
+    arguments: { body: { filters: { 'ocsf.device.ip': ['203.0.113.17'], 'ocsf.dst_endpoint.ip': [f.request.target.ip] } } } }
+  const check = () => f.invoke('readonlyEvidence', { check: 'targetConnection' })
+  await check()
+  assert.equal(f.calls.filter(row => row.operation === searchOp).length, 1)
+  const second = await check()
+  assert.equal(second.status_detail, 'ALREADY_ATTEMPTED')
+  assert.equal(f.calls.filter(row => row.operation === searchOp).length, 1)
+})
+
+test('业务访问只重试明确准备中的只读告警快照，保持筛选条件不变', async () => {
+  const queries = []
+  const pending = {code:500,errorCode:'ALERT_QUERY_PREPARING',data:{retryAfterMs:1}}
+  await run({onAlert:args => { queries.push(structuredClone(args)); if (queries.length === 1) return pending }})
+  assert.ok(queries.length >= 2)
+  assert.deepEqual(queries[0],queries[1])
+  const {preparingAlert} = await import('../src/alert-ready.ts')
+  assert.equal(preparingAlert('list_detect_alert',pending,2),undefined)
+  assert.equal(preparingAlert('probe',pending,0),undefined)
+  assert.equal(preparingAlert('list_detect_alert',{...pending,_meta:{'io.deepseek.dsh/openapi-response':{status:500}}},0),undefined)
+  const abort = new AbortController()
+  abort.abort()
+  await assert.rejects(preparingAlert('list_detect_alert',pending,0).wait(abort.signal), {name:'AbortError'})
 })

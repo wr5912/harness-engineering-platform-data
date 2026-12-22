@@ -13,6 +13,7 @@ const hash = (value, encoding = 'hex') => createHash('sha256').update(value).dig
 const secretKey = /password|passwd|token|api.?key|secret|private.?key|credential|authorization|cookie/i
 // 保留现有排故报告投影字段，使迁移后的报告仍读取相同的业务和来源信息。
 const fields = new Set(`
+  observation_window source_query_window outside_window undated_count asset_sources firstSeen lastSeen updateTime
   kind status executionStatus execution_status completeness result_status conclusion business_conclusion
   business_status businessStatus run_id runId id node_id nodeId path check title name label description
   message reason error summary recommendation recommendations next_check recovery terminal
@@ -96,9 +97,14 @@ function shortenNarrative(value, limit, key) {
 
 // Keep the downloadable report independent of the transport budget for the chat card.
 export function renderFaultChat(model, render) {
+  // Leave space for observations appended after the initial SOC report.
+  // Fall back to the hard cap before dropping any diagnostic fields.
+  let fitsHardLimit
   const withinBudget = value => {
     const html = render(value)
-    return Buffer.byteLength(html) <= chatLimit ? html : undefined
+    const bytes = Buffer.byteLength(html)
+    if (bytes <= chatLimit) fitsHardLimit ??= html
+    return bytes <= chatLimit - 8192 ? html : undefined
   }
   const full = withinBudget(model)
   if (full) return full
@@ -117,6 +123,7 @@ export function renderFaultChat(model, render) {
     if (html) return html
   }
 
+  if (fitsHardLimit) return fitsHardLimit
   const omitted = withExcerpts(0)
   const { evidenceRefs, recommendationLifecycle, partialFailures, ...conclusion } = omitted.report.unified_conclusion ?? {}
   const compact = { ...omitted, report: { ...omitted.report, unified_conclusion: conclusion } }
@@ -175,10 +182,12 @@ export function renderFaultChat(model, render) {
   }
   const accepted = withinBudget(compactTools)
   if (accepted) return accepted
+  if (fitsHardLimit) return fitsHardLimit
   for (const limit of [768, 256, 96]) {
     const html = withinBudget(shortenNarrative(compactTools, limit))
     if (html) return html
   }
+  return fitsHardLimit
 }
 
 function safeText(value) {
