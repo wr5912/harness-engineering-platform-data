@@ -3819,6 +3819,40 @@
         "flowDigest": "9c4997f1eb227bc3f80ef77811adbcde8d0d4aaccdb5f0828daab6f4cf262c7e"
       },
       "implementationDigest": "b97dda089f3125bac3068536d4ee4dbf58994cca24a85b865709c9bbfe3d5ab4"
+    },
+    {
+      "versionId": "17cdf62576509b8c02ca622ba574191e4832842cb63af3748619407e08a72cbe",
+      "publishedAt": "2026-12-22T04:03:53.465Z",
+      "config": {
+        "toolName": "diagnose_business_access",
+        "title": "业务访问故障排查",
+        "description": "按冻结连接读取 SOC 状态、端口、路径和策略。路径设备的策略数据不足时读取适用的设备快照，区分规则配置和实际拒绝记录。",
+        "connectionId": "platform-compositions",
+        "readonly": true,
+        "implementation": "8637135a5fce942bebf39f1025276107e2ac0a1a8b0ac387d80d1b1d7de46d89",
+        "workflow": "troubleshooting-business-access",
+        "connections": {
+          "detect": "ai-soc-detect",
+          "graph": "ai-soc-graph",
+          "master": "ai-soc-master",
+          "event": "ai-soc-event",
+          "response": "ai-soc-response",
+          "ingest": "ai-soc-ingest"
+        },
+        "options": {
+          "lookupRecent": true,
+          "fixedDependencies": [
+            {
+              "compositionId": "troubleshooting-device-offline",
+              "versionId": "3d57e250e4decf80352273e80c0b9f5bd467b76d9b0362ddc55ad4beed533ff5"
+            }
+          ]
+        },
+        "kind": "workflow",
+        "engine": "lfx",
+        "flowDigest": "3e7b30c30a0272874d4c17dafb94910c1e541ee0b27e481362b672769b9f8d69"
+      },
+      "implementationDigest": "8637135a5fce942bebf39f1025276107e2ac0a1a8b0ac387d80d1b1d7de46d89"
     }
   ],
   "published": {
@@ -3827,7 +3861,7 @@
     "description": "按冻结连接读取 SOC 状态、端口、路径和策略。路径设备的策略数据不足时读取适用的设备快照，区分规则配置和实际拒绝记录。",
     "connectionId": "platform-compositions",
     "readonly": true,
-    "implementation": "b97dda089f3125bac3068536d4ee4dbf58994cca24a85b865709c9bbfe3d5ab4",
+    "implementation": "8637135a5fce942bebf39f1025276107e2ac0a1a8b0ac387d80d1b1d7de46d89",
     "workflow": "troubleshooting-business-access",
     "connections": {
       "detect": "ai-soc-detect",
@@ -3842,14 +3876,14 @@
       "fixedDependencies": [
         {
           "compositionId": "troubleshooting-device-offline",
-          "versionId": "698f28872dc87cdcd8dd4f0abc27028c13a4d06c65b150c6242aef9b2d480485"
+          "versionId": "3d57e250e4decf80352273e80c0b9f5bd467b76d9b0362ddc55ad4beed533ff5"
         }
       ]
     },
     "kind": "workflow",
     "engine": "lfx",
-    "flowDigest": "9c4997f1eb227bc3f80ef77811adbcde8d0d4aaccdb5f0828daab6f4cf262c7e",
-    "publishedAt": "2026-12-22T03:47:25.007Z"
+    "flowDigest": "3e7b30c30a0272874d4c17dafb94910c1e541ee0b27e481362b672769b9f8d69",
+    "publishedAt": "2026-12-22T04:03:53.465Z"
   },
-  "publishedVersionId": "ed3077e2a01e48324f6934f261d89301480685a5c5dedd07e36129bc442421ea"
+  "publishedVersionId": "17cdf62576509b8c02ca622ba574191e4832842cb63af3748619407e08a72cbe"
 }
