@@ -46,8 +46,10 @@ const timed = (value: unknown) => typeof value === 'string' && /T.*(?:Z|[+-]\d{2
 
 function inWindow(value: string, scope: Value, receipt: Value) {
   const window = scope.history_window
-  const end = scope.time.query_window ? Date.parse(window.to) : Date.parse(receipt.received_at)
-  return timed(value) && Date.parse(value) >= Date.parse(window.from) && Date.parse(value) <= end && Date.parse(value) <= Date.parse(receipt.received_at)
+  const at = Date.parse(value)
+  return timed(value) && at >= Date.parse(window.from) && at <= Date.parse(receipt.received_at)
+    && (!scope.time.fault_started_at || at >= Date.parse(scope.time.fault_started_at))
+    && (!scope.time.query_window || at < Date.parse(window.to))
 }
 
 // Count only tasks explicitly tied to the same stopped collector in this receipt.
@@ -58,7 +60,8 @@ function affectedDevices(items: Value[], stop: Value) {
   const conflicts = new Set<string>()
   const tasks = new Map<string, string>()
   for (const row of items) {
-    if (row?.collectorId !== stop.collectorId || row.processId !== stop.processId || row.sourceId !== stop.sourceId
+    if (row?.collectorId !== stop.collectorId || row.processId !== stop.processId || row.sourceId !== stop.sourceId || !usable(row)
+      || row.assetId != null && row.objectId !== 'asset:' + row.assetId
       || row.validity !== 'VALID' || row.applicability !== 'applicable' || !timed(row.observedAt)
       || !/^asset:[1-9][0-9]*$/u.test(row.objectId) || Date.parse(row.observedAt) < Date.parse(stop.observedAt)) continue
     if (row.predicate === 'collection-service-state' && row.value !== 'stopped') return
@@ -73,21 +76,37 @@ function affectedDevices(items: Value[], stop: Value) {
   if (tasks.get(stop.taskId) === stop.objectId && affected.has(stop.objectId) && affected.size > 1) return affected.size
 }
 
+function assetRecords(payload: Value, scope: Value, receipt: Value, assetId: number, ip: string) {
+  const items = payload.evidence?.items ?? payload.items
+  if (!usable(payload.evidence ?? {}) || !Array.isArray(items)) return []
+  const atoms = normalizeDiagnosticAtoms(payload, { objectId: 'asset:' + assetId, sourceId: receipt.serverId, receiptId: receipt.id })
+  return atoms.flatMap((atom: Value) => {
+    const item = items[Number(atom.id.split(':').at(-1))]
+    if (!usable(item) || !inWindow(atom.observed_at, scope, receipt) || !text(atom.value)
+      || item.assetId != null && String(item.assetId) !== String(assetId) || item.ip != null && item.ip !== ip) return []
+    return [{ item, atom }]
+  })
+}
+
+const protectedPort = (item: Value) => item.predicate === 'aggregation-role' && item.value === 'standby'
+  || item.predicate === 'stp-state' && item.value === 'blocking'
+
 // 只消费现有 evidence.items 合同。可选字段必须在真实回执中给出，不从状态字符串或查询错误猜测。
 export function deviceAtoms(payload: Value, source: keyof typeof sourcePredicates, scope: Value, receipt: Value) {
   // 查询成功返回的任务失败状态，与查询接口失败是两件事。
   const envelope = source === 'task' && payload.status === 'FAILED' ? { ...payload, status: undefined } : payload
-  if (!usable(envelope) || !usable(payload.evidence ?? {})) return []
-  const objectId = 'asset:' + scope.asset.assetId
+  if (!usable(envelope)) return []
   const items = payload.evidence?.items ?? payload.items
-  const atoms = normalizeDiagnosticAtoms(payload, { objectId, sourceId: receipt.serverId, receiptId: receipt.id })
+  const records = assetRecords(payload, scope, receipt, scope.asset.assetId, scope.asset.ip)
+  const protectedNames = new Set(records.filter(({ item }) => protectedPort(item) || invalidSegment(item) || candidateOnly(item))
+    .map(({ item }) => item.interfaceName).filter(text))
   const impacts = new Map<string, number | undefined>()
-  return atoms.flatMap((atom: Value) => {
-    const item = items[Number(atom.id.split(':').at(-1))]
-    if (!sourcePredicates[source].has(atom.predicate) || !inWindow(atom.observed_at, scope, receipt) || !text(atom.value)) return []
-    if (item.ip != null && item.ip !== scope.asset.ip) return []
+  return records.flatMap(({ atom, item }) => {
+    if (!sourcePredicates[source].has(atom.predicate)
+      || source === 'task' && item.deviceId != null && item.deviceId !== payload.deviceId) return []
     if (['interface-admin-state', 'interface-change', 'interface-carrier', 'adjacent-link-state'].includes(atom.predicate)
-      && (item.ip !== scope.asset.ip || !text(item.interfaceName))) return []
+      && (item.ip !== scope.asset.ip || !text(item.interfaceName) || protectedNames.has(item.interfaceName)
+        || item.ifIndex != null && (!Number.isSafeInteger(item.ifIndex) || item.ifIndex < 1))) return []
     if (atom.predicate === 'interface-change' && !text(item.eventId)) return []
     const predicate = atom.predicate === 'target-management-state' ? 'management-state' : atom.predicate
     const task = source === 'task' ? [item.collectorId, item.processId, item.taskId] : []
@@ -99,7 +118,7 @@ export function deviceAtoms(payload: Value, source: keyof typeof sourcePredicate
       atom.affected_devices = impacts.get(group) ?? null
     }
     return [{ ...atom, predicate, ...(source === 'task' && { task_binding: binding }), ...(text(item.interfaceName) && { interface_name: item.interfaceName }),
-      ...(text(item.eventId) && { event_id: item.eventId }) }]
+      ...(item.ifIndex != null && { if_index: item.ifIndex }), ...(text(item.eventId) && { event_id: item.eventId }) }]
   })
 }
 
@@ -172,7 +191,7 @@ export function identityAtom(count: number, assetId: number | undefined, receipt
     observed_at: receipt.received_at, applicability: 'applicable', result: 'observed', provenance_verified: true }]
 }
 
-const key = (atom: Value) => JSON.stringify([atom.receipt_id, atom.source_id, atom.interface_name, atom.task_binding, Date.parse(atom.observed_at)])
+const key = (atom: Value) => JSON.stringify([atom.receipt_id, atom.source_id, atom.interface_name, atom.if_index, atom.task_binding, Date.parse(atom.observed_at)])
 const pair = (atom: Value, criterion: Criterion) => atom.predicate === criterion.predicate && atom.value === criterion.value
 function proof(rule: Rule, atoms: Value[]) {
   const choices = [rule.confirm]
@@ -314,7 +333,9 @@ export function deviceEvents(reply: Value, scope: Value, logs: boolean, addressO
 const invalidSegment = (edge: Value) => edge.binding_conflict || edge.observation_conflict
   || edge.active === false || edge.standby === true || edge.non_forwarding === true || /^(standby|backup)$/i.test(edge.role ?? '')
   || edge.natApplied === true || edge.natCandidates?.length || edge.translation_unresolved
-const candidateOnly = (edge: Value) => edge.candidate === true || edge.scope === 'candidate'
+  || /nat_snapshot_pending|nat_publication_incomplete|vip_unresolved/i.test(String(edge.reason ?? ''))
+  || Array.isArray(edge.missingEvidence) && edge.missingEvidence.some((row: Value) => row?.evidenceType === 'nat_snapshot')
+const candidateOnly = (edge: Value) => edge.candidate === true || /^candidate$/i.test(edge.scope ?? '')
 
 export function observerPath(payload: Value, scope: Value) {
   const { observer, asset } = scope
@@ -357,9 +378,51 @@ export function observerPath(payload: Value, scope: Value) {
   return { candidates, devices: [...members.values()], firewall_ids: [], gaps: [] }
 }
 
-// The graph describes a configured IP route. It does not prove delivery of a
-// heartbeat, or supply an interface state without an independent observation.
-export function collectionRoute(reply: Value, source: Value, target: Value) {
+// 采集路径仅有 IP 对。即使两侧同时报告断开，也不能据此认领某次丢失的心跳。
+function observedLink(link: Value, edge: Value, reply: Value, scope: Value, receipt: Value) {
+  const readings = (end: Value, direction: string) => {
+    if (!end.interface) return []
+    const id = Number(end.id.replace(/^asset:/u, ''))
+    return assetRecords(reply, scope, receipt, id, end.ip).flatMap(({ item, atom }) => {
+      if (item.interfaceName !== end.interface || item.ifIndex != null && item.ifIndex !== end.ifIndex
+        || item.direction != null && item.direction !== direction || item.vlan != null && item.vlan !== link.vlan
+        || !(atom.predicate === 'interface-carrier' && ['up', 'down'].includes(atom.value) || protectedPort(item))) return []
+      if (invalidSegment(item) || candidateOnly(item)) { link.binding_conflict = true; return [] }
+      return [{ predicate: atom.predicate, value: atom.value, interface_name: end.interface,
+        observed_at: atom.observed_at, source_id: atom.source_id, evidence_id: atom.id,
+        ...(item.ifIndex && { if_index: item.ifIndex }), ...(item.vlan && { vlan: item.vlan }) }]
+    })
+  }
+  const left = readings(link.from, 'out'), right = readings(link.to, 'in')
+  if (left.length) link.from.observations = left
+  if (right.length) link.to.observations = right
+  if (link.binding_conflict) return
+  const all = [...left, ...right]
+  if (all.some(protectedPort)) {
+    link.non_forwarding = true
+    link.message = '采集路径有备用或生成树保护接口，需要核对实际转发接口。'
+    return
+  }
+  const states = new Set(all.map(row => row.value))
+  const reported = [edge.status, edge.state].map(value => String(value ?? '').toLowerCase())
+  if (states.size > 1 || reported.includes('up') && states.has('down') || reported.includes('down') && states.has('up')) {
+    link.observation_conflict = true
+    link.message = '接口与链路记录不一致，请核对两侧状态和观测时间。'
+    return
+  }
+  if (!states.has('down')) return
+  for (const a of left) {
+    const b = right.find(row => row.evidence_id !== a.evidence_id && Date.parse(row.observed_at) === Date.parse(a.observed_at))
+    if (!b) continue
+    link.status = 'abnormal'
+    link.observed_at = a.observed_at
+    link.evidence_ids = [a.evidence_id, b.evidence_id]
+    link.message = '这段配置路径两端的接口同时报告断开，请检查两侧接口和连接线。'
+    return
+  }
+}
+
+export function collectionRoute(reply: Value, source: Value, target: Value, scope?: Value, receipt?: Value) {
   const diagnosis = reply?.diagnosis
   if (!diagnosis || !Array.isArray(reply.routeOnlyPath) || !reply.routeOnlyPath.length || reply.routeOnlyPath.length > 12
     || !Array.isArray(reply.edges) || diagnosis.sourceIp !== source.ip || diagnosis.targetIp !== target.ip
@@ -385,9 +448,13 @@ export function collectionRoute(reply: Value, source: Value, target: Value) {
     const edges = reply.edges.filter((e: Value) => String(e?.source ?? e?.from) === a.id && String(e?.target ?? e?.to) === b.id)
     const e = edges[0]
     if (edges.length !== 1 || !usable(e) || invalidSegment(e) || candidateOnly(e) || e.direction && e.direction !== 'forward' || e.ip && e.ip !== a.ip
+      || e.from != null && String(e.from) !== a.id || e.to != null && String(e.to) !== b.id
       || e.binding_conflict || e.interface && e.interface !== e.fromPort) return
-    link_checks.push({ object: a.name + ' → ' + b.name, direction: 'forward', status: 'unknown',
-      from: bind(a, e.fromPort, e.ifIndex), to: bind(b, e.toPort, e.peerIfIndex) })
+    const link = { object: a.name + ' → ' + b.name, direction: 'forward', status: 'unknown',
+      ...(Number.isInteger(e.vlan) && e.vlan > 0 && e.vlan < 4095 && { vlan: e.vlan }),
+      from: bind(a, e.fromPort, e.ifIndex), to: bind(b, e.toPort, e.peerIfIndex) }
+    if (scope && receipt) observedLink(link, e, reply, scope, receipt)
+    link_checks.push(link)
   }
   return { business_path: { complete: true, nodes, devices, status: 'unknown' }, link_checks }
 }

@@ -58,7 +58,8 @@ function readFailure(value: Row, layer: Failure['layer']): Failure | null {
   const code = integer(codeValue) ? codeValue : safeText(codeValue)
   const badCode = code !== null && ![0, 200, '0', '200', 'OK', 'SUCCESS'].includes(code)
   const badStatus = /FAIL|ERROR|UNAVAILABLE|FORBIDDEN|UNAUTHORI[ZS]ED|PERMISSION|DENIED|NOT_SUPPORTED|NOT_COLLECTED|TIMEOUT|\b40[13]\b|\b5\d{2}\b/.test(status?.toUpperCase() ?? '')
-  if (!badCode && !badStatus && !value.error && !(value instanceof Error) && value.success !== false && value.ok !== false && value.isError !== true) return null
+  if (!badCode && !badStatus && !value.error && !(value instanceof Error) && value.success !== false && value.ok !== false
+    && value.cached !== true && value.collected !== false && value.isError !== true) return null
   const message = safeText(error.message ?? error.msg ?? value.message ?? value.msg ?? value.reason ?? value.error)
   const traceId = text(error.traceId ?? value.traceId ?? value.requestId)
   return { layer, ...(status ? { status } : {}), ...(code !== null ? { code } : {}), ...(message ? { message } : {}), ...(traceId ? { traceId } : {}) }
@@ -165,6 +166,7 @@ export function projectPathTraffic(payload: unknown, input: PathTrafficInput): P
   const returnedWindow = { startMs: count(traffic.windowStartMs), endMs: count(traffic.windowEndMs) }
   const connectionMatches = !!identity(input.sourceIp) && !!identity(input.targetIp) && port(input.port) !== null && !!upper(input.protocol)
     && (input.sourcePort === undefined || port(input.sourcePort) !== null)
+    && [data, traffic].every(item => [item.sourcePort, item.srcPort].every(value => missing(value) || input.sourcePort === undefined || value === input.sourcePort))
     && data.sourceIp === input.sourceIp && data.targetIp === input.targetIp && data.port === input.port && upper(data.protocol) === upper(input.protocol)
   // 半开窗连用不会重复归属边界事件；不得用上游窗反向填补缺失的冻结输入。
   const windowMatches = probeWindowRequested === true && count(input.windowStartMs) !== null && integer(input.windowEndMs)
@@ -270,7 +272,13 @@ export function mergePathEventDetail(projected: PathTrafficProjection, eventRef:
   const raw = row(row(ocsf.unmapped).opnsense), rawAction = actionOf(raw.action), ruleId = identity(row(ocsf.firewall_rule).uid)
   const times = [source.time, ocsf.time].filter(value => !missing(value)).map(timestamp)
   const observerIp = identity(device.ip)
+  const opposed = [ocsf.action, ocsf.disposition, ocsf.activity_name].some(value => {
+    const action = upper(value)
+    return event.action === 'DENY' && /^(PASS|PERMIT|ALLOW)(ED)?$|^PERMITTED$/.test(action ?? '')
+      || event.action === 'ALLOW' && /^(BLOCK|DENY|DROP|REJECT|BLOCKED|DENIED|DROPPED|REJECTED)$/.test(action ?? '')
+  })
   if (!times.length || !times.every(time => time === event.eventTimeMs) || !observerIp || !event.observerIp || observerIp !== event.observerIp
+    || opposed || data.complete === false || data.truncated === true || source.cached === true || ocsf.cached === true
     || src.ip !== event.srcIp || port(src.port) !== event.srcPort || dst.ip !== event.dstIp || port(dst.port) !== event.dstPort
     || upper(connection.protocol_name) !== event.protocol || rawAction !== event.action
     || event.action === 'UNKNOWN' && upper(raw.action) !== upper(event.reportedAction)

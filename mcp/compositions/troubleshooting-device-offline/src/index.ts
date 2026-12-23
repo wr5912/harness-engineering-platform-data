@@ -20,6 +20,14 @@ export const inputSchema = { type: 'object', additionalProperties: false, requir
 } }
 const timed = (value: unknown): value is string => typeof value === 'string' && /T.*(?:Z|[+-]\d{2}:\d{2})$/i.test(value) && Number.isFinite(Date.parse(value))
 const object = (value: any): value is Value => value !== null && typeof value === 'object' && !Array.isArray(value)
+// Use only the network dimensions needed to compare two observation points.
+function comparisonNetwork(asset: Value) {
+  if (!object(asset.network)) return {}
+  const network = Object.fromEntries(['vlan','gateway','accessDeviceId','policyDomain','egressId','natDomain']
+    .filter(key => typeof asset.network[key] === 'string' || Number.isSafeInteger(asset.network[key]))
+    .map(key => [key,asset.network[key]]))
+  return Object.keys(network).length ? {network} : {}
+}
 function redact(value: any): any {
   if (Array.isArray(value)) return value.map(redact)
   if (!object(value)) return value
@@ -387,7 +395,7 @@ export function create(soc: Soc) {
     if (origin) {
       try {
         const matches = await locate({ ip: origin.ip }, call)
-        if (matches.length === 1 && matches[0].assetId === origin.assetId) observer = { ip: origin.ip, assetId: origin.assetId }
+        if (matches.length === 1 && matches[0].assetId === origin.assetId) observer = { ip: origin.ip, assetId: origin.assetId, ...comparisonNetwork(matches[0]) }
       } catch (error) {
         businessFailure(context, error)
         return store(context, 'configuration-path', 'failed', { message: '核对采集设备身份失败。' + message(error) }, receipts)
@@ -399,10 +407,12 @@ export function create(soc: Soc) {
     const [source, target] = direction === 'push' ? [scope.asset, observer] : [observer, scope.asset]
     const endpoints = { source, target, collection_direction: direction, observer, analysis_scope: 'IP_PAIR_ONLY' }
     try {
-      const reply = data(await call('graph', 'get_graph_path_query', { srcIp: source.ip, dstIp: target.ip,
-        includeNetworkPath: true, includeTrafficEvidence: false }))
+      const response = await call('graph', 'get_graph_path_query', { srcIp: source.ip, dstIp: target.ip,
+        includeNetworkPath: true, includeTrafficEvidence: false })
+      if (!usable(response)) throw new Error('SOC 路径查询结果不完整或已过期。')
+      const reply = data(response)
       const candidate_path = observerPath(reply, { observer: source, asset: target })
-      const ordered = collectionRoute(reply, source, target)
+      const ordered = collectionRoute(reply, source, target, scope, receipts.at(-1))
       const path_scope = { source, target, receipt_ids: [receipts.at(-1)!.id] }
       const message = ordered ? '已查到' + (direction === 'push' ? '心跳上报' : '采集查询') + '方向的配置路径。实际通信情况需要结合接口和收发记录判断。'
         : candidate_path ? 'SOC 查到 ' + candidate_path.candidates.length + ' 条可能经过的路径，尚不能确定请求在哪一段中断。'
@@ -455,8 +465,8 @@ export function create(soc: Soc) {
             }
           }
           if (ready) Object.assign(context.shared.scope, {
-            asset: { assetId: asset[0].assetId, ip: asset[0].ip, assetType: asset[0].assetType ?? input.asset.assetType ?? null, physicalVirtual: asset[0].physicalVirtual ?? input.asset.physicalVirtual ?? 'unknown', managementObject: input.asset.managementObject ?? null, hostAssetId: asset[0].hostAssetId ?? null },
-            observer: observer.length === 1 ? { assetId: observer[0].assetId, ip: observer[0].ip } : null })
+            asset: { ...comparisonNetwork(asset[0]), assetId: asset[0].assetId, ip: asset[0].ip, assetType: asset[0].assetType ?? input.asset.assetType ?? null, physicalVirtual: asset[0].physicalVirtual ?? input.asset.physicalVirtual ?? 'unknown', managementObject: input.asset.managementObject ?? null, hostAssetId: asset[0].hostAssetId ?? null },
+            observer: observer.length === 1 ? { ...comparisonNetwork(observer[0]), assetId: observer[0].assetId, ip: observer[0].ip } : null })
           const result = store(context, 'resolve', ready ? 'observed' : 'unknown', { ready, exact_matches: { asset: asset.length, observer: observer.length }, candidates: redact({ asset, observer }), atoms, gaps }, receipts)
           return { ...result, branch: ready ? 'ready' : 'blocked', ...(ready ? { items: [...OFFLINE_ITEMS] } : {}) }
         } catch (error: any) { businessFailure(context, error); return { ...store(context, 'resolve', 'failed', { ready: false, ...errorFields(error), gaps: ['对象解析失败，未执行依赖检查'] }, receipts), branch: 'blocked' } }

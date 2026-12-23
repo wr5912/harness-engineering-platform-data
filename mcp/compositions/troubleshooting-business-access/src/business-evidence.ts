@@ -1,7 +1,7 @@
 // 只投影本次已读到的 SOC 结果；不发现能力、不发请求、不生成观测时间。
 import { isIP } from 'node:net'
-import { serviceObservation } from './localized-findings.ts'
-import { aclBinding, bindInterfaceRecords, linkEndpoints, logSetting } from './link-evidence.ts'
+import { inFaultWindow, serviceObservation } from './localized-findings.ts'
+import { aclBinding, bindInterfaceRecords, linkEndpoints, logSetting, unbound, unusable } from './link-evidence.ts'
 import { targetConnectionCheck } from './target-connection.ts'
 type Value = Record<string, any>
 type Side = 'source' | 'target'
@@ -20,14 +20,13 @@ const endpointLabel = (ip: string, port: number, protocol: string) => `${ip.incl
 const service = (input: Value) => endpointLabel(input.target.ip, input.port, input.protocol)
 const deviceLabel = (node: Device) => `${node.name || node.id}${node.ip ? `（${node.ip}）` : ''}`
 const gap = (reason: string): Gap => ({ reason })
-const unusable = (p: Value) => !!p.error || p.success === false || p.collected === false || p.complete === false || p.truncated === true
-  || /FAILED|ERROR|UNAVAILABLE|NOT_COLLECTED|CONFLICT|PARTIAL|NOT_SUPPORTED|DENIED/.test(enumOf(p.status))
 const echo = (v: Value, names: string[], expected: unknown) => names.every(name => v[name] === undefined ||
   (typeof v[name] === 'string' || typeof v[name] === 'number') && expected !== undefined && String(v[name]).toLowerCase() === String(expected).toLowerCase())
 const connectionMatches = (v: Value, input: Value) => echo(v, ['srcIp', 'sourceIp'], input.source.ip) && echo(v, ['dstIp', 'targetIp'], input.target.ip)
   && echo(v, ['port', 'dstPort'], input.port) && echo(v, ['protocol'], input.protocol)
+const sourcePortMatches = (v: Value, input: Value) => input.sourcePort === undefined || echo(v, ['sourcePort', 'srcPort'], input.sourcePort)
 const exactDiagnosis = (v: Value, input: Value) => v.sourceIp === input.source.ip && v.targetIp === input.target.ip && v.port === input.port
-  && enumOf(v.protocol) === enumOf(input.protocol) && connectionMatches(v, input)
+  && enumOf(v.protocol) === enumOf(input.protocol) && connectionMatches(v, input) && sourcePortMatches(v, input)
 const latestAtom = (id: string, objectId: string, predicate: string, value: unknown) => ({
   id, object_id: objectId, predicate, value, observed_at: null, observation_mode: SOC_LATEST,
   applicability: 'applicable', result: 'observed', provenance_verified: true,
@@ -82,24 +81,31 @@ export function latestState(which: Side, current: unknown, asset: Value) {
     message: `SOC最新记录：${label} ${asset.ip} ${inconsistent ? '状态记录不一致，待核查' : online === null ? '状态待核查' : online ? '在线' : '离线'}` }
 }
 
-export function portFacts(payload: unknown, input: Value, atoms: readonly Value[] = []) {
+export function portFacts(payload: unknown, input: Value, atoms: readonly Value[] = [], receipt?: Value) {
   const p = object(payload) ? payload : {}, state = enumOf(p.status)
   const matches = echo(p, ['ip'], input.target.ip) && (input.target.assetId === undefined || echo(p, ['assetId', 'targetAssetId'], input.target.assetId))
     && echo(p, ['port'], input.port) && echo(p, ['protocol'], input.protocol)
   const bound = matches && p.ip === input.target.ip && p.port !== undefined && p.protocol !== undefined
-  const usable = object(payload) && matches && !unusable(p)
+  const usable = object(payload) && matches && !unusable(p) && !unusable(p.evidence ?? {})
   const noRecord = usable && bound && state === 'NO_RECORD'
   // 在 NO_RECORD 或错对象回执中看到混入的原子也不判监听；原回执由调用方保留。
-  const checkedAtoms = bound && usable && !['NO_RECORD', 'CLOSED', 'OPEN'].includes(state) ? atoms.filter(atom => atom.object_id === pairId(input)
+  const raw = p.evidence?.items ?? p.items
+  const sameBackend = (atom: Value) => {
+    const row = Array.isArray(raw) && raw[Number(atom.id.split(':').at(-1))]
+    return !row || !unusable(row) && echo(row, ['assetId', 'targetAssetId'], input.target.assetId)
+      && (row.objectId == null || row.objectId === pairId(input)
+        || input.target.assetId != null && row.objectId === 'asset:' + input.target.assetId)
+  }
+  const checkedAtoms = bound && usable && !['NO_RECORD', 'CLOSED', 'OPEN'].includes(state) ? atoms.filter(atom => atom.object_id === pairId(input) && sameBackend(atom)
     && ['listener-state', 'service-state', 'service-exit-reason'].includes(atom.predicate) && atom.applicability === 'applicable'
-    && atom.result === 'observed' && atom.provenance_verified === true && timed(atom.observed_at)) : []
+    && atom.result === 'observed' && atom.provenance_verified === true && inFaultWindow(atom.observed_at, input, receipt?.finished_at)) : []
   const listenerAtoms = checkedAtoms.filter(atom => atom.predicate === 'listener-state')
   // 端口视图没有可核的本机采样来源时，扫描 CLOSED/OPEN 或聚合状态不能替代本机监听观察。
   const reported = bound && usable && state === 'LISTENING' ? 'listening' : null
   const disagreement = new Set([...listenerAtoms.map(atom => atom.value), ...(reported ? [reported] : [])]).size > 1
   const listener = disagreement ? null : reported ?? (listenerAtoms.length ? listenerAtoms[0].value : null)
   const latest = reported && !disagreement ? [latestAtom('target-latest-listener', pairId(input), 'listener-state', reported)] : []
-  const serviceRecord = !disagreement && serviceObservation(input, checkedAtoms, p.evidence?.items ?? p.items)
+  const serviceRecord = !disagreement && serviceObservation(input, checkedAtoms, raw)
   const subject = service(input)
   const message = noRecord ? `SOC暂无 ${subject} 端口记录，待核查监听状态`
     : listener === 'listening' || listener === 'not-listening' ? `SOC记录 ${subject} ${listener === 'listening' ? '已监听' : '未监听'}；不代表该业务连接状态`
@@ -194,7 +200,7 @@ const missingLinkStatus = '有序设备路径不等同于相邻接口链路状�
 export function pathFacts(payload: unknown, input: Value, receipt?: Value) {
   const p = object(payload) ? payload : {}, diagnosis = object(p.diagnosis) ? p.diagnosis : null
   const exact = diagnosis && exactDiagnosis(diagnosis, input)
-  const same = connectionMatches(p, input) && (!diagnosis || exact)
+  const same = connectionMatches(p, input) && sourcePortMatches(p, input) && (!diagnosis || exact)
   const route: unknown[] | null = Array.isArray(p.routeOnlyPath) ? p.routeOnlyPath : null
   const ids = (route ?? []).map(node => deviceId(object(node) ? node.deviceId ?? node.id : node))
   const failed = !object(payload) || unusable(p) || !!diagnosis && unusable(diagnosis)
@@ -207,11 +213,16 @@ export function pathFacts(payload: unknown, input: Value, receipt?: Value) {
   const gaps = same ? uniqueGaps([...gapRecords(diagnosis?.gaps), ...gapRecords(p.gaps)]) : []
   const metadata = [...records(p.nodes), ...records(p.devices), ...records(route)]
   const recordsById = (id: string) => metadata.filter(node => String(node.deviceId ?? node.id ?? node.assetId) === id)
-  const addresses = (id: string) => new Set(recordsById(id).map(node => text(node.ip ?? node.deviceIp ?? node.managementIp)).filter(Boolean))
-  const identityConflict = ids.some(id => addresses(id).size > 1)
-  if (identityConflict) gaps.push(gap('同一台路径设备返回了不同的管理地址，未绑定接口。'))
+  const addresses = (id: string) => new Set(recordsById(id).flatMap(node => [node.ip, node.deviceIp, node.managementIp].map(text).filter(Boolean)))
+  const ips = [input.source.ip, ...ids.flatMap(id => [...addresses(id)]), input.target.ip]
+  const identities = [...ids, ...[input.source, input.target].flatMap(end => end.assetId == null ? [] : [String(end.assetId)])]
+  const identityConflict = new Set(ips).size !== ips.length || new Set(identities).size !== identities.length
+    || ids.some(id => addresses(id).size > 1 || recordsById(id).some(node => unusable(node) || unbound(node)
+      || node.assetId != null && /^\d+$/.test(id) && String(node.assetId) !== id))
+  if (identityConflict) gaps.push(gap('路径设备身份、地址或承载状态不唯一，未绑定接口。'))
   const hasModelGaps = gaps.length > 0
-  const complete = !failed && same && !translated && !translation_unresolved && !identityConflict && route !== null && ids.every(validDeviceId) && new Set(ids).size === ids.length
+  const complete = !failed && same && !unbound(p) && !(diagnosis && unbound(diagnosis)) && !translated && !translation_unresolved
+    && !identityConflict && route !== null && ids.every(validDeviceId)
     && (ids.length > 0 || p.reason === 'l2_same_segment')
   const devices: Device[] = complete ? (ids as string[]).map(id => {
     const n = recordsById(id)[0] ?? {}
@@ -352,11 +363,12 @@ export function policyFacts(payload: unknown, devices: readonly Device[], input:
   scope: 'ordered' | 'candidate' = 'ordered', receipt?: Value) {
   const p = object(payload) ? payload : {}, hops = records(p.hops)
   const ids = devices.map(device => device.id)
-  const usable = object(payload) && !unusable(p) && connectionMatches(p, input) && Array.isArray(p.hops)
+  const usable = object(payload) && !unusable(p) && connectionMatches(p, input) && sourcePortMatches(p, input) && Array.isArray(p.hops)
     && hops.length === p.hops.length && ids.every(validDeviceId) && new Set(ids).size === ids.length
     && hops.every(hop => ids.includes(deviceId(hop.deviceId)))
   const project = (device: Device, hop: Value | null) => {
-    const verified = !!hop && connectionMatches(hop, input) && !unusable(hop)
+    const verified = !!hop && connectionMatches(hop, input) && sourcePortMatches(hop, input) && !unusable(hop)
+      && echo(hop, ['ip', 'deviceIp', 'managementIp'], device.ip) && echo(hop, ['assetId'], device.id)
     const verdict = verified ? enumOf(hop.verdict) : ''
     const binding = aclBinding(verified ? hop : null, device, links, scope)
     const permit = binding.usable && ['PERMIT', 'ALLOW', 'NO_TRANSIT_FILTER'].includes(verdict)

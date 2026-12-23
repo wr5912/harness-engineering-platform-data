@@ -1,6 +1,7 @@
 import { preparingAlert } from './alert-ready.ts'
 import { isIP } from 'node:net'
 import { localizedFindings, reconcilePolicyChecks } from './localized-findings.ts'
+import { unusable } from './link-evidence.ts'
 import { addressOnlyEvidence, alertWindow, availabilitySide, endpointIdentities, endpointVerificationNeeded, evidenceLoop, identityBlocker, identityBlockedChecks } from './evidence-loop.ts'
 import { controlledDiagnosticProposal } from '@harness-platform/security-operations/controlled-diagnostic-proposal.ts'
 import { businessConfirmCriteria, normalizeDiagnosticAtoms } from '@harness-platform/security-operations/diagnostic-atoms.ts'
@@ -156,7 +157,7 @@ function store(context: Context, check: string, status: string, facts: Value, re
   return fact
 }
 function reassess(context: Context, fact: Value) {
-  const all = Object.values<Value>(context.shared.facts)
+  const all = Object.values<Value>(context.shared.facts).filter(item => item.run_id === context.runId)
   const atoms = all.flatMap(item => Array.isArray(item.atoms)
     ? item.atoms.filter((atom: Value) => atom.predicate !== 'verified-path-event') : [])
   const { input, scope, facts } = context.shared
@@ -287,6 +288,10 @@ export function create(soc: Soc) {
         return soc(serverId, operation, args, AbortSignal.any([context.signal, AbortSignal.timeout(30_000)]), context.shared.connection_fingerprints[serverId])
       })
       const value = unpack(raw)
+      if (value.data != null && unusable(value) && ['get_reachability_path_by_ip', 'get_graph_path_query',
+        'get_reachability_acl_hit', targetPortRead.operation, 'get_soc_asset_by_asset_id'].includes(operation)) {
+        throw new Error('SOC 返回的查询结果不完整、已过期或不可用。')
+      }
       const networkObserver = args.body?.filters?.['ocsf.device.ip']?.[0] !== args.body?.filters?.['ocsf.dst_endpoint.ip']?.[0]
       const receiptBody = operation === targetConnectionRead.operation ? networkObserver ? secPathEventReceipt(value) : targetConnectionReceipt(value)
         : operation === sourceTcpAction.discovery.definitions ? rows(value).filter(item => item?.actionKey === sourceTcpAction.actionKey)
@@ -697,7 +702,8 @@ export function create(soc: Soc) {
       summary,
       async path(_input: Value, config: Value, context: Context) {
         const receipts: Value[] = [], frozen = context.shared.input
-        const input = { ...frozen, source: context.shared.assets.source ?? frozen.source, target: context.shared.assets.target ?? frozen.target }
+        const input = { ...frozen, from: frozen.from ?? context.shared.scope.time.initial_log_window?.from,
+          source: context.shared.assets.source ?? frozen.source, target: context.shared.assets.target ?? frozen.target }
         const denied = () => {
           const receipt = receipts.at(-1)
           return [receipt?.http_status, receipt?.error_code, receipt?.error].some(value =>
@@ -887,10 +893,12 @@ export function create(soc: Soc) {
           const atoms = normalizeDiagnosticAtoms(reply.data, { objectId, sourceId: config.connections[entry[0]], receiptId: receipts.at(-1)!.id, ...(input.check === 'portEvidence' ? { ip: frozen.target.ip, port: frozen.port, protocol: frozen.protocol } : {}) })
           const summary = evidenceSummary({ check: input.check, payload: reply.data })
           const endpoint = context.shared.assets.target ?? frozen.target
-          const facts: Value = input.check === 'portEvidence' ? portFacts(reply.data, { ...frozen, target: endpoint }, atoms)
+          const facts: Value = input.check === 'portEvidence' ? portFacts(reply.data,
+            { ...frozen, from: frozen.from ?? initialWindow?.from, target: endpoint }, atoms, receipts.at(-1))
             : input.check === 'policyEvidence' ? flowFacts(reply.data, frozen, context.shared.scope.time.query_window ?? initialWindow)
               : input.check === 'pathEvidence' ? candidatePolicyFacts(reply.data, frozen)
-                : { atoms, message: '仅保留现有 SOC 记录，不构成因果确认' }
+                // 备选路由、采集能力只说明可能的关系或可读性，没有本次业务故障的判据。
+                : { atoms: [], message: '仅保留现有 SOC 记录，不构成因果确认' }
           if (input.check === 'pathEvidence') {
              const { srcIp, dstIp, port, protocol, probeStartMs, probeEndMs } = entry[2]
              const traffic = projectPathTraffic(reply, { sourceIp: srcIp, targetIp: dstIp, port, protocol, windowStartMs: probeStartMs,

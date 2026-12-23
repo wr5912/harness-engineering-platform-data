@@ -261,6 +261,18 @@ function receiptContext(receipt) {
   }
 }
 
+// A later policy failure does not invalidate the path read. Require the
+// referenced graph calls themselves to have succeeded in this run.
+export function scopedPathReturned(item) {
+  const ids = item.path_scope?.receipt_ids
+  return item.check === 'configuration-path' && Array.isArray(ids) && ids.length > 0
+    && ids.every(id => typeof id === 'string' && id && records(item.raw_receipt_refs)
+      .some(ref => ref.run_id === item.run_id && ref.receipt_id === id)
+      && records(item.request_attempts).some(attempt => attempt.id === id
+        && ['get_graph_path_query', 'get_reachability_path_by_ip'].includes(attempt.name)
+        && attempt.status === 'completed' && attempt.response_received === true))
+}
+
 // HTML 只使用同次 Run 的展示字段和已引用回执，完整结构化证据保留在 details。
 function presentation(result) {
   const projected = safeProjection(result)
@@ -268,6 +280,8 @@ function presentation(result) {
   const facts = records(result.items).filter(sameRun)
   const receiptRefs = refs => records(refs).filter(ref => sameRun(ref) && typeof ref.receipt_id === 'string' && ref.receipt_id.trim())
   const completed = new Set(facts.filter(item => item.execution_status === 'completed' && item.id).map(item => item.id))
+  const partialPaths = new Set(facts.filter(item => item.execution_status === 'failed'
+    && item.status === 'partial' && item.id && scopedPathReturned(item)).map(item => item.id))
   const supported = row => (row.run_id === undefined || sameRun(row)) && Array.isArray(row.evidence_ids)
     && row.evidence_ids.length && row.evidence_ids.every(id => completed.has(id))
   const traffic = rows => records(rows).filter(row => row.match === 'EXACT').map(row =>
@@ -276,6 +290,8 @@ function presentation(result) {
       protocol: row.protocol, eventTimeMs: row.eventTimeMs }))
   const items = facts.map(item => ({ ...safeProjection(item),
     raw_receipt_refs: safeProjection(receiptRefs(item.raw_receipt_refs)),
+    ...(item.check === 'configuration-path' && item.execution_status === 'failed' && item.path_scope
+      && { path_read_verified: scopedPathReturned(item) }),
     ...(item.path_traffic && { path_traffic: Object.fromEntries(['observations', 'returnObservations']
       .filter(key => Array.isArray(item.path_traffic[key])).map(key => [key, traffic(item.path_traffic[key])])) }),
     ...(item.check === 'unique-endpoints' ? { endpoint_identities: Object.fromEntries(['source', 'target']
@@ -369,7 +385,9 @@ function presentation(result) {
   }
   const conclusion = projected.unified_conclusion, savedConclusion = result.unified_conclusion
   const rootCauses = records(result.root_causes).filter(supported)
-  const localized = records(result.localized_findings).filter(supported)
+  const localized = records(result.localized_findings).filter(row => supported(row)
+    || row.scope === 'interface' && (row.run_id === undefined || sameRun(row)) && Array.isArray(row.evidence_ids)
+      && row.evidence_ids.length && row.evidence_ids.every(id => completed.has(id) || partialPaths.has(id)))
   // 聊天会精简原始报文。先按当次资产查询、IP 和资产 ID 固定名称，让聊天和预览共用。
   const names = {}
   for (const key of result.kind === 'business-access' ? ['source', 'target'] : ['asset']) {

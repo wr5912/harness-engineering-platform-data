@@ -1,10 +1,11 @@
 // 只提取可单独核查的事实，不能将途经设备的拒绝和目标侧另一个问题拼成同一请求。
 type Value = Record<string, any>
 const bounded = (value: unknown) => typeof value === 'string' && /^[\w.:/-]{1,128}$/u.test(value)
-export function inFaultWindow(value: unknown, input: Value) {
+export function inFaultWindow(value: unknown, input: Value, receivedAt?: string) {
   if (typeof value !== 'string' || !/T.*(?:Z|[+-]\d{2}:\d{2})$/iu.test(value)) return false
   const time = Date.parse(value)
   return Number.isFinite(time) && (!input.from || time >= Date.parse(input.from))
+    && (!receivedAt || time <= Date.parse(receivedAt))
     && (!input.faultStartedAt || time >= Date.parse(input.faultStartedAt)) && (!input.to || time < Date.parse(input.to))
 }
 
@@ -59,10 +60,11 @@ function verifiedDecision(input: Value, items: Value[]) {
     } else if (event.srcIp !== input.target.ip || event.dstIp !== input.source.ip
       || event.srcPort !== input.port || event.dstPort !== input.sourcePort) return
     if (forward.some(row => row.action === 'DENY' || row.eventTimeMs > event.eventTimeMs)
-      || returns.some(row => !sameRef(row) && row.observerIp === event.observerIp)) return
+      || returns.some(row => !sameRef(row) && (row.observerIp === event.observerIp || row.action === 'DENY'))) return
   } else if (event.direction !== 'FORWARD' || event.srcIp !== input.source.ip || event.dstIp !== input.target.ip
     || event.dstPort !== input.port || event.srcPort !== input.sourcePort
-    || forward.some(row => !sameRef(row) && row.observerIp === event.observerIp)
+    || forward.some(row => !sameRef(row) && (row.observerIp === event.observerIp
+      || event.action === 'DENY' && (row.action === 'DENY' || row.eventTimeMs > event.eventTimeMs)))
     || event.action === 'DENY' && returns.some(row => row.match === 'EXACT')) return
   const direction = ['in','inbound'].includes(raw.interfaceDirection) ? 'in'
     : ['out','outbound'].includes(raw.interfaceDirection) ? 'out' : null
@@ -75,8 +77,9 @@ function sameEnforcementPoint(rule: Value, raw: Value, direction: string | null)
     && raw.interfaceName && rule.interface === raw.interfaceName && direction && rule.direction === direction
 }
 
-const inRun = (item: Value, runId: string, input: Value) => item.execution_status === 'completed' && item.run_id === runId
+const sameRequest = (item: Value, runId: string, input: Value) => item.run_id === runId
   && item.protocol === input.protocol && item.port === input.port
+const inRun = (item: Value, runId: string, input: Value) => item.execution_status === 'completed' && sameRequest(item, runId, input)
 
 /** 保留原回执和当时配置。只改同次请求在同一设备、接口及方向上的判定，不作全路径放行结论。 */
 export function reconcilePolicyChecks(items: Value[], runId: string, input: Value) {
@@ -128,12 +131,17 @@ function interfaceFindings(items: Value[]) {
   const findings: Value[] = []
   for (const item of items) {
     if (item.check !== 'configuration-path' || !item.business_path?.complete || item.translated || item.translation_unresolved) continue
-    for (const link of item.link_checks) {
-      if (link.observation_conflict || link.binding_conflict) continue
+    // 后继策略读取可以独立失败。保留已核实的路径回执，不允许引用失败或未登记的读取。
+    const successful = item.request_attempts?.filter((attempt: Value) => attempt.status === 'completed' && attempt.response_received === true
+      && ['get_reachability_path_by_ip', 'get_graph_path_query'].includes(attempt.name) && item.path_scope?.receipt_ids?.includes(attempt.id)
+      && item.raw_receipt_refs?.some((ref: Value) => ref.run_id === item.run_id && ref.receipt_id === attempt.id)) ?? []
+    for (const link of item.link_checks ?? []) {
+      if (link.observation_conflict || link.binding_conflict || link.non_forwarding) continue
       for (const side of ['from', 'to']) {
         const node = link[side], rows: Value[] = node?.observations ?? []
         if (!rows.length || rows.some(row => row.value === 'standby' || row.value === 'blocking')) continue
         const first = rows[0]
+        if (!successful.some((attempt: Value) => rows.every(row => row.evidence_id?.startsWith(attempt.id + ':atom:')))) continue
         // 不拼接不同来源、时刻或端口的状态，也不将主备保护本身解释为故障。
         if (!rows.every(row => row.observed_at === first.observed_at && row.source_id === first.source_id)) continue
         const states = new Map(rows.map(row => [row.predicate, row.value]))
@@ -162,5 +170,7 @@ export function localizedFindings(report: Value) {
       port: report.input.port, protocol: report.input.protocol, observed_at: item.service_observation.observed_at,
       ...(item.service_observation.exit_reason && { exit_reason: item.service_observation.exit_reason }),
       evidence_ids: [item.id], message: report.input.target.ip + ' 的服务已停止，端口 ' + report.input.port + ' 没有监听。' }))
-  return [...(deny ? [deny] : []), ...stopped, ...interfaceFindings(items)]
+  const routes = report.items.filter((item: Value) => sameRequest(item, report.run_id, report.input)
+    && (item.execution_status === 'completed' || item.execution_status === 'failed' && item.status === 'partial'))
+  return [...(deny ? [deny] : []), ...stopped, ...interfaceFindings(routes)]
 }

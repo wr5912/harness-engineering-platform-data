@@ -592,3 +592,96 @@ test('B7 候选边、冲突端口、备用链路与未解析地址转换均不�
   assert.equal(observerPath({...graph({}),natCandidates:[{}]},{observer,asset}),undefined)
   assert.equal(observerPath(graph({binding_conflict:true}),{observer,asset}),undefined)
 })
+
+test('01/05 设备离线不能引用故障开始前的电源、其他资产或已标为备用的网卡记录', async () => {
+  const power = observed('target-power-state', 'off')
+  const management = observed('management-state', 'unreachable')
+  const port = { ip: asset.ip, interfaceName: 'eth0' }
+  const disabled = [observed('interface-admin-state', 'disabled', port), observed('interface-change', 'disabled', { ...port, eventId: 'change-7' })]
+  for (const options of [
+    { status: [power, management], input: { faultStartedAt: new Date(Date.parse(now) + 1000).toISOString() } },
+    { status: [{ ...power, assetId: 8 }, management] }, { status: [{ ...power, cached: true }, management] },
+    { status: disabled.map(row => ({ ...row, role: 'standby' })) },
+    { status: [...disabled, observed('aggregation-role', 'standby', port)] },
+    { status: disabled.map((row, i) => ({ ...row, ifIndex: i + 1 })) },
+  ]) {
+    const sample = await run(options)
+    assert.equal(sample.result.root_causes.length, 0, JSON.stringify(options))
+  }
+})
+
+test('03/04 运行回执中另一设备的认证记录不得归给当前任务，独立的停服原因仍保留', async () => {
+  const stopped = observed('collection-service-state', 'stopped')
+  const broken = observed('collection-state', 'interrupted')
+  const other = observed('collection-authentication', 'failed', { deviceId: 'dev-8' })
+  const mixed = await run({ runState: task(broken, other, stopped) })
+  assert.match(mixed.cause('collection-interrupted').message, /停止/)
+  assert.doesNotMatch(mixed.cause('collection-interrupted').message, /认证/)
+  const single = await run({ runState: task(broken, other) })
+  assert.notEqual(single.cause('collection-interrupted').status, 'confirmed')
+})
+
+const orderedRoute = {
+  diagnosis: { sourceIp: observer.ip, targetIp: asset.ip },
+  routeOnlyPath: [{ id: 2, name: 'B', ip: '192.0.2.2' }, { id: 3, name: 'C', ip: '192.0.2.3' }],
+  edges: [
+    { source: 'asset:1', target: '2', fromPort: 'eth0', toPort: 'GE1', ifIndex: 1, peerIfIndex: 1, vlan: 100 },
+    { source: '2', target: '3', fromPort: 'GE2', toPort: 'GE3', ifIndex: 2, peerIfIndex: 3, vlan: 100 },
+    { source: '3', target: 'asset:7', fromPort: 'GE4', toPort: 'eth0', ifIndex: 4, peerIfIndex: 1, vlan: 100 },
+  ],
+}
+async function withLink(segment, change = () => {}) {
+  const route = structuredClone(orderedRoute)
+  const edge = route.edges[segment]
+  const items = ['source', 'target'].map((side, i) => {
+    const id = edge[side].replace(/^asset:/u, '')
+    return observed('interface-carrier', 'down', { objectId: 'asset:' + id, sourceId: 'read-' + id,
+      ip: '192.0.2.' + id, interfaceName: i ? edge.toPort : edge.fromPort, ifIndex: i ? edge.peerIfIndex : edge.ifIndex, vlan: 100 })
+  })
+  const response = { code: 200, data: { ...route, evidence: { items } } }
+  change(items, response)
+  const sample = await run({ input: { observer }, change: { get_graph_path_query: () => response } })
+  assert.equal(sample.result.root_causes.length, 0)
+  return sample.fact('configuration-path')
+}
+
+test('07–09 离线采集配置路径可定位同时报告断开的两端，不宣称本次心跳在此丢失', async () => {
+  for (const index of [0, 1, 2]) {
+    const path = await withLink(index)
+    const link = path.link_checks[index]
+    assert.deepEqual(path.link_checks.filter(row => row.status === 'abnormal'), [link])
+    assert.deepEqual(link.evidence_ids, [path.path_scope.receipt_ids[0] + ':atom:0', path.path_scope.receipt_ids[0] + ':atom:1'])
+    assert.equal(link.observed_at, now)
+    assert.equal(link.from.observations[0].interface_name, orderedRoute.edges[index].fromPort)
+    assert.equal(link.to.observations[0].interface_name, orderedRoute.edges[index].toPort)
+    assert.match(link.message, /断开/)
+    assert.equal(path.analysis_scope, 'IP_PAIR_ONLY')
+  }
+})
+
+test('07–09/B3 离线采集不拼接错端口、错时、候选、备用、单侧或冲突回执', async () => {
+  for (const change of [
+    rows => { rows.pop() }, rows => { rows[0].ip = asset.ip }, rows => { rows[0].objectId = 'asset:7' },
+    rows => { rows[1].observedAt = new Date(Date.parse(now) - 1000).toISOString() },
+    rows => { rows[0].ifIndex = 8 }, rows => { rows[0].interfaceName = 'GE9' }, rows => { rows[0].vlan = 90 },
+    rows => { rows.push({ ...rows[0], predicate: 'aggregation-role', value: 'standby' }) },
+    rows => { rows.push({ ...rows[1], predicate: 'stp-state', value: 'blocking' }) },
+    rows => { rows.push({ ...rows[0], value: 'up' }) },
+    (_, r) => { r.data.evidence.cached = true }, (_, r) => { r.cached = true },
+    (_, r) => { r.data.edges[1].scope = 'candidate' }, (_, r) => { r.data.edges[1].status = 'UP' },
+    (_, r) => { r.data.reason = 'nat_snapshot_pending' },
+  ]) {
+    const path = await withLink(1, change)
+    assert.ok(!path.link_checks?.some(link => link.status === 'abnormal'), String(change))
+  }
+})
+
+test('离线复核只从本次唯一资产读可比网络条件，保留观察点和设备两侧，排除附带敏感字段',async()=>{
+  const network={vlan:10,gateway:'192.0.2.254',accessDeviceId:8,policyDomain:'office',egressId:'out',natDomain:'none'}
+  const change={list_soc_asset:args=>({code:200,total:1,rows:[{...(args.ip===asset.ip?asset:observer),network:{...network,token:'omit-me'}}]})}
+  const {result}=await run({input:{observer},change})
+  assert.deepEqual(result.scope.observer.network,network)
+  assert.deepEqual(result.scope.asset.network,network)
+  const inferred=await run({devices:[{...binding,collectionDirection:'pull',collectorIp:observer.ip,collectorAssetId:observer.assetId}],change})
+  assert.deepEqual(inferred.fact('configuration-path').observer.network,network)
+})

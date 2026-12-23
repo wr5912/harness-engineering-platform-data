@@ -275,3 +275,74 @@ test('10/B3 即使汇总为 DOWN，备用及生成树保护口也不作为业务
     assert.match(hit.message,/备用|生成树/)
   }
 })
+
+test('06–09/B7 路径、设备或相邻边明示候选、地址转换或身份矛盾，均不确认断段', () => {
+  for (const change of [
+    r => { r.candidate = true }, r => { r.routeOnlyPath[0].scope = 'candidate' },
+    r => { r.routeOnlyPath[0].managementIp = '192.0.2.90' }, r => { r.routeOnlyPath[0].assetId = 8 },
+    r => { r.routeOnlyPath[1].ip = r.routeOnlyPath[0].ip }, r => { r.routeOnlyPath[0].id = 1 },
+    r => { r.edges[1].natApplied = true }, r => { r.edges[1].from = '3' },
+    r => { r.edges[1].state = 'UP' }, r => { r.edges[1].cached = true },
+    r => { r.sourcePort = 40001 },
+  ]) {
+    const r = structuredClone({ routeOnlyPath, edges })
+    change(r)
+    const facts = pathFacts(r, { ...input, sourcePort: 40002 })
+    assert.ok(!facts.link_checks.some(row => row.status === 'abnormal'), String(change))
+  }
+})
+
+test('07–09 断段取证核对接口所属设备、方向和原始回执有效性', () => {
+  for (const change of [{ ip: '192.0.2.12' }, { assetId: 3 }, { direction: 'in' }, { cached: true }, { standby: true }]) {
+    const link = interfaceReplay(1, (_, items) => Object.assign(items[0], change))[1]
+    assert.equal(link.status, 'unknown', JSON.stringify(change))
+    assert.equal(link.from.observations, undefined)
+  }
+  const items = switches[1].map(side => atom('interface-carrier', 'down', side))
+  for (const flags of [{ complete: false }, { cached: true }, { status: 'FAILED' }]) {
+    const r = { routeOnlyPath, edges: edges.map(e => ({ ...e, status: 'UNKNOWN' })), evidence: { items, ...flags } }
+    assert.equal(pathFacts(r, input, { id: 'test', serverId: 'graph' }).link_checks[1].status, 'unknown')
+  }
+})
+
+test('B3/B5 对端为备用口时不把本端关闭或规则配置算作正在承载业务的故障', async () => {
+  const report = await replay(({ route }) => {
+    route.edges[1].status = 'DOWN'
+    route.evidence.items = [atom('interface-admin-state', 'disabled', sw), atom('interface-carrier', 'down', sw),
+      atom('aggregation-role', 'standby', switches[1][1])]
+  })
+  const path = report.items.find(item => item.check === 'configuration-path')
+  assert.equal(path.link_checks[1].non_forwarding, true)
+  assert.deepEqual(report.localized_findings.map(item => item.kind), ['policy-deny', 'service-stopped'])
+  assert.equal(report.localized_findings[0].acl, undefined)
+  assert.notEqual(path.policy_checks[0].applicability, 'matched')
+})
+
+test('B5/B8 端口原子明示其他后端、其他对象或缓存时只保留独立的拒绝事件', async () => {
+  for (const change of [
+    f => { f.port.evidence.items[1].assetId = 99 }, f => { f.port.evidence.items[1].objectId = 'asset:99' },
+    f => { f.port.evidence.cached = true }, f => { f.port.evidence.complete = false },
+    f => { f.port.cached = true }, f => { f.port.evidence.items[1].cached = true },
+  ]) {
+    assert.deepEqual((await replay(change)).localized_findings.map(row => row.kind), ['policy-deny'], String(change))
+  }
+})
+
+test('15/18 同一会话矛盾的决策、错源端口回显和缓存原文不能归为原请求拒绝', async () => {
+  for (const change of [
+    f => { f.path.data.trafficEvidence.unassigned.push({ ...f.denied, id: 'other', observerIp: '192.0.2.12' }) },
+    f => { f.detail.data.source.ocsf.disposition = 'Allowed' },
+    f => { f.detail.cached = true }, f => { f.path.data.cached = true },
+    f => { f.path.data.sourcePort = 44001 }, f => { f.path.data.trafficEvidence.cached = true },
+  ]) {
+    assert.deepEqual((await replay(change)).localized_findings.map(row => row.kind), ['service-stopped'], String(change))
+  }
+})
+
+test('16 同设备但策略记录显式给出另一管理地址、接口编号或源端口时不挂接 ACL', async () => {
+  for (const mismatch of [{ deviceIp: '192.0.2.12' }, { ifIndex: 21 }, { srcPort: 44999 }, { cached: true }]) {
+    const report = await replay(({ hops }) => Object.assign(hops[0], mismatch))
+    assert.equal(report.localized_findings[0].kind, 'policy-deny')
+    assert.equal(report.localized_findings[0].acl, undefined, JSON.stringify(mismatch))
+  }
+})
