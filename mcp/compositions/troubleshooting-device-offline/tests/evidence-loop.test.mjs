@@ -13,3 +13,22 @@ test('生产组件路径fixture：离线逐轮状态、管理缺口、路径停�
  const result=w.components.loopStop({},cfg,ctx);assert.equal(result.items.length,4);assert.equal(result.rounds.length,4)
  assert.ok(result.rounds.some(x=>x.next_check&&x.reason));assert.ok(calls.every(x=>!x.includes('probe')))
 })
+
+test('设备离线进度保留采集方向和观察点，并拒绝跨运行拼接',async()=>{
+ const {offlineEvidenceLoop}=await import('../src/evidence-loop.ts')
+ const loop=offlineEvidenceLoop({},()=>{})
+ const common={run_id:'run-a',execution_status:'completed'}
+ const asset={assetId:1,ip:'192.0.2.1'},observer={assetId:2,ip:'192.0.2.2'}
+ const facts={i:{...common,id:'i',check:'resolve',ready:true,exact_matches:{asset:1},candidates:{asset:[asset]}},
+  p:{...common,id:'p',check:'configuration-path',path_scope:{receipt_ids:['g']},collection_direction:'push',observer,source:asset,target:observer}}
+ let row
+ const ctx={nodeId:'root/candidates',runId:common.run_id,shared:{diagnostic_loop:{},facts},
+  progress(value){if(this.nodeId==='root/status')row=value.result.items[0]}}
+ loop.loopCandidates({}, {},ctx)
+ assert.deepEqual(row.route[0].candidates.asset,[asset])
+ assert.equal(row.route[1].collection_direction,'push')
+ assert.deepEqual(row.route[1].observer,observer)
+ facts.p.run_id='run-b'
+ loop.loopCandidates({}, {},ctx)
+ assert.equal(row.route,undefined)
+})

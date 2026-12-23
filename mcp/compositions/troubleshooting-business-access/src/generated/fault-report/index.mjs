@@ -2,7 +2,7 @@
 import { createFaultReportArtifacts } from './fault-report-artifacts.mjs'
 export const templateSource = Object.freeze({
   "source": "business:security-operations-expert",
-  "commit": "db75a99e6066a4101cf2ab518e0a77b44728f406",
+  "commit": "d1ab2e70e7100b8d2b360291dc55466d92efeb74",
   "path": "agents/security-operations-expert/dsh/workspace/.agents/skills/fault-analysis/assets/fault-diagnosis.html",
   "sha256": "98afc9095fd4a71c2139daa2741ac07fdeb892f8d8f0e1c3d3732e37cb0cd2e6",
   "rendererSha256": "f417eb61e9c94f4c896df96e0e56c14f7142e86e678211a3410d5496589cdcdb"

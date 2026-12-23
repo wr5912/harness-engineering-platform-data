@@ -1,3 +1,4 @@
+import { routeProgress } from './generated/fault-report/fault-report-artifacts.mjs'
 import { unregisteredEventIp } from './device-evidence.ts'
 import { canonical } from '@harness-platform/security-operations/diagnostic-context.ts'
 type V=Record<string,any>
@@ -10,6 +11,7 @@ export function offlineEvidenceLoop(components:V,reassess:(context:any,fact:V)=>
   c.progress.call({...c,nodeId:'root/status'},{
    status:stage==='summarizing'?'completed':'running',
    result:{items:[{schema:'secops-fault-progress/v1',run_id:c.runId,stage,...(check&&{check}),
+    ...routeProgress(c.runId,c.shared.facts),
     ...(Object.keys(c.shared.facts).length>0&&{evidence_node:'root/candidates'})}]},
   })
  }

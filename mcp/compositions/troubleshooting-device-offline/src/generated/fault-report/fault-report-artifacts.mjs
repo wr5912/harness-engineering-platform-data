@@ -476,3 +476,42 @@ export function createFaultReportArtifacts(template, templateSource) {
     return artifacts
   }
 }
+
+// Progress pages may be reordered while a workflow appends facts. Deliver the
+// two bound receipts together. Keep raw evidence in the full report only.
+export function routeProgress(runId, facts) {
+  const all = Object.values(facts ?? {})
+  const ids = all.filter(r => ['unique-endpoints','resolve'].includes(r?.check))
+  const paths = all.filter(r => r?.check === 'configuration-path')
+  if (!runId || ids.length !== 1 || paths.length !== 1) return {}
+  const [identity] = ids, [path] = paths
+  if (!path.path_scope || path.translated || path.access_no_probe || path.access_read_only
+    || [identity,path].some(r => r.execution_status !== 'completed' || r.conflicts?.length || !r.id)
+    || Object.values(identity.endpoint_identities ?? {}).some(r => r?.secondary_address_conflicts?.length)
+    || all.some(r => r?.run_id !== runId || r.authentication_blocker || r.identity_blocker ||
+      records(r.request_attempts).some(a => /\b40[13]\b|forbidden|unauthorized|权限拒绝/iu.test(
+        [a.http_status,a.error,a.error_code].join(' '))))) return {}
+  const fields = (r, keys) => Object.fromEntries(keys.filter(k => ['string','number','boolean'].includes(typeof r?.[k])).map(k => [k,r[k]]))
+  const end = r => fields(r,['id','assetId','ip'])
+  const common = r => fields(r,['check','id','run_id','execution_status','protocol','port'])
+  const link = r => ({from:end(r?.from),to:end(r?.to),evidence:!!r?.evidence,
+    ...fields(r,['direction','scope']),binding_conflict:!!r?.binding_conflict,observation_conflict:!!r?.observation_conflict,
+    candidate:!!r?.candidate,non_forwarding:!!r?.non_forwarding})
+  const list = value => Array.isArray(value) ? value : []
+  const scope = path.path_scope
+  if (!Array.isArray(scope.receipt_ids) || !scope.receipt_ids.every(id => typeof id === 'string')) return {}
+  const resolved = identity.check === 'resolve'
+    ? {ready:identity.ready === true,exact_matches:fields(identity.exact_matches,['asset']),
+        candidates:{asset:list(identity.candidates?.asset).map(end)}}
+    : {identity:fields(identity.identity,['source','target']),source:end(identity.source),target:end(identity.target)}
+  const route = [{...common(identity),...resolved},{...common(path),...fields(path,['collection_direction']),
+    source:end(path.source),target:end(path.target),observer:end(path.observer),translation_unresolved:!!path.translation_unresolved,
+    path_scope:{source:end(scope.source),target:end(scope.target),receipt_ids:scope.receipt_ids},
+    request_attempts:records(path.request_attempts).filter(a => scope.receipt_ids.includes(a.id))
+      .map(a => fields(a,['id','status','response_received','name','http_status'])),
+    business_path:{...fields(path.business_path,['complete']),nodes:list(path.business_path?.nodes).map(end)},
+    link_checks:list(path.link_checks).map(link),
+    ...(path.candidate_path && {candidate_path:{candidates:records(path.candidate_path.candidates).map(c => ({
+      sections:records(c.sections).map(s => ({steps:list(s.steps).map(link)}))}))}})}]
+  return Buffer.byteLength(JSON.stringify(route)) <= 16384 ? {route} : {}
+}

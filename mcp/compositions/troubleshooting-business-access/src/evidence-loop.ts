@@ -1,3 +1,4 @@
+import { routeProgress } from './generated/fault-report/fault-report-artifacts.mjs'
 import { canonical } from '@harness-platform/security-operations/diagnostic-context.ts'
 import { eligiblePathTraffic, pathTrafficRead, policyFlowRead, sourceTcpAction, targetConnectionRead, targetPortRead } from './tool-pool-v1.ts'
 import { targetConnectionCheck, targetConnectionPlan } from './target-connection.ts'
@@ -75,6 +76,7 @@ export function evidenceLoop(components: Value, policy: Value, reassess: (contex
     context.progress.call({ ...context, nodeId: 'root/status' }, {
       status: stage === 'summarizing' ? 'completed' : 'running',
       result: { items: [{ schema: 'secops-fault-progress/v1', run_id: context.runId, stage, ...(check && { check }),
+        ...routeProgress(context.runId, context.shared.facts),
         ...(Object.keys(context.shared.facts).length > 0 && { evidence_node: 'root/candidates' }) }] },
     })
   }

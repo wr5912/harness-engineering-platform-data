@@ -124,3 +124,21 @@ test('一个疑点已确认后仍核查独立疑点，不重复执行已确认�
  assert.deepEqual(f.calls,['identity','targetState','portEvidence','policyEvidence','routeEvidence'])
  assert.equal(choice.route,'sufficient')
 })
+
+test('同一次运行的身份和路径随进度交付，候选页新增和重排均不改变设备',()=>{
+ const {shared,context,loop}=fixture()
+ const events=[]
+ context.nodeId='root/candidates'
+ context.progress=function(value){if(this.nodeId==='root/status')events.push(value.result.items[0])}
+ const common={execution_status:'completed',run_id:context.runId}
+ shared.facts.p={...common,id:'p',check:'configuration-path',path_scope:{receipt_ids:['g']},raw_receipts:['sensitive']}
+ loop.loopCandidates({}, {},context)
+ assert.equal(events.at(-1).route,undefined)
+ shared.facts.a={...common,id:'a',check:'unique-endpoints',source:{ip:'192.0.2.1'},target:{ip:'192.0.2.4'}}
+ loop.loopCandidates({}, {},context)
+ assert.deepEqual(events.at(-1).route.map(r=>r.id),['a','p'])
+ assert.doesNotMatch(JSON.stringify(events.at(-1)),/sensitive/)
+ shared.facts.z={...common,id:'z',check:'logs',request_attempts:[{http_status:401}]}
+ loop.loopCandidates({}, {},context)
+ assert.equal(events.at(-1).route,undefined)
+})
