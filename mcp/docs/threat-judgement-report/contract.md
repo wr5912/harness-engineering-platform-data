@@ -4,26 +4,24 @@
 
 ## 读取与校验
 
-1. 通过已登记连接 `ai-soc-correlate` 的 `createSoc` / `lfxAdapter`，核对当前 GET 合同和连接指纹，读取 `get_correlate_incident_judgements {incidentId}`。事件资源限定范围；列表须恰好有一条同一原始字符串 `judgementId`，任何明示的 `incidentId` 都必须与输入一致。重复、异事件、未知结构或业务拒绝不读取报告。
-2. 当前目录的该资源模板只声明路径参数 `incidentId`，没有分页参数；不添加虚构的页号或游标。发现显式续页、截断或总数不符时停止。`not_visible_in_list` 只表示本次返回的可见列表没有匹配，不证明记录不存在。
-3. 仅核对通过后，仍走同一连接读取 `get_correlate_incident_judgement_report {judgementId}`，只接受适配器返回的单一 `text/html` 文本资源和 HTML 文档起始标记。若匹配的研判记录明确给出 `reportBytes`，零值、非法值或超过 1 MiB 时不发正文请求，非零有效值须与取回正文的 UTF-8 字节数一致。未提供长度的历史记录仍可按正文校验，不声称已与 SOC 记录核对字节数。单项读取含发现限 30 秒，不自动重试。不解析或执行 HTML，不在对话、节点输出或进度中回显正文。
-4. 以业务结果 `status=completed`、`complete=true` 为成功条件，不能只看外层 Run 是否完成。通过校验当前会话权限的宿主读取路径，从同一 `run_id` 读取 `artifactId=report` 的正文。UTF-8 正文不经编排改写，限 1 MiB，与 SOC 正式回写上限一致；超限拒绝、不截断；用 `summary.bytes` 和 `summary.sha256` 复核保存正文，`summary.soc_report_bytes` 仅在与同一 SOC 记录的字节数核对一致时出现。摘要以适配器交付的 UTF-8 文本计算，不等同上游网络原始字节（适配器解码并按平台规则替换凭据）。按不受信的原始文件处理，不将文件内嵌到对话或自动打开。失败结果只返回身份、阶段、操作和有限原因，不生成报告。
+按[登记合同](../../compositions/threat-judgement-report/composition.json)和[读取实现](../../compositions/threat-judgement-report/src/history_report.py)核对两项 GET 的主体、授权与连接指纹。
+
+1. 先查指定事件的可见列表，原字符串 ID 必须唯一匹配。事件冲突、明确续页或截断、数量不符、结构不明或业务拒绝时停止。`not_visible_in_list` 只表示本次未见。
+2. 同一连接只取一份 `text/html` 文本，验证文档起始标记及 1 MiB 上限。匹配项给出 `reportBytes` 时先验证范围，读取后比对 UTF-8 长度。缺少长度时不能声称完成此项核对。单项读取含发现限时 30 秒，不自动重试。
+3. 业务结果须为 `status=completed` 且 `complete=true`。失败只返回受限原因，无报告。按同一 `run_id` 读取 `artifactId=report`，用 `summary.bytes` 和 `summary.sha256` 核对适配器交付的 UTF-8 文本。`summary.soc_report_bytes` 仅表示通过了同记录长度核验，适配器解码和凭据替换会影响字节。
 
 ## 证据范围与草稿
 
-已核对目录中的两个 GET 模板及字符串路径参数；报告目录 MIME 的默认 `application/json` 不是正文 MIME。资源 `{contents:[{uri,mimeType,text}]}` 与工具文本 `{content:[{type:"text",text}]}` 是适配器已有的包装，后者只兼容列表。列表解码保守复用现有 SOC 对明示数组（裸数组或带明确成功码的 `data`；列表对象字段 `records`、`rows`、`list`）的投影，并用既有研判 ID 字段 `judgementId` 做字符串匹配。已在管理入口读到真实 `data` 数组（字符串 `judgementId` 和同一 `incidentId`），并通过编排读取 `text/html` 原件；不据此推定上游无隐式限量。业务会话的身份可见性与浏览器下载要分别验证；`readonly` 标注本身不授权，也不证明上游做了终端用户级隔离。
-
-登记与固定版本见本包 [composition.json](../../compositions/threat-judgement-report/composition.json)。对受控业务，仅在原生授权确认两项 GET 都按读操作放行且按正确身份取数后验收；不要为联调自行放行。托管会话的下载入口还须核对当前主体对同一实例、会话和制品的访问权限，并能保留浏览器实际保存文件的字节和摘要证据。原生文件卡片或管理侧归档回执不代替该证据；不得把会话文件移入共享任务工作区或改用不校验会话的下载路由。
+托管下载须核对主体、实例、会话和制品权限，保留浏览器实际保存的字节与摘要。正文按不可信文件交付，禁止回显、自动执行或移到共享工作区。管理侧归档与卡片只能证明各自环节。
 
 ## 离线复验
 
-从管理工作区运行，两个测试均使用离线样例。
+从七仓根目录运行[离线用例](../../tests/threat-judgement-report/)，核对列表、正文、交付及分支终点。真实数据与调用者权限另验。
 
 ```bash
-source ../tools/hep-env.sh --inherit
-suite=harness-engineering-platform-data/mcp/tests/threat-judgement-report
-"$HEP_NODE" --import "$HEP_PROGRAM_ROOT/tests/support/composition-fixtures.mjs" --test \
+source ./tools/hep-env.sh --inherit
+cd harness-engineering-platform
+suite=../harness-engineering-platform-data/mcp/tests/threat-judgement-report
+node --import ./tests/support/composition-fixtures.mjs --test \
   "$suite/report.test.mjs" "$suite/report-native.test.mts"
 ```
-
-两组测试均加载登记的 Python 业务模块，通过锁定的 LFX Worker 和本机夹具核对列表、报告校验、原件交付及分支终点。报告正文从执行节点交给同次 Run 的产物接口。实际业务数据与调用者权限须在受控环境另行验收。

@@ -8,6 +8,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 const data = fileURLToPath(new URL('../../../../', import.meta.url))
 const program = process.env.HARNESS_PROGRAM_ROOT
 const platform = path => import(pathToFileURL(join(program, 'packages/host/hep-mcp', path)))
+const { createCompositionProviderRegistry } = await platform('src/composition-providers.ts')
 const { createRegistry, executeComposition } = await platform('src/executor.ts')
 const { freezeLfxBundle } = await platform('src/lfx-authoring.ts')
 const { publishCompositionVersion } = await platform('contracts/composition-catalog.ts')
@@ -36,9 +37,12 @@ export async function runtime(t, id, responses) {
   const root = mkdtempSync(join(tmpdir(), 'hep-python-diagnostic-'))
   t.after(() => rmSync(root, { recursive: true, force: true }))
   const draft = installFixture(root, id)
-  const catalog = { schema_version: '1.0', compositions: [] }
+  const catalog = { schema_version: '2.0', compositions: [] }
+  const workflows = [draft.workflow]
   if (id === idOfParent) {
     const child = installFixture(root, idOfChild), entry = { id: idOfChild }
+    assert.deepEqual(child.provider, draft.provider)
+    workflows.push(child.workflow)
     publishCompositionVersion(entry, { ...child, flowDigest: freezeLfxBundle(root, idOfChild, child) })
     catalog.compositions.push(entry)
     draft.options.fixedDependencies = [{ compositionId: idOfChild, versionId: entry.publishedVersionId }]
@@ -61,7 +65,10 @@ export async function runtime(t, id, responses) {
   }, async catalog(_connection, operations) {
     return operations.map(name => ({ name, inputSchema: { type: 'object' }, httpOperation: { method: 'POST', path: '/event/evidence/search' } }))
   }, ...(responses.propose ? { propose: responses.propose, validateSchema: (_schema, value) => value && typeof value === 'object' } : {}) })
-  registry.extension = { lfxAdapter: adapter }
+  const providers = createCompositionProviderRegistry('diagnostic-fixture')
+  providers.register({ ...draft.provider, contractVersion: 1, ownerId: 'diagnostic-fixture',
+    lfxWorkflows: workflows, runtime: { lfxAdapter: adapter } })
+  registry.extension = { providerSnapshot: providers.snapshot }
   const store = workflowRuns(root)
   async function open(input) {
     const signal = AbortSignal.timeout(35_000)

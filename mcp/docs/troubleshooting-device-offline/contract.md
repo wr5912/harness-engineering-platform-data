@@ -10,4 +10,6 @@
 
 `report`、`details` 和 `chat` 使用同次 Run 的事实和[共享模板](../../shared/fault-report-v3/README.md)。结论、候选、缺口和原始脱敏回执从各自的时间和对象关系读取。聊天制品超出尺寸时只节选原始回执。
 
-[隔离测试](../../tests/troubleshooting-device-offline/README.md)使用正式 LFX Worker 和合成 SOC 回执，覆盖错误分页、冲突提议、源对象边界和报告交付。目标环境仍需分别核对固定组合和现场业务回执。
+[隔离测试](../../tests/README.md#排障回归)使用正式 LFX Worker 和合成 SOC 回执，覆盖错误分页、冲突提议、源对象边界和报告交付。目标环境仍需分别核对固定组合和现场业务回执。
+
+[组合声明](../../compositions/troubleshooting-device-offline/composition.json) · [历史管理回执](management-receipts.json)
