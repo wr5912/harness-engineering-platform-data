@@ -1,5 +1,7 @@
 # 数据仓研发
 
+七仓集成时，从本仓启动 Codex 先读 `../AGENTS.md` 的「研发任务分流」，按控制仓路径读取相应 Skill。
+
 先读 [README](README.md) 和目标目录入口。跨仓修改同时核对控制仓 AGENTS.md 与[七仓审查原则](https://github.com/wr5912/hep-lab/blob/feat/PLATFORM-quasi-production-20261122/REVIEW.md)。
 
 - 维护版本化配置、业务来源、MCP 分组和[组合编排](mcp/compositions/README.md)。固定来源使用可解析的 `business:<agent-id>@<commit>`。Harness、需求及验收归业务仓，工具归程序仓，管理方法归管理 HOME。
