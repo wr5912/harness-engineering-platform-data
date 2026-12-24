@@ -1,11 +1,14 @@
 import assert from 'node:assert/strict'
-import { fileURLToPath } from 'node:url'
+import { join } from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import test from 'node:test'
-import { readCompositions } from '../../../../../../harness-engineering-platform/packages/host/hep-mcp/contracts/composition-catalog.ts'
-import { resolveComposition } from '../../../../../../harness-engineering-platform/packages/host/hep-mcp/src/composition-version.ts'
-import { validateCompositionValue } from '../../../../../../harness-engineering-platform/packages/host/hep-mcp/contracts/composition-contract.ts'
+import { readCompositions } from '@harness-engineering-platform/hep-mcp/composition-catalog'
+import { validateCompositionValue } from '@harness-engineering-platform/hep-mcp/composition-contract'
 
 const root = fileURLToPath(new URL('../../../..', import.meta.url))
+const program = process.env.HARNESS_PROGRAM_ROOT
+assert.ok(program, '请从工作区环境入口运行编排测试')
+const { resolveComposition } = await import(pathToFileURL(join(program, 'tests/support/composition-runtime.mjs')).href)
 const noSoc = { lfxAdapter: async () => assert.fail('解析冻结合同时不访问 SOC') }
 
 test('取证和提交的纯 Python 冻结候选共同支持精简研判及单字段修正', async () => {

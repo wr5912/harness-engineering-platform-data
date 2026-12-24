@@ -1,13 +1,15 @@
 import assert from 'node:assert/strict'
 import { createHash, randomUUID } from 'node:crypto'
 import { join } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import test from 'node:test'
-import { readCompositions } from '../../../../../../harness-engineering-platform/packages/host/hep-mcp/contracts/composition-catalog.ts'
-import { createCompositionProviderRegistry } from '../../../../../../harness-engineering-platform/packages/host/hep-mcp/src/composition-providers.ts'
-import { resolveComposition } from '../../../../../../harness-engineering-platform/packages/host/hep-mcp/src/composition-version.ts'
+import { readCompositions } from '@harness-engineering-platform/hep-mcp/composition-catalog'
 import { evidenceReferences, pythonFixture } from './python-fixture.mjs'
 
+const program = process.env.HARNESS_PROGRAM_ROOT
+assert.ok(program, '请从工作区环境入口运行编排测试')
+const { resolveComposition } = await import(pathToFileURL(join(program, 'tests/support/composition-runtime.mjs')).href)
+const { createCompositionProviderRegistry } = await import(pathToFileURL(join(program, 'packages/host/hep-mcp/src/composition-providers.ts')).href)
 const { operations, algorithm: nativeEvidenceAlgorithm } = pythonFixture('bindings')
 
 const FIRST = 'INC-20261010-000001'

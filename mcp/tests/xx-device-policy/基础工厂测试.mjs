@@ -9,7 +9,8 @@ import flow from '../../compositions/xx-device-policy/flow.json' with { type: 'j
 import composition from '../../compositions/xx-device-policy/composition.json' with { type: 'json' }
 
 const data = fileURLToPath(new URL('../../..', import.meta.url))
-const program = process.env.HARNESS_PROGRAM_ROOT ?? fileURLToPath(new URL('../../../../../harness-engineering-platform', import.meta.url))
+const program = process.env.HARNESS_PROGRAM_ROOT
+assert.ok(program, '请从工作区环境入口运行编排测试')
 const platform = path => import(pathToFileURL(join(program, 'packages/host/hep-mcp', path)))
 const source = 'mcp/compositions/xx-device-policy'
 const { draft } = composition

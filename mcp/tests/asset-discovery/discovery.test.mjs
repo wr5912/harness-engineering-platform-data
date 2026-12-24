@@ -3,11 +3,12 @@ import { spawnSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
-import { loadDraftLfxBundle } from '../../../../../harness-engineering-platform/packages/host/hep-mcp/src/lfx-authoring.ts'
-import { lfxRuntimeDirectory } from '../../../../../harness-engineering-platform/packages/host/hep-mcp/contracts/lfx-runtime-layout.ts'
+import { loadDraftLfxBundle } from '@harness-engineering-platform/hep-mcp/lfx-authoring'
+import { lfxRuntimeDirectory } from '@harness-engineering-platform/hep-mcp/lfx-runtime-layout'
 
 const root = fileURLToPath(new URL('../../../', import.meta.url))
-const program = fileURLToPath(new URL('../../../../../harness-engineering-platform/', import.meta.url))
+const program = process.env.HARNESS_PROGRAM_ROOT
+assert.ok(program, '请从工作区环境入口运行编排测试')
 const fixture = fileURLToPath(new URL('./fixtures/discovery_fixture.py', import.meta.url))
 const entry = JSON.parse(readFileSync(new URL('../../compositions/asset-discovery/composition.json', import.meta.url)))
 const bundle = loadDraftLfxBundle(root, entry.id, entry.draft ?? entry.published)

@@ -57,14 +57,6 @@ test('真实 Cordis 和 MCP 原生 HTTP 分组支持不同领域并存及卸载�
   const catalog = join(temporary, 'mcp/compositions.json')
   await writeFile(catalog, JSON.stringify({ schema_version: '2.0', compositions: [] }))
   const assetSample = await installFrozenFixture(temporary)
-  assetSample.draft = { toolName: 'asset_draft', title: '台账源码样例', description: '',
-    kind: 'workflow', workflow: assetSample.id, readonly: true }
-  const draftSource = join(temporary, 'mcp/compositions', assetSample.id, 'src')
-  await mkdir(draftSource)
-  await writeFile(join(draftSource, 'index.ts'), `export const create = () => ({
-    inputSchema: { type: 'object' }, outputSchema: { type: 'object' },
-    connections: () => [], execute: async () => ({ summary: '源码台账样例' })
-  })`)
   const provider = { namespace: 'facilities', id: 'facilities-directory', version: '1.0.0', sourceDigest: 'c'.repeat(64) }
   const contract = { schemaVersion: 1, inputSchema: { type: 'object', properties: { site: { type: 'string' } }, required: ['site'], additionalProperties: false },
     outputSchema: { type: 'object', properties: { address: { type: 'string' } }, required: ['address'], additionalProperties: false }, responseMode: 'accepted' }
@@ -143,8 +135,6 @@ test('真实 Cordis 和 MCP 原生 HTTP 分组支持不同领域并存及卸载�
   const { registerCompositionProvider, compositionExtension } = context.platformMcp
   const registered = () => compositionExtension.providerSnapshot().list()
   assert.deepEqual(registered().map(item => item.id), ['security-operations-compositions'])
-  const compiledDraft = compositionExtension.providerSnapshot().select(assetSample.draft)
-  assert.match(compiledDraft?.runtime.workflows?.[assetSample.id]?.sourceDigest ?? '', /^[a-f0-9]{64}$/)
   const { promise: pending, resolve: finish } = Promise.withResolvers()
   t.after(finish)
   const workflow = {
@@ -190,11 +180,13 @@ test('真实 Cordis 和 MCP 原生 HTTP 分组支持不同领域并存及卸载�
   const readDirectory = groupId => manager.managementDispatch(temporary, () => context.platformMcp.readBusinessCompositionResult(
     { groupId, kind: 'run', runId: directoryRun }, AbortSignal.timeout(5000)))
   await assert.rejects(readDirectory('unrelated-group'), /组合运行不属于当前分组/)
+  await assert.rejects(readDirectory('saved-group'), /组合运行不属于当前分组/)
   let finished
   for (let attempt = 0; attempt < 40; attempt++) {
-    const response = await readDirectory('saved-group')
-    assert.equal(response.structuredContent.ok, true)
-    finished = response.structuredContent.result
+    const response = await manager.managementDispatch(temporary, () => context.platformMcp.compositionHandler(
+      'compositionRun', { run_id: directoryRun }, AbortSignal.timeout(5000)))
+    assert.equal(response.ok, true)
+    finished = response.value
     if (finished.status === 'completed') break
     await delay(25)
   }

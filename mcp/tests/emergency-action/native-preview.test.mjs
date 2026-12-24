@@ -5,7 +5,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import test from 'node:test'
 
 const root = fileURLToPath(new URL('../../..', import.meta.url))
-const program = process.env.HARNESS_PROGRAM_ROOT ?? fileURLToPath(new URL('../../../../../harness-engineering-platform', import.meta.url))
+const program = process.env.HARNESS_PROGRAM_ROOT
+assert.ok(program, '请从工作区环境入口运行编排测试')
 const host = path => import(pathToFileURL(join(program, 'packages/host/hep-mcp', path)).href)
 const [{ readCompositions }, { resolveComposition }, { createCompositionProviderRegistry }] = await Promise.all([
   host('contracts/composition-catalog.ts'), host('src/composition-version.ts'), host('src/composition-providers.ts'),

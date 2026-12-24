@@ -57,14 +57,32 @@ for (const kind of ['routine', 'deep']) {
 }
 
 const dataRoot = process.env.HARNESS_ASSET_ROOT
-const { resolveComposition } = await import(pathToFileURL(join(process.env.HARNESS_PROGRAM_ROOT, 'tests/support/composition-runtime.mjs')).href)
+const program = process.env.HARNESS_PROGRAM_ROOT
+const { resolveComposition } = await import(pathToFileURL(join(program, 'tests/support/composition-runtime.mjs')).href)
+const { createCompositionProviderRegistry } = await import(pathToFileURL(join(program, 'packages/host/hep-mcp/src/composition-providers.ts')).href)
+
+function publishedProviders(catalog, lfxAdapter) {
+  const registry = createCompositionProviderRegistry('security-report-fixture')
+  const providers = new Map()
+  for (const { published } of catalog.compositions) {
+    if (published?.engine !== 'lfx' || !published.provider) continue
+    const key = JSON.stringify(published.provider)
+    const registration = providers.get(key) ?? { ...published.provider, contractVersion: 1,
+      ownerId: 'security-report-fixture', lfxWorkflows: [], runtime: { lfxAdapter } }
+    registration.lfxWorkflows.push(published.workflow)
+    providers.set(key, registration)
+  }
+  for (const provider of providers.values()) registry.register(provider)
+  return registry.snapshot
+}
 
 async function frozenArtifacts(composition, result) {
   const { catalog } = readCompositions(join(dataRoot, 'mcp/compositions.json'))
   const config = catalog.compositions.find(entry => entry.id === composition)?.published
   assert.ok(config?.flowDigest, `${composition} 缺少发布摘要`)
   const lfxAdapter = async () => assert.fail('仅计算报告，不应请求上游')
-  const { bundle, workflow } = await resolveComposition(dataRoot, config, catalog, { lfxAdapter }, { published: true })
+  const providerSnapshot = publishedProviders(catalog, lfxAdapter)
+  const { bundle, workflow } = await resolveComposition(dataRoot, config, catalog, { lfxAdapter, providerSnapshot }, { published: true })
   assert.equal(bundle.schemaVersion, 2)
   assert.equal(bundle.typescript, undefined)
   assert.equal(lfxDigest(bundle), config.flowDigest)
