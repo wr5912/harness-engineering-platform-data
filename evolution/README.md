@@ -1,7 +1,5 @@
-# 当前评测运行数据
+# 评测与运行证据
 
-本目录只保存当前 `business:<agent-id>@<commit>` 产生的运行数据，不保存业务 Harness 源码、Candidate、运行时包或旧版本资产。
+当前 Case 由业务仓的 `agents/<agent-id>/evaluation.md` 维护。每次 Run 固定业务提交、输入摘要和执行环境。通过平台按 Run ID 查询结果、判定和关联制品。
 
-当前运行器的唯一写入入口是 `runs/<run-id>/`：其中保存 `run.yaml`、`inputs.lock.json`、执行结果、摘要以及该 Run 的 `evidence/` 和判定材料。Run 通过 `business:<agent-id>@<commit>`、Case、输入摘要、运行环境和证据定位保持可追溯。
-
-`evidence/` 与 `decisions/` 顶层目录保留为运行数据边界目录；当前实现把证据与判定材料嵌入对应 Run，禁止写入 Harness/Candidate 可执行资产副本。`evolution/experiments` 不再是有效来源或运行目录。
+已切换的评测域由 PostgreSQL 保存运行事实。文件制品按摘要回查。本目录中的既有记录用于历史取证及迁移核对，保留原始来源。运行状态的归属与恢复见 [ADR-0001](https://github.com/wr5912/harness-engineering-platform/blob/feat/PLATFORM-quasi-production-20261122/docs/adr/0001-data-ownership.md)。

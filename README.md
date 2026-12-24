@@ -1,18 +1,15 @@
-# harness-engineering-platform-data
+# 平台数据仓
 
-Harness 工程平台的数据工作区，保存业务 Agent 来源登记、当前配置、运行证据与 MCP 编排。管理助手 Harness 位于 DSH HOME 仓库，业务设计、验收与 Harness 资产位于业务仓。 [DSH HOME](https://github.com/wr5912/platform-manager-dsh-home) · [business-agents](https://github.com/wr5912/business-agents)
+七仓集成时，本仓位于 `hep-lab/harness-engineering-platform-data/`，由平台宿主管理。管理助手在同级的 `manager-workspace/` 开发业务资产，通过平台接口获取授权数据及单个编排的源码。
 
-平台运行环境使用 Node.js `^24.22.3 || >=26.13.1`、Python 3.10+。平台与业务实例共用[程序仓的 DSH 来源锁](../harness-engineering-platform/packages/runtime/hep-business-runtime/adapter/source.lock.json)，部署配置只选择目标架构，不另行声明 DSH 版本。启动与依赖准备见[程序仓说明](https://github.com/wr5912/harness-engineering-platform/blob/main/README.md#快速启动)。
+| 维护事项 | 入口 |
+| --- | --- |
+| 业务智能体来源与工作区范围 | [来源登记](registry/agents/) · [工作区声明](config/assistant-workspace.json) |
+| 网关、登录与业务授权 | [业务接入](config/business-access.json) |
+| 部署、依赖与镜像 | [环境声明](config/deployment.yaml) · [七仓来源锁](https://github.com/wr5912/hep-lab/blob/feat/PLATFORM-quasi-production-20261122/.hep/workspace.lock.yaml) |
+| 工具分组、组合源码与当前制品 | [MCP 管理](mcp/README.md) |
+| 评测与证据 | [数据归属](evolution/README.md) |
 
-在数据仓运行 `./.hep/hooks/hep-check` 校验部署定义、LFX 业务 Python 合同及本仓其他已登记规则。独立检出可通过 `HEP_CHECK_HOME` 使用已安装的检查包。
+部署引用 `program:`、`data:`、`home:` 分别从程序仓、本仓及管理助手 HOME 解析。托管与独立交付按相同架构和构建基线核对标准 Runtime 的完整 Image ID。DSH 版本由程序仓的[来源锁](https://github.com/wr5912/harness-engineering-platform/blob/feat/PLATFORM-quasi-production-20261122/packages/runtime/hep-business-runtime/adapter/source.lock.json)确定。
 
-- [业务 Harness 来源登记](registry/agents/)
-- [五仓版本锁定](../.hep/workspace.lock.yaml)
-- [管理助手业务工作区契约](config/assistant-workspace.json)
-- [评测数据权威与历史证据](evolution/)
-- [当前配置](config/)
-- [业务接入](config/business-access.json) 定义业务网关和操作授权。网关自动公开入口按平台当前公开主机名和网关端口生成。平台分组操作以 `/mcp/groups/<id>/v2` 引用保存。
-- [部署环境与原生配置引用](config/deployment.yaml)：定义目标架构、离线资源位置、已有配置引用和 `runtimeEnvironment` 托管公开运行参数和 `buildEnvironment` 冷构建下载源；由程序仓解析，控制仓统一打包。`program:`、`data:`、`home:` 分别相对程序仓、数据仓和管理 HOME。连接凭据仍使用原生 HOME 配置。
-  标准 Runtime 构建读取版本化的 Debian 快照，npm 和 pip 可使用部署环境指定的下载源。
-  `platform.imageArchive` 是同架构托管和独立交付的共享镜像来源。独立资源中的 `images/dsh-runtime.tar` 为同一 Image ID 的归档副本，C-DEP-07 检查部署配置。
-- [MCP 管理](mcp/README.md)
+从[集成工作区](https://github.com/wr5912/hep-lab/blob/feat/PLATFORM-quasi-production-20261122/README.md)加载环境，在本仓运行 `./.hep/hooks/hep-check`。独立检出可通过 `HEP_CHECK_HOME` 指向已安装的检查包。
