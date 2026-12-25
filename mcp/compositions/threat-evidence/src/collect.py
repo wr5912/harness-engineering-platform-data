@@ -87,45 +87,36 @@ def known_claim(reply, incident):
     return None
 
 
-async def claim(value, node):
-    run = current_run.get()
-    if run.get("session_scoped") is not True:
-        raise ValueError("准备研判证据需要实例原生会话")
-    refs = business("references")
+async def claim_once(state, node, identity, *, ordered):
     records = business("records")
     soc = business("soc")
-    ordered = value.get("next_pending") is True
-    incident = {"incident_id": value.get("incident_id", ""), "run_id": run["run_id"], "phase": "select" if ordered else "claim", "writes": set()}
-    state = refs.case_store(incident)
-
-    async def attempt(identity):
-        incident["phase"] = "claim"
-        incident["incident_id"] = identity
-        try:
-            reply = await soc.dependency(soc.request("correlate", soc.CLAIM, {"incidentId": identity}), incident, node)
-            judgement = known_claim(reply, identity)
-            if judgement:
-                incident.update(judgement_id=judgement, claim_status="claimed")
-                return "basic"
-            if reply["status"] == "error":
-                code = records.field(reply, "result", "code")
-                if ordered and code == 409:
-                    incident["writes"].discard("claim")
-                    return "conflict"
-                if code:
-                    state["refusal"] = {"code": code, "message": records.field(reply, "result", "msg")}
-                    incident["claim_status"] = "rejected"
-                else:
-                    state["claim_error"] = soc.failure_reason(reply.get("error_type"), reply.get("status_code"))
-        except (ValueError, RuntimeError):
-            pass
+    incident = state["incident"]
+    incident.update(phase="claim", incident_id=identity)
+    try:
+        reply = await soc.dependency(soc.request("correlate", soc.CLAIM, {"incidentId": identity}), incident, node)
+    except (ValueError, RuntimeError):
         return "finish"
+    judgement = known_claim(reply, identity)
+    if judgement:
+        incident.update(judgement_id=judgement, claim_status="claimed")
+        return "basic"
+    if reply["status"] != "error":
+        return "finish"
+    code = records.field(reply, "result", "code")
+    if ordered and code == 409:
+        incident["writes"].discard("claim")
+        return "conflict"
+    if code:
+        state["refusal"] = {"code": code, "message": records.field(reply, "result", "msg")}
+        incident["claim_status"] = "rejected"
+    else:
+        state["claim_error"] = soc.failure_reason(reply.get("error_type"), reply.get("status_code"))
+    return "finish"
 
-    if not ordered:
-        route = await attempt(incident["incident_id"])
-        incident["phase"] = route
-        return await refs.receipt(node, route, incident)
 
+async def claim_pending(state, node):
+    refs = business("references")
+    incident = state["incident"]
     attempted = set()
     route = None
     status, reason = "claim_conflict", "队首认领冲突，已达到本轮选案上限，未取得认领。"
@@ -143,7 +134,7 @@ async def claim(value, node):
                 if identity in attempted:
                     continue
                 attempted.add(identity)
-                route = await attempt(identity)
+                route = await claim_once(state, node, identity, ordered=True)
                 if route != "conflict":
                     break
     except TimeoutError:
@@ -165,6 +156,21 @@ async def claim(value, node):
     state["selection"] = {"status": status, "reason": reason}
     incident["phase"] = "finish"
     return await refs.receipt(node, "finish")
+
+
+async def claim(value, node):
+    run = current_run.get()
+    if run.get("session_scoped") is not True:
+        raise ValueError("准备研判证据需要实例原生会话")
+    refs = business("references")
+    ordered = value.get("next_pending") is True
+    incident = {"incident_id": value.get("incident_id", ""), "run_id": run["run_id"], "phase": "select" if ordered else "claim", "writes": set()}
+    state = refs.case_store(incident)
+    if ordered:
+        return await claim_pending(state, node)
+    route = await claim_once(state, node, incident["incident_id"], ordered=False)
+    incident["phase"] = route
+    return await refs.receipt(node, route, incident)
 
 
 async def fail_evidence(state, node, reason):

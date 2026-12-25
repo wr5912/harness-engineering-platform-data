@@ -98,7 +98,7 @@ def full(run, analyzed_at=None):
     sections = [
         ("主张与结论", ("研判目标", "主张结论", "置信度", "攻击阶段", "技术", "次要发现"),
          [[raw["primary_claim"]["type"], raw["primary_claim"]["result"], raw["confidence_score"], raw.get("attack_stage"),
-           " ".join(filter(None, (raw.get("technique"), raw.get("technique_name")))), (raw["secondary_findings"] or {}).get("description")]]),
+           " ".join(filter(None, (raw.get("technique"), raw.get("technique_name")))), (raw["secondary_findings"] or {}).get("type", "无")]]),
         ("已验证事实", ("编号", "事实", "来源"), [[row["id"], row["fact"], SOURCE_NAMES[row["source"]]] for row in raw["verified_facts"]]),
         ("已观察路径", ("事实编号", "描述"), [["、".join(row["fact_refs"]), row["description"]] for row in chain["observed_path"]]),
         ("可能后续行为", ("技术", "名称", "推测"), [[row[key] for key in ("technique", "technique_name", "description")] for row in chain["possible_next_steps"]]),

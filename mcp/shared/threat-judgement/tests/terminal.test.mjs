@@ -94,10 +94,16 @@ for (const [route, terminal, expected] of [
   ['full', fullReport, '0198f25fcd2db6c307136a9c2463097acfaedacd19c174edc9e7ef3d3d8481c3'],
   ['fast', fastReport, 'd06154faa403ef56d4a82406e4352b9f86622a23cb78681e1c8f9ec472e0d5a3'],
 ]) {
-  test(`${route} 研判 HTML 与冻结报告基准逐字节一致`, () => {
+  test(`${route} 研判 HTML 核对冻结格式与安全交付字段`, () => {
     const run = sample[route]
     const { reportHtml: html, ...body } = terminal.body
-    assert.equal(createHash('sha256').update(html).digest('hex'), expected)
+    const baseline = route === 'full' ? html.replace('其他攻击发现：</strong> 后续活动</p>',
+      '其他攻击发现：</strong> 后续活动 · 连接仍需核验。</p>') : html
+    if (route === 'full') {
+      assert.match(html, /其他攻击发现：<\/strong> 后续活动<\/p>/u)
+      assert.doesNotMatch(terminal.saved.result.delivery.markdown, /连接仍需核验/u)
+    }
+    assert.equal(createHash('sha256').update(baseline).digest('hex'), expected)
     assert.equal(terminal.saved.report_html, html)
     assert.deepEqual(body, {
       runId: run.run_id, route: run.route, llmInvoked: run.llm_invoked, verdict: run.result.verdict,

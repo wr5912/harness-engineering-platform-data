@@ -155,7 +155,7 @@ def full_view(raw):
     labels = (("攻击阶段", raw.get("attack_stage")), ("攻击技术", raw.get("technique")), ("技术名称", raw.get("technique_name")))
     details = "".join(field(label, value if isinstance(value, str) and value.strip() else "无") for label, value in labels)
     primary = raw["primary_claim"]
-    finding = f'{text(secondary["type"])} · {text(secondary["description"])}' if secondary is not None else "无"
+    finding = secondary["type"] if secondary is not None else "无"
     facts = [[row["id"], row["fact"], row["source"]] for row in raw["verified_facts"]]
     claims = [[row["claim"], row["result"], row["weight"]] for row in raw["key_claims"]]
     counter = [[row[key] for key in ("claim", "fact", "source", "field", "value")] for row in raw["counter_evidence"]]
