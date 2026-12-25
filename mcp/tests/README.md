@@ -7,7 +7,7 @@ pnpm --dir mcp install --offline --frozen-lockfile --ignore-scripts
 node --test mcp/tests/validate-catalog.test.mjs mcp/tests/validate-sources.test.mjs
 ```
 
-当交付要求全部来源固定在同一业务提交时，在数据仓根目录运行 `node mcp/validate-sources.mts --business-root ../manager-workspace/business-agents`。校验器以业务仓 HEAD 对照各项登记，输出 JSON，发现差异返回 1。各智能体分别固定不同版本时，按登记的 `source_ref` 和 `source_commit` 逐项核对目标资产及授权。可用 `--data-root` 指定其他数据工作树。
+显式部署的工作树实例和固定提交可用 `node mcp/validate-sources.mts --business-root ../manager-workspace/business-agents` 核对。校验器使用业务仓目录清单和指定提交中的 Harness、评测文件，同时检查数据仓配置及 MCP 源码的退役引用。可用 `--data-root` 选择其他数据工作树。
 
 ## 排障回归
 

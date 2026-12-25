@@ -57,41 +57,21 @@ function layout(root: string, errors: string[]) {
   }
 }
 
-function matchesSource(source: unknown, agent: unknown, commit: string) {
+function fixedAsset(repository: string, source: unknown, agent: string) {
   if (typeof source !== 'string') return false
   const match = sourceId.exec(source)
-  return match?.[0] === source && match[1] === agent && match[2] === commit
+  if (!match || match[0] !== source || match[1] !== agent) return false
+  return ['harness.yaml', 'evaluation.md'].every(file => {
+    const object = `${match[2]}:agents/${agent}/${file}`
+    try {
+      return execFileSync('git', ['--no-replace-objects', '-C', repository, 'cat-file', '-t', object], {
+        encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 8000, maxBuffer: 4096,
+      }).trim() === 'blob'
+    } catch { return false }
+  })
 }
 
-function registration(path: string, commit: string, expected: Set<string>, errors: string[]) {
-  let value: unknown
-  try { value = readYaml(path) }
-  catch { errors.push(`registry YAML 无效: ${path}`); return null }
-  const row = isMap(value) ? value : {}
-  const agent = typeof row.agent_id === 'string' ? row.agent_id : null
-  if (agent === null || !expected.has(agent)) errors.push(`registry Agent 不在 business manifest: ${display(agent)}`)
-  if (!matchesSource(row.source_ref, agent, commit)) errors.push(`registry source_ref 无效: ${path}`)
-  if (row.source_commit !== commit) errors.push(`registry source_commit 漂移: ${path}`)
-  if (Object.hasOwn(row, 'source_experiment') || Object.hasOwn(row, 'active_experiment')) errors.push(`registry 含旧来源字段: ${path}`)
-  return agent
-}
-
-function agentList(values: Set<string | null>) {
-  const ordered = [...values].sort((left, right) => Buffer.compare(Buffer.from(display(left)), Buffer.from(display(right))))
-  const names = ordered.map(value => value === null ? 'None' : `'${value.replaceAll('\\', '\\\\').replaceAll("'", "\\'")}'`)
-  return `[${names.join(', ')}]`
-}
-
-function registry(root: string, commit: string, expected: Set<string>, errors: string[]) {
-  const dir = join(root, 'registry', 'agents')
-  const files = stat(dir)?.isDirectory() ? readdirSync(dir).filter(path => path.endsWith('.yaml')).sort() : []
-  const actual = new Set(files.map(name => registration(join(dir, name), commit, expected, errors)))
-  if (actual.size !== expected.size || [...expected].some(id => !actual.has(id))) {
-    errors.push(`registry Agent 集合不一致: expected=${agentList(expected)} actual=${agentList(actual)}`)
-  }
-}
-
-function access(root: string, commit: string, expected: Set<string>, errors: string[]) {
+function access(root: string, business: string, expected: Set<string>, errors: string[]) {
   const path = join(root, 'config', 'business-access.json')
   if (!stat(path)?.isFile()) return
   let value: unknown
@@ -100,15 +80,15 @@ function access(root: string, commit: string, expected: Set<string>, errors: str
   const gateway = isMap(value) ? value.gateway : undefined
   if (!isMap(gateway) || !Array.isArray(gateway.instances)) return
   for (const row of gateway.instances) {
-    if (!isMap(row) || typeof row.agentId !== 'string' || !expected.has(row.agentId) || !matchesGatewaySource(row, commit)) {
+    if (!isMap(row) || typeof row.agentId !== 'string' || !expected.has(row.agentId) || !matchesGatewaySource(row, business, row.agentId)) {
       errors.push(`业务实例来源无效: ${display(isMap(row) ? row.instanceId : undefined)}`)
     }
   }
 }
 
-function matchesGatewaySource(row: Mapping, commit: string) {
+function matchesGatewaySource(row: Mapping, business: string, agent: string) {
   return row.identityMode === 'development' && row.sourceId === `business:${row.agentId}`
-    || matchesSource(row.sourceId, row.agentId, commit)
+    || fixedAsset(business, row.sourceId, agent)
 }
 
 function* currentInputs(root: string): Generator<string> {
@@ -134,9 +114,8 @@ export function validate(dataRoot: string, businessRoot: string): Report {
   } catch (error) { return failed((error as Error).message) }
   const errors: string[] = []
   layout(dataRoot, errors)
-  registry(dataRoot, commit, expected, errors)
-  access(dataRoot, commit, expected, errors)
-  for (const root of [join(dataRoot, 'config'), join(dataRoot, 'registry'), join(dataRoot, 'mcp')]) {
+  access(dataRoot, businessRoot, expected, errors)
+  for (const root of [join(dataRoot, 'config'), join(dataRoot, 'mcp')]) {
     if (!stat(root)?.isDirectory()) continue
     for (const path of currentInputs(root)) {
       if (hasHistoricalSource(path)) errors.push(`当前 data 输入仍引用旧来源: ${path}`)

@@ -4,7 +4,7 @@
 
 | 维护事项 | 入口 |
 | --- | --- |
-| 业务智能体来源与工作区范围 | [来源登记](registry/agents/) · [工作区声明](config/assistant-workspace.json) |
+| 业务工作区范围 | [工作区声明](config/assistant-workspace.json) |
 | 网关、登录与业务授权 | [业务接入](config/business-access.json) |
 | 部署、依赖与镜像 | [环境声明](config/deployment.yaml) · [七仓来源锁](https://github.com/wr5912/hep-lab/blob/feat/PLATFORM-quasi-production-20261122/.hep/workspace.lock.yaml) |
 | 工具分组、组合源码与当前制品 | [MCP 管理](mcp/README.md) |
