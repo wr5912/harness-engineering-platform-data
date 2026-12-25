@@ -10,15 +10,16 @@ from hep_lfx import McpInvocationError, current_run, invoke, progress, source_ca
 CLAIM = "create_incident_judgement_claim"
 UPDATE = "update_incident_judgement_result"
 FAIL = "create_correlate_incident_judgement_fail"
-PENDING = "get_correlate_incident"
-PENDING_PAGE = {"judgeStatus": "NONE", "pageNum": 1, "pageSize": 10}
+PENDING = "get_correlate_incident_judge_pending"
+PENDING_PAGE = {"pageNum": 1, "pageSize": 5, "previewPriority": False}
+SCHEMA_TYPES = {dict: "object", str: "string", int: "integer", bool: "boolean"}
 TERMINAL_FIELDS = {"judgementId": str, "body": dict}
 # 事件检索 POST 只查询已存在的行为记录。
 BINDINGS = (
     ("correlate", "POST", CLAIM, "/correlate/incident/{incidentId}/judgement/claim", {"incidentId": str}),
     ("correlate", "PUT", UPDATE, "/correlate/incident/judgement/{judgementId}/result", TERMINAL_FIELDS),
     ("correlate", "POST", FAIL, "/correlate/incident/judgement/{judgementId}/fail", TERMINAL_FIELDS),
-    ("correlate", "GET", PENDING, "/correlate/incident", None),
+    ("correlate", "GET", PENDING, "/correlate/incident/judge/pending", {key: type(value) for key, value in PENDING_PAGE.items()}),
     ("correlate", "GET", "get_correlate_incident_by_incident_id", "/correlate/incident/{incidentId}", None),
     ("correlate", "GET", "get_correlate_reasoning_rules_by_rule_id", "/correlate/reasoning/rules/{ruleId}", None),
     ("correlate", "GET", "get_correlate_threat_intel", None, None),
@@ -99,7 +100,12 @@ def payload(reply):
     return reply
 
 
-def envelope(reply, write=False):
+def incomplete(value):
+    value = object_value(value)
+    return bool(value.get("_truncated") or value.get("truncated") or value.get("complete") is False)
+
+
+def envelope(reply, write=False, operation=None):
     if not isinstance(reply, dict):
         return unknown()
     if reply.get("_truncated") is True:
@@ -113,9 +119,19 @@ def envelope(reply, write=False):
     except (TypeError, ValueError):
         return unknown()
     body = object_value(value)
-    if body.get("_truncated") is True or object_value(body.get("data")).get("_truncated") is True:
+    data = object_value(body.get("data"))
+    if body.get("_truncated") is True or data.get("_truncated") is True:
         return truncated(write)
     business_code = code(body.get("code"))
+    if operation in (PENDING, CLAIM):
+        parts = [row for key in ("contents", "content") if isinstance(reply.get(key), list) for row in reply[key]]
+        if any(incomplete(part) for part in (reply, body, data, *parts)):
+            return truncated(write)
+        if operation == CLAIM and len(parts) > 1:
+            return unknown()
+        if operation == CLAIM and business_code == 409 and (
+                body.get("ok") is True or body.get("success") is True or "judgementId" in body or "judgementId" in data):
+            return unknown()
     if transport is not None and not 200 <= transport < 300:
         if business_code == 200 or (transport == 409 and business_code != 409):
             return unknown()
@@ -153,21 +169,25 @@ def permitted(entry, binding):
     if fields is None:
         return True
     properties = object_value(schema.get("properties"))
-    required = schema.get("required")
+    required = schema.get("required", [])
+    if (not isinstance(required, list) or not all(isinstance(key, str) and key in fields for key in required)
+            or not all(object_value(properties.get(key)).get("type") == SCHEMA_TYPES[expected] for key, expected in fields.items())):
+        return False
+    if name == PENDING:
+        return True
     return (not entry.get("uri") and not entry.get("uriTemplate") and set(properties) == set(fields)
-            and isinstance(required, list) and len(required) == len(fields) and set(required) == set(fields)
-            and all(object_value(properties[key]).get("type") == ("object" if expected is dict else "string")
-                    for key, expected in fields.items()))
+            and len(required) == len(fields) and set(required) == set(fields))
 
 
-async def prepare(_value, config, context):
+async def prepare(value, config, context):
     allow, fingerprints = [], {}
     expected = context["connection_fingerprints"]
     for alias in ALIASES:
         source = connection(config, alias)
         if not expected.get(source):
             raise ValueError(f"缺少已登记的研判来源指纹：{alias}")
-        bindings = [binding for binding in BINDINGS if binding[0] == alias]
+        bindings = [binding for binding in BINDINGS
+                    if binding[0] == alias and (binding[2] != PENDING or value.get("next_pending") is True)]
         spec = await source_catalog(source, [binding[2] for binding in bindings])
         fingerprints[source] = expected[source]
         for binding in bindings:
@@ -187,7 +207,7 @@ def fixed_operation(value, incident):
     alias, method, name, _path, fields = binding
     if name == PENDING and args != PENDING_PAGE:
         raise ValueError("待研判列表参数与固定合同不一致")
-    if fields and (args.keys() != fields.keys() or not all(isinstance(args[key], expected) for key, expected in fields.items())):
+    if fields and (args.keys() != fields.keys() or not all(type(args[key]) is expected for key, expected in fields.items())):
         raise ValueError("研判请求的路径参数或正文与固定合同不一致")
     judgement = incident.get("judgement_id")
     if "incidentId" in args and args["incidentId"] != incident["incident_id"]:
@@ -251,7 +271,8 @@ async def dependency(value, incident, node):
         raise ValueError("研判操作合同或连接发生变化")
     await permit_phase(incident, name, args, write, node)
     try:
-        reply = envelope(await asyncio.wait_for(invoke(source, name, args, timeout_ms=(TIMEOUT + 5) * 1000), timeout=TIMEOUT), write)
+        reply = envelope(await asyncio.wait_for(invoke(source, name, args, timeout_ms=(TIMEOUT + 5) * 1000), timeout=TIMEOUT),
+                         write, name)
     except asyncio.TimeoutError:
         reply = {"status": "error", "error_type": "SocWriteTimeout" if write else "SocReadTimeout", "status_code": 408}
     except McpInvocationError as error:

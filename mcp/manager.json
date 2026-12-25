@@ -489,6 +489,7 @@
           "resourceUris": [],
           "resourceTemplates": [
             "http://172.16.138.223:18085/correlate/incident{?status,severity,incidentType,minConfidence,maxConfidence,createdFrom,createdTo,orderBy,source,judgeStatus,judgeVerdict,judgeValidationStatus,pageNum,pageSize}",
+            "http://172.16.138.223:18085/correlate/incident/judge/pending{?pageNum,pageSize,previewPriority}",
             "http://172.16.138.223:18085/correlate/incident/{incidentId}",
             "http://172.16.138.223:18085/correlate/incident/{incidentId}/judgements"
           ]

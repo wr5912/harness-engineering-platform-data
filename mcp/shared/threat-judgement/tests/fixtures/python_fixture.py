@@ -165,7 +165,7 @@ def export_fixture(mode, value):
     if mode == "bindings":
         soc = hep_lfx.business("soc")
         return {"operations": [{"alias": alias, "method": method, "name": name, "path": path, "fields":
-                                {key: "object" if field is dict else "string" for key, field in fields.items()} if fields else None}
+                                {key: soc.SCHEMA_TYPES[field] for key, field in fields.items()} if fields else None}
                                for alias, method, name, path, fields in soc.BINDINGS],
                 "algorithm": hep_lfx.business("references").ALGORITHM}
     if mode == "reports":

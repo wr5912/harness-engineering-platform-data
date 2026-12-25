@@ -1,5 +1,6 @@
 """认领原会话事件并冻结已有 SOC 证据。"""
 
+import asyncio
 import hashlib
 import json
 import time
@@ -46,21 +47,33 @@ def evidence_snapshot(state, fast=None):
     return {"route": "fast" if fast is not None else "failure", "files": {}, "targets": [], "run": run}
 
 
-async def pending_candidates(state, node):
+async def pending_head(incident, node):
     soc = business("soc")
-    records = business("records")
     refs = business("references")
-    reply = await read(state, soc.request("correlate", soc.PENDING, soc.PENDING_PAGE), node)
-    data = records.response_data(reply)
-    rows = data if isinstance(data, list) else records.first(*(records.field(data, key) for key in ("records", "items", "list", "content", "rows")))
-    if (records.number(records.field(reply, "result", "code")) != 200 or not isinstance(rows, list)
-            or (not rows and (records.number(records.field(data, "total")) or 0) > 0)
-            or any(not isinstance(records.field(row, "incidentId"), str) or not refs.INCIDENT.fullmatch(row["incidentId"]) for row in rows)):
-        reason = (soc.failure_reason(reply.get("error_type"), reply.get("status_code")) if reply["status"] == "error"
-                  else "SOC 回执缺少可核实的事件清单")
-        state["selection"] = {"status": "select_failed", "reason": f"SOC 待研判列表查询失败：{reason}。本轮未认领事件。"}
-        return None
-    return records.unique(row["incidentId"] for row in rows if row.get("judgeStatus") in (None, "NONE", "NEW"))[:soc.PENDING_PAGE["pageSize"]]
+    try:
+        reply = await soc.dependency(soc.request("correlate", soc.PENDING, soc.PENDING_PAGE), incident, node)
+    except (ValueError, RuntimeError) as error:
+        raise ValueError("无法核实待研判队列来源") from error
+    if reply["status"] == "error":
+        raise ValueError(soc.failure_reason(reply.get("error_type"), reply.get("status_code")))
+    body = soc.object_value(reply.get("result"))
+    data = soc.object_value(body.get("data"))
+    rows, total = data.get("rows"), data.get("total")
+    if (soc.code(body.get("code")) != 200 or body.get("success") is False or body.get("ok") is False or body.get("error")
+            or not isinstance(rows, list) or type(total) is not int or not 0 <= total < 2**53
+            or len(rows) != min(total, soc.PENDING_PAGE["pageSize"])
+            or any(data.get(key, soc.PENDING_PAGE[key]) != soc.PENDING_PAGE[key] for key in ("pageNum", "pageSize"))
+            or any(not isinstance(row, dict) or soc.incomplete(row) or row.get("queueMode", "ENFORCE") != "ENFORCE"
+                   or row.get("previewPriority", False) is not False for row in (body, data, *rows))):
+        raise ValueError("SOC 回执缺少完整、可核实的正式队列")
+    ids = set()
+    for row in rows:
+        identity = row.get("incidentId")
+        if (not isinstance(identity, str) or not refs.INCIDENT.fullmatch(identity) or identity in ids
+                or row.get("queueMode") != "ENFORCE" or row.get("queueState") != "ELIGIBLE"):
+            raise ValueError("SOC 回执缺少完整、可核实的正式队列")
+        ids.add(identity)
+    return rows[0]["incidentId"] if rows else None
 
 
 def known_claim(reply, incident):
@@ -84,36 +97,72 @@ async def claim(value, node):
     ordered = value.get("next_pending") is True
     incident = {"incident_id": value.get("incident_id", ""), "run_id": run["run_id"], "phase": "select" if ordered else "claim", "writes": set()}
     state = refs.case_store(incident)
-    candidates = await pending_candidates(state, node) if ordered else [incident["incident_id"]]
-    if candidates is None:
-        return await refs.receipt(node, "finish")
-    incident["phase"] = "claim"
-    for identity in candidates:
+
+    async def attempt(identity):
+        incident["phase"] = "claim"
         incident["incident_id"] = identity
-        incident["writes"].discard("claim")
         try:
             reply = await soc.dependency(soc.request("correlate", soc.CLAIM, {"incidentId": identity}), incident, node)
             judgement = known_claim(reply, identity)
             if judgement:
                 incident.update(judgement_id=judgement, claim_status="claimed")
-                return await refs.receipt(node, "basic", incident)
+                return "basic"
             if reply["status"] == "error":
                 code = records.field(reply, "result", "code")
+                if ordered and code == 409:
+                    incident["writes"].discard("claim")
+                    return "conflict"
                 if code:
                     state["refusal"] = {"code": code, "message": records.field(reply, "result", "msg")}
                     incident["claim_status"] = "rejected"
                 else:
                     state["claim_error"] = soc.failure_reason(reply.get("error_type"), reply.get("status_code"))
-                if ordered and code == 409:
-                    state.pop("refusal", None)
-                    incident.pop("claim_status", None)
-                    continue
         except (ValueError, RuntimeError):
             pass
-        incident["phase"] = "finish"
-        return await refs.receipt(node, "finish", incident)
-    reason = "当前页的待研判事件均存在明确认领冲突，本轮未取得认领。" if candidates else "当前页没有待研判事件。"
-    state["selection"] = {"status": "empty", "reason": reason}
+        return "finish"
+
+    if not ordered:
+        route = await attempt(incident["incident_id"])
+        incident["phase"] = route
+        return await refs.receipt(node, route, incident)
+
+    attempted = set()
+    route = None
+    status, reason = "claim_conflict", "队首认领冲突，已达到本轮选案上限，未取得认领。"
+    try:
+        async with asyncio.timeout(30):
+            for _ in range(3):
+                incident.update(phase="select", incident_id="")
+                identity = await pending_head(incident, node)
+                if identity is None:
+                    if attempted:
+                        reason = "认领冲突后队列已空，本轮未取得认领。"
+                    else:
+                        status, reason = "empty", "当前待研判队列为空。"
+                    break
+                if identity in attempted:
+                    continue
+                attempted.add(identity)
+                route = await attempt(identity)
+                if route != "conflict":
+                    break
+    except TimeoutError:
+        if incident["phase"] != "select":
+            if incident.get("judgement_id"):
+                return await refs.receipt(node, "basic", incident)
+            state["claim_error"] = "选案超过时限"
+            incident["phase"] = "finish"
+            return await refs.receipt(node, "finish", incident)
+        status, reason = "select_failed", "待研判队列读取超时，本轮未取得认领。"
+    except (ValueError, RuntimeError) as error:
+        if incident["phase"] != "select":
+            raise
+        status, reason = "select_failed", f"SOC 待研判列表查询失败：{error}。本轮未认领事件。"
+    else:
+        if route in ("basic", "finish"):
+            incident["phase"] = route
+            return await refs.receipt(node, route, incident)
+    state["selection"] = {"status": status, "reason": reason}
     incident["phase"] = "finish"
     return await refs.receipt(node, "finish")
 

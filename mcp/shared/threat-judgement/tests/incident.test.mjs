@@ -14,6 +14,8 @@ const { operations, algorithm: nativeEvidenceAlgorithm } = pythonFixture('bindin
 
 const FIRST = 'INC-20261010-000001'
 const SECOND = 'INC-20261010-000002'
+const THIRD = 'INC-20261010-000003'
+const PENDING = 'get_correlate_incident_judge_pending'
 const CLAIM = 'create_incident_judgement_claim'
 const WRITE = 'update_incident_judgement_result'
 const FAIL = 'create_correlate_incident_judgement_fail'
@@ -38,7 +40,10 @@ function fixture(options = {}) {
     signal.throwIfAborted()
     assert.equal(fingerprint, connection)
     calls.push([name, structuredClone(args)])
-    if (name === 'get_correlate_incident') return options.queue ?? resource([])
+    if (name === PENDING) {
+      assert.deepEqual(args, { pageNum: 1, pageSize: 5, previewPriority: false })
+      return typeof options.queue === 'function' ? options.queue() : options.queue ?? resource({ rows: [], total: 0 })
+    }
     if (name === CLAIM) {
       id = args.incidentId
       if (options.conflict === id) return jsonTool({ code: '409', msg: 'COVERED 不可领取' }, 409)
@@ -115,23 +120,33 @@ function publishedRunner(soc, progress = () => {}, callerModel) {
 }
 
 test('LFX 待研判选案仅跳过已明确冲突的认领，歧义回执停止后续写入', lfxTest, async () => {
-  const queue = resource({ rows: [{ incidentId: FIRST }, { incidentId: FIRST }, { incidentId: SECOND }], total: 3 })
-  const confirmed = fixture({ queue, conflict: FIRST })
+  const row = incidentId => ({ incidentId, queueMode: 'ENFORCE', queueState: 'ELIGIBLE' })
+  const queue = resource({ rows: [row(FIRST), row(SECOND)], total: 2 })
+  let reads = 0
+  const confirmed = fixture({ queue: () => ++reads === 1 ? queue : resource({ rows: [row(THIRD), row(SECOND)], total: 2 }), conflict: FIRST })
   const completed = await publishedRunner(confirmed.soc)('threat-evidence', { next_pending: true })
-  assert.equal(completed.result.incident_id, SECOND)
+  assert.equal(completed.result.incident_id, THIRD)
   assert.equal(completed.result.status, 'fast')
-  assert.deepEqual(confirmed.calls.filter(([name]) => name === CLAIM).map(([, args]) => args.incidentId), [FIRST, SECOND])
-  const unknown = fixture({ queue, claimReply: jsonTool({ msg: 'Conflict' }, 409) })
-  assert.equal((await publishedRunner(unknown.soc)('threat-evidence', { next_pending: true })).result.status, 'unknown')
-  assert.equal(unknown.calls.filter(([name]) => name === CLAIM).length, 1)
-  const truncated = fixture({ queue: resource({ _truncated: true, rows: [] }) })
-  assert.equal((await publishedRunner(truncated.soc)('threat-evidence', { next_pending: true })).result.status, 'select_failed')
-  assert.deepEqual(truncated.calls.map(([name]) => name), ['get_correlate_incident'])
+  assert.deepEqual(confirmed.calls.slice(0, 4).map(([name, args]) => args.incidentId ?? name), [PENDING, FIRST, PENDING, THIRD])
+  const unchanged = fixture({ queue, conflict: FIRST })
+  assert.equal((await publishedRunner(unchanged.soc)('threat-evidence', { next_pending: true })).result.status, 'claim_conflict')
+  assert.deepEqual(unchanged.calls.map(([name, args]) => args.incidentId ?? name), [PENDING, FIRST, PENDING, PENDING])
+  for (const body of [{ msg: 'Conflict' }, { code: 409, truncated: true }, { code: 409, data: { judgementId: 'conflicting' } }]) {
+    const unknown = fixture({ queue, claimReply: jsonTool(body, 409) })
+    assert.equal((await publishedRunner(unknown.soc)('threat-evidence', { next_pending: true })).result.status, 'unknown')
+    assert.deepEqual(unknown.calls.map(([name]) => name), [PENDING, CLAIM])
+  }
+  for (const data of [{ _truncated: true, rows: [] }, { rows: [row(FIRST)], total: 2 },
+    { rows: [row(FIRST), row(FIRST)], total: 2 }, { rows: [{ ...row(FIRST), queueMode: 'OBSERVE' }], total: 1 }]) {
+    const invalid = fixture({ queue: resource(data) })
+    assert.equal((await publishedRunner(invalid.soc)('threat-evidence', { next_pending: true })).result.status, 'select_failed')
+    assert.deepEqual(invalid.calls.map(([name]) => name), [PENDING])
+  }
   const unavailable = fixture({ queue: jsonTool({ code: 503, msg: 'API Key 认证服务暂不可用' }, 503) })
   const rejected = await publishedRunner(unavailable.soc)('threat-evidence', { next_pending: true })
   assert.equal(rejected.result.status, 'select_failed')
   assert.equal(rejected.result.delivery.markdown, 'SOC 待研判列表查询失败：SOC API Key 认证服务暂不可用（错误码 503）。本轮未认领事件。')
-  assert.deepEqual(unavailable.calls.map(([name]) => name), ['get_correlate_incident'])
+  assert.deepEqual(unavailable.calls.map(([name]) => name), [PENDING])
 })
 
 test('现行 LFX 冻结图交接同案快照，重复提交只回写一次', lfxTest, async () => {

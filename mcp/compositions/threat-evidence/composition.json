@@ -1,44 +1,16 @@
 {
   "id": "threat-evidence",
-  "published": {
-    "toolName": "prepare_threat_evidence",
-    "title": "准备威胁研判证据",
-    "description": "认领并冻结单个事件的证据，返回同案研判所需的证据编号和处置目标编号。",
-    "connectionId": "platform-compositions",
-    "readonly": false,
-    "implementation": "d769ef09cf69be714020c71128d10dfe06bb0a5624f84dbf3c44df9432c9701e",
-    "workflow": "threat-evidence",
-    "connections": {
-      "correlate": "ai-soc-correlate",
-      "detect": "ai-soc-detect",
-      "event": "ai-soc-event",
-      "master": "ai-soc-master",
-      "ingest": "ai-soc-ingest",
-      "graph": "ai-soc-graph"
-    },
-    "provider": {
-      "namespace": "security-operations",
-      "id": "security-operations-compositions",
-      "version": "sha256:ff9ca7d7f761e0a09d5729285d8def72071658a8594ec6db0e08ba03e365c836",
-      "sourceDigest": "ff9ca7d7f761e0a09d5729285d8def72071658a8594ec6db0e08ba03e365c836"
-    },
-    "kind": "workflow",
-    "engine": "lfx",
-    "flowDigest": "c25c1a3f6756bdd7928723f377520e89fb0f056d72d48ca0ae5c58bb4920c855",
-    "publishedAt": "2026-12-16T22:09:24.128Z"
-  },
-  "publishedVersionId": "733e6b442f561ea5d1ef0fc85f55313cb72788a9605484f7d96747c44649cabd",
   "versions": [
     {
-      "versionId": "733e6b442f561ea5d1ef0fc85f55313cb72788a9605484f7d96747c44649cabd",
-      "publishedAt": "2026-12-16T22:09:24.128Z",
+      "versionId": "6772079416975c606a254b5be1445e097b9354effba051542227cbb5dab43e62",
+      "publishedAt": "2026-12-25T01:48:37.931Z",
       "config": {
         "toolName": "prepare_threat_evidence",
         "title": "准备威胁研判证据",
         "description": "认领并冻结单个事件的证据，返回同案研判所需的证据编号和处置目标编号。",
         "connectionId": "platform-compositions",
         "readonly": false,
-        "implementation": "d769ef09cf69be714020c71128d10dfe06bb0a5624f84dbf3c44df9432c9701e",
+        "implementation": "e0adee80db483e6cc4c1308dcaa8f7e65d476188784116f06e21e1f02da00a7b",
         "workflow": "threat-evidence",
         "connections": {
           "correlate": "ai-soc-correlate",
@@ -56,9 +28,37 @@
         },
         "kind": "workflow",
         "engine": "lfx",
-        "flowDigest": "c25c1a3f6756bdd7928723f377520e89fb0f056d72d48ca0ae5c58bb4920c855"
+        "flowDigest": "2bbe324d4a7158aed7bff75d56a29048303657a97765b255dbb304286f763e5b"
       },
-      "implementationDigest": "d769ef09cf69be714020c71128d10dfe06bb0a5624f84dbf3c44df9432c9701e"
+      "implementationDigest": "e0adee80db483e6cc4c1308dcaa8f7e65d476188784116f06e21e1f02da00a7b"
     }
-  ]
+  ],
+  "published": {
+    "toolName": "prepare_threat_evidence",
+    "title": "准备威胁研判证据",
+    "description": "认领并冻结单个事件的证据，返回同案研判所需的证据编号和处置目标编号。",
+    "connectionId": "platform-compositions",
+    "readonly": false,
+    "implementation": "e0adee80db483e6cc4c1308dcaa8f7e65d476188784116f06e21e1f02da00a7b",
+    "workflow": "threat-evidence",
+    "connections": {
+      "correlate": "ai-soc-correlate",
+      "detect": "ai-soc-detect",
+      "event": "ai-soc-event",
+      "master": "ai-soc-master",
+      "ingest": "ai-soc-ingest",
+      "graph": "ai-soc-graph"
+    },
+    "provider": {
+      "namespace": "security-operations",
+      "id": "security-operations-compositions",
+      "version": "sha256:ff9ca7d7f761e0a09d5729285d8def72071658a8594ec6db0e08ba03e365c836",
+      "sourceDigest": "ff9ca7d7f761e0a09d5729285d8def72071658a8594ec6db0e08ba03e365c836"
+    },
+    "kind": "workflow",
+    "engine": "lfx",
+    "flowDigest": "2bbe324d4a7158aed7bff75d56a29048303657a97765b255dbb304286f763e5b",
+    "publishedAt": "2026-12-25T01:48:37.931Z"
+  },
+  "publishedVersionId": "6772079416975c606a254b5be1445e097b9354effba051542227cbb5dab43e62"
 }
