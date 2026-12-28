@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -84,4 +85,24 @@ export async function runtime(t, id, responses) {
     return record
   }
   return { open, store, calls }
+}
+
+export function verifyFaultDelivery(store, runId) {
+  const get = name => store.artifact(runId, name).body
+  const details = JSON.parse(get('details'))
+  const template = readFileSync(new URL('../fault-report.html', import.meta.url))
+  const expected = JSON.parse(readFileSync(new URL('../fault-report-source.json', import.meta.url)))
+  assert.equal(createHash('sha256').update(template).digest('hex'), expected.sha256)
+  assert.deepEqual(details.report_template, expected)
+  assert.equal(details.run_id, runId)
+  for (const name of ['report', 'chat']) {
+    const html = get(name)
+    assert.ok(html.includes(`name="fault-template-source" content="${expected.commit}"`))
+    assert.ok(html.includes(`name="report-template-sha256" content="${expected.sha256}"`))
+    const model = JSON.parse(html.match(/<script id="fault-presentation-data" type="application\/json">(.*?)<\/script>/s)[1])
+    assert.equal(model.report.run_id, runId)
+    assert.deepEqual(model.report.field_checks, [], name + ' 缺少接续辅助探测的空字段')
+    assert.ok(html.includes('data-topology-node'), name + ' 未加载故障图')
+    if (name === 'chat') assert.ok(Buffer.byteLength(html) <= 256 * 1024)
+  }
 }

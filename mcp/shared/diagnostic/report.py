@@ -127,8 +127,10 @@ def receipt_body(receipt):
 def presentation(value, allowed):
     facts = [item for item in value.get("items", []) if item["run_id"] == value["run_id"]]
     wanted = {ref["receipt_id"] for item in facts for ref in item["raw_receipt_refs"] if ref["run_id"] == value["run_id"]}
-    keep = {"kind", "run_id", "scope", "input", "causes", "unified_conclusion", "business_path", "field_checks"}
+    keep = {"kind", "run_id", "scope", "input", "causes", "unified_conclusion", "business_path"}
     report = view_projection({**{key: value[key] for key in keep if key in value}, "items": facts}, allowed)
+    # 两类组合只交付 SOC 事实。现场探测由业务实例按原请求核实后写入，不能继承上游同名字段。
+    report["field_checks"] = []
     receipts = [{"id": receipt["id"], "content": receipt_body(receipt), "truncated": False}
                 for receipt in value.get("raw_receipts", []) if receipt["id"] in wanted]
     return {"report": report, "receipts": receipts}
