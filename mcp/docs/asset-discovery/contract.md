@@ -17,7 +17,7 @@
 
 当前发布按 [登记](../../compositions/asset-discovery/composition.json) 的 v2 冻结摘要装载 LFX 流程、Python 源码及输入输出合同。MCP 工具继续以 `accepted` 响应受理，发现产物继续使用 `asset-discovery/v1` 合同。SOC 接口核对调用者的目标范围权限，发现任务保留原范围与排除项。
 
-1. 在隔离环境加载包含本组合的 `security-operations-compositions` 宿主，SOC 接口使用模拟数据。源码安装使用 `./packages/tooling/hep-deploy/platform-support/dsh-platform prepare`。通过 `platform_mcp list` 核对提供方的 `lfxWorkflows`，再用当前目录 revision 执行 `dryRunComposition`。[平台源码主机维护入口](https://github.com/wr5912/harness-engineering-platform/blob/main/docs/platform-design/23_离线一键打包与安装.md#源码主机部署)
+1. 在隔离环境加载包含本组合的 `security-operations-compositions` 宿主，SOC 接口使用模拟数据。源码安装使用 `./packages/tooling/hep-deploy/platform-support/dsh-platform prepare`。通过 `platform_mcp list` 核对提供方的 `lfxWorkflows`，再用当前目录 revision 执行 `dryRunComposition`。[平台源码主机维护入口](https://github.com/wr5912/harness-engineering-platform/blob/feat/PLATFORM-quasi-production-20261122/docs/platform-design/23_离线一键打包与安装.md#源码主机部署)
 2. 用 `bindCompositionDrafts` 绑定草稿，通过测试实例核对来源摘要、工具发现和装载回执。使用隔离夹具覆盖免登录访问，验证同一个 Run 的状态和产物可按权限读取，越权读取会被拒绝，并且只读查询不触发 SOC 操作。
 3. 验收通过后，以同一 revision 和合法输入调用 `publishComposition` 冻结。通过 `platform_mcp test {groupId}` 核对工具 Schema 和 `platform-compositions` 成员元数据。通过 `platform_agents tasks/capabilities` 的 `fixed_binding.group_target_digest` 或原生 `tools/list` 回执核对版本绑定和分组目标摘要。保存装载回执及同一 Run 的状态和产物读取结果。
 
