@@ -1,6 +1,6 @@
 # MCP 业务合同
 
-[编排登记与发布](../compositions/README.md) · [管理助手开发方法](https://github.com/wr5912/platform-manager-dsh-home/blob/main/skills/mcp-composition/references/development.md)
+[编排登记与发布](../compositions/README.md) · [管理助手开发方法](https://github.com/wr5912/platform-manager-dsh-home/blob/feat/PLATFORM-quasi-production-20261122/skills/mcp-composition/references/development.md)
 
 ## 操作与结果
 
