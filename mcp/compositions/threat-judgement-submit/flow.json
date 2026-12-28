@@ -1,0 +1,2630 @@
+{
+  "name": "提交威胁研判",
+  "description": "校验原取证会话、证据指纹和结构化研判，归档报告并按原研判号回写 SOC。",
+  "metadata": {
+    "hep": {
+      "contract": {
+        "schemaVersion": 1,
+        "inputSchema": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "run_id",
+            "outcome"
+          ],
+          "properties": {
+            "run_id": {
+              "type": "string",
+              "pattern": "^run-[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+            },
+            "outcome": {
+              "type": "object",
+              "description": "JSON 对象。result_v2 只提交研判判断和本次冻结编号。repair_v2 使用明确失败的提交 Run，仅修正回执指定字段。fast 使用名单结论，failure 填写失败原因。",
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "fast",
+                    "result_v2",
+                    "repair_v2",
+                    "failure"
+                  ]
+                },
+                "decision": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "verdict": {
+                      "type": "string",
+                      "enum": [
+                        "真实告警",
+                        "误报",
+                        "可疑"
+                      ]
+                    },
+                    "primary_result": {
+                      "type": "string",
+                      "enum": [
+                        "支持",
+                        "反驳",
+                        "证据不足"
+                      ]
+                    },
+                    "confidence_score": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1
+                    },
+                    "summary": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 800
+                    },
+                    "facts": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                          "ref": {
+                            "type": "string",
+                            "pattern": "^R[0-9]{3}$"
+                          },
+                          "text": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 800
+                          }
+                        },
+                        "required": [
+                          "ref",
+                          "text"
+                        ]
+                      },
+                      "maxItems": 8
+                    },
+                    "claims": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                          "claim": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 800
+                          },
+                          "refs": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "pattern": "^R[0-9]{3}$"
+                            },
+                            "maxItems": 6,
+                            "minItems": 1
+                          },
+                          "weight": {
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 1
+                          }
+                        },
+                        "required": [
+                          "claim",
+                          "refs",
+                          "weight"
+                        ]
+                      },
+                      "maxItems": 8
+                    },
+                    "counter": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                          "claim": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 800
+                          },
+                          "fact": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 800
+                          },
+                          "ref": {
+                            "type": "string",
+                            "pattern": "^R[0-9]{3}$"
+                          }
+                        },
+                        "required": [
+                          "claim",
+                          "fact",
+                          "ref"
+                        ]
+                      },
+                      "maxItems": 8
+                    },
+                    "path": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                          "description": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 800
+                          },
+                          "refs": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "pattern": "^R[0-9]{3}$"
+                            },
+                            "maxItems": 8,
+                            "minItems": 1
+                          }
+                        },
+                        "required": [
+                          "description",
+                          "refs"
+                        ]
+                      },
+                      "maxItems": 8
+                    },
+                    "chain_stage": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 800
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "chain_support_refs": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "pattern": "^R[0-9]{3}$"
+                      },
+                      "maxItems": 8,
+                      "uniqueItems": true
+                    },
+                    "next_steps": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                          "technique": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 800
+                          },
+                          "technique_name": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 800
+                          },
+                          "description": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 800
+                          }
+                        },
+                        "required": [
+                          "technique",
+                          "technique_name",
+                          "description"
+                        ]
+                      },
+                      "maxItems": 3
+                    },
+                    "actions": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                          "action": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 800
+                          },
+                          "target_ref": {
+                            "type": "string",
+                            "pattern": "^T[0-9]{3}$"
+                          },
+                          "priority": {
+                            "type": "string",
+                            "enum": [
+                              "P1",
+                              "P2",
+                              "P3"
+                            ]
+                          },
+                          "reason": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 800
+                          }
+                        },
+                        "required": [
+                          "action",
+                          "target_ref",
+                          "priority",
+                          "reason"
+                        ]
+                      },
+                      "maxItems": 2
+                    },
+                    "attack_stage": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 800
+                    },
+                    "technique": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 800
+                    },
+                    "technique_name": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 800
+                    },
+                    "uncertainty": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 800
+                    },
+                    "secondary": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 800,
+                          "description": "具体观察到的独立行为，自然语言描述，不依赖固定关键词。"
+                        },
+                        "description": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 800,
+                          "description": "说明同案观察及其为何是独立发现。"
+                        },
+                        "evidence_refs": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "pattern": "^R[0-9]{3}$"
+                          },
+                          "maxItems": 6,
+                          "minItems": 1,
+                          "uniqueItems": true,
+                          "description": "填写其他攻击发现时必带；直接支撑该发现的同案冻结编号，同在描述该发现的一条 claims[].refs 中。至少一项来自关联图、终端明细或威胁情报。"
+                        }
+                      },
+                      "required": [
+                        "type",
+                        "description"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "verdict",
+                    "primary_result",
+                    "confidence_score",
+                    "summary"
+                  ]
+                },
+                "suggestions": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                          "rule_level": {
+                            "type": "string",
+                            "enum": [
+                              "检测规则",
+                              "关联规则"
+                            ]
+                          },
+                          "suggestion": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 800
+                          },
+                          "impact_scope": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 800
+                          },
+                          "evidence_refs": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 800
+                            },
+                            "maxItems": 6,
+                            "minItems": 1
+                          }
+                        },
+                        "required": [
+                          "rule_level",
+                          "suggestion",
+                          "impact_scope",
+                          "evidence_refs"
+                        ]
+                      },
+                      "maxItems": 2
+                    },
+                    "no_suggestion_reason": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "data_insufficient",
+                            "no_rule_issue",
+                            "no_safe_adjustment"
+                          ]
+                        },
+                        "detail": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 800
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "detail"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ]
+                },
+                "failed_run_id": {
+                  "type": "string",
+                  "pattern": "^run-[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+                },
+                "patch": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "facts": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                          "ref": {
+                            "type": "string",
+                            "pattern": "^R[0-9]{3}$"
+                          },
+                          "text": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 800
+                          }
+                        },
+                        "required": [
+                          "ref",
+                          "text"
+                        ]
+                      },
+                      "maxItems": 8
+                    },
+                    "claims": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                          "claim": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 800
+                          },
+                          "refs": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "pattern": "^R[0-9]{3}$"
+                            },
+                            "maxItems": 6,
+                            "minItems": 1
+                          },
+                          "weight": {
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 1
+                          }
+                        },
+                        "required": [
+                          "claim",
+                          "refs",
+                          "weight"
+                        ]
+                      },
+                      "maxItems": 8
+                    },
+                    "counter": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                          "claim": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 800
+                          },
+                          "fact": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 800
+                          },
+                          "ref": {
+                            "type": "string",
+                            "pattern": "^R[0-9]{3}$"
+                          }
+                        },
+                        "required": [
+                          "claim",
+                          "fact",
+                          "ref"
+                        ]
+                      },
+                      "maxItems": 8
+                    },
+                    "path": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                          "description": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 800
+                          },
+                          "refs": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "pattern": "^R[0-9]{3}$"
+                            },
+                            "maxItems": 8,
+                            "minItems": 1
+                          }
+                        },
+                        "required": [
+                          "description",
+                          "refs"
+                        ]
+                      },
+                      "maxItems": 8
+                    },
+                    "chain_stage": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 800
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "chain_support_refs": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "pattern": "^R[0-9]{3}$"
+                      },
+                      "maxItems": 8,
+                      "uniqueItems": true
+                    },
+                    "actions": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                          "action": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 800
+                          },
+                          "target_ref": {
+                            "type": "string",
+                            "pattern": "^T[0-9]{3}$"
+                          },
+                          "priority": {
+                            "type": "string",
+                            "enum": [
+                              "P1",
+                              "P2",
+                              "P3"
+                            ]
+                          },
+                          "reason": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 800
+                          }
+                        },
+                        "required": [
+                          "action",
+                          "target_ref",
+                          "priority",
+                          "reason"
+                        ]
+                      },
+                      "maxItems": 2
+                    },
+                    "next_steps": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                          "technique": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 800
+                          },
+                          "technique_name": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 800
+                          },
+                          "description": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 800
+                          }
+                        },
+                        "required": [
+                          "technique",
+                          "technique_name",
+                          "description"
+                        ]
+                      },
+                      "maxItems": 3
+                    },
+                    "decision": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "verdict": {
+                          "type": "string",
+                          "enum": [
+                            "真实告警",
+                            "误报",
+                            "可疑"
+                          ]
+                        },
+                        "primary_result": {
+                          "type": "string",
+                          "enum": [
+                            "支持",
+                            "反驳",
+                            "证据不足"
+                          ]
+                        },
+                        "confidence_score": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 1
+                        },
+                        "summary": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 800
+                        },
+                        "facts": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "properties": {
+                              "ref": {
+                                "type": "string",
+                                "pattern": "^R[0-9]{3}$"
+                              },
+                              "text": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 800
+                              }
+                            },
+                            "required": [
+                              "ref",
+                              "text"
+                            ]
+                          },
+                          "maxItems": 8
+                        },
+                        "claims": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "properties": {
+                              "claim": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 800
+                              },
+                              "refs": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string",
+                                  "pattern": "^R[0-9]{3}$"
+                                },
+                                "maxItems": 6,
+                                "minItems": 1
+                              },
+                              "weight": {
+                                "type": "number",
+                                "minimum": 0,
+                                "maximum": 1
+                              }
+                            },
+                            "required": [
+                              "claim",
+                              "refs",
+                              "weight"
+                            ]
+                          },
+                          "maxItems": 8
+                        },
+                        "counter": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "properties": {
+                              "claim": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 800
+                              },
+                              "fact": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 800
+                              },
+                              "ref": {
+                                "type": "string",
+                                "pattern": "^R[0-9]{3}$"
+                              }
+                            },
+                            "required": [
+                              "claim",
+                              "fact",
+                              "ref"
+                            ]
+                          },
+                          "maxItems": 8
+                        },
+                        "path": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "properties": {
+                              "description": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 800
+                              },
+                              "refs": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string",
+                                  "pattern": "^R[0-9]{3}$"
+                                },
+                                "maxItems": 8,
+                                "minItems": 1
+                              }
+                            },
+                            "required": [
+                              "description",
+                              "refs"
+                            ]
+                          },
+                          "maxItems": 8
+                        },
+                        "chain_stage": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 800
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "chain_support_refs": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "pattern": "^R[0-9]{3}$"
+                          },
+                          "maxItems": 8,
+                          "uniqueItems": true
+                        },
+                        "next_steps": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "properties": {
+                              "technique": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 800
+                              },
+                              "technique_name": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 800
+                              },
+                              "description": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 800
+                              }
+                            },
+                            "required": [
+                              "technique",
+                              "technique_name",
+                              "description"
+                            ]
+                          },
+                          "maxItems": 3
+                        },
+                        "actions": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "properties": {
+                              "action": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 800
+                              },
+                              "target_ref": {
+                                "type": "string",
+                                "pattern": "^T[0-9]{3}$"
+                              },
+                              "priority": {
+                                "type": "string",
+                                "enum": [
+                                  "P1",
+                                  "P2",
+                                  "P3"
+                                ]
+                              },
+                              "reason": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 800
+                              }
+                            },
+                            "required": [
+                              "action",
+                              "target_ref",
+                              "priority",
+                              "reason"
+                            ]
+                          },
+                          "maxItems": 2
+                        },
+                        "attack_stage": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 800
+                        },
+                        "technique": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 800
+                        },
+                        "technique_name": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 800
+                        },
+                        "uncertainty": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 800
+                        },
+                        "secondary": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "properties": {
+                            "type": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 800,
+                              "description": "具体观察到的独立行为，自然语言描述，不依赖固定关键词。"
+                            },
+                            "description": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 800,
+                              "description": "说明同案观察及其为何是独立发现。"
+                            },
+                            "evidence_refs": {
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "pattern": "^R[0-9]{3}$"
+                              },
+                              "maxItems": 6,
+                              "minItems": 1,
+                              "uniqueItems": true,
+                              "description": "填写其他攻击发现时必带；直接支撑该发现的同案冻结编号，同在描述该发现的一条 claims[].refs 中。至少一项来自关联图、终端明细或威胁情报。"
+                            }
+                          },
+                          "required": [
+                            "type",
+                            "description"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "verdict",
+                        "primary_result",
+                        "confidence_score",
+                        "summary"
+                      ]
+                    }
+                  },
+                  "required": [],
+                  "minProperties": 1,
+                  "maxProperties": 1
+                },
+                "reason": {
+                  "type": "string",
+                  "enum": [
+                    "EvidenceUnavailable",
+                    "ModelUnavailable",
+                    "NoValidJudgement"
+                  ]
+                }
+              },
+              "required": [
+                "kind"
+              ],
+              "oneOf": [
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "kind"
+                  ],
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "const": "fast"
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "kind",
+                    "decision"
+                  ],
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "const": "result_v2"
+                    },
+                    "decision": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "verdict": {
+                          "type": "string",
+                          "enum": [
+                            "真实告警",
+                            "误报",
+                            "可疑"
+                          ]
+                        },
+                        "primary_result": {
+                          "type": "string",
+                          "enum": [
+                            "支持",
+                            "反驳",
+                            "证据不足"
+                          ]
+                        },
+                        "confidence_score": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 1
+                        },
+                        "summary": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 800
+                        },
+                        "facts": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "properties": {
+                              "ref": {
+                                "type": "string",
+                                "pattern": "^R[0-9]{3}$"
+                              },
+                              "text": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 800
+                              }
+                            },
+                            "required": [
+                              "ref",
+                              "text"
+                            ]
+                          },
+                          "maxItems": 8
+                        },
+                        "claims": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "properties": {
+                              "claim": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 800
+                              },
+                              "refs": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string",
+                                  "pattern": "^R[0-9]{3}$"
+                                },
+                                "maxItems": 6,
+                                "minItems": 1
+                              },
+                              "weight": {
+                                "type": "number",
+                                "minimum": 0,
+                                "maximum": 1
+                              }
+                            },
+                            "required": [
+                              "claim",
+                              "refs",
+                              "weight"
+                            ]
+                          },
+                          "maxItems": 8
+                        },
+                        "counter": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "properties": {
+                              "claim": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 800
+                              },
+                              "fact": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 800
+                              },
+                              "ref": {
+                                "type": "string",
+                                "pattern": "^R[0-9]{3}$"
+                              }
+                            },
+                            "required": [
+                              "claim",
+                              "fact",
+                              "ref"
+                            ]
+                          },
+                          "maxItems": 8
+                        },
+                        "path": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "properties": {
+                              "description": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 800
+                              },
+                              "refs": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string",
+                                  "pattern": "^R[0-9]{3}$"
+                                },
+                                "maxItems": 8,
+                                "minItems": 1
+                              }
+                            },
+                            "required": [
+                              "description",
+                              "refs"
+                            ]
+                          },
+                          "maxItems": 8
+                        },
+                        "chain_stage": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 800
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "chain_support_refs": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "pattern": "^R[0-9]{3}$"
+                          },
+                          "maxItems": 8,
+                          "uniqueItems": true
+                        },
+                        "next_steps": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "properties": {
+                              "technique": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 800
+                              },
+                              "technique_name": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 800
+                              },
+                              "description": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 800
+                              }
+                            },
+                            "required": [
+                              "technique",
+                              "technique_name",
+                              "description"
+                            ]
+                          },
+                          "maxItems": 3
+                        },
+                        "actions": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "properties": {
+                              "action": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 800
+                              },
+                              "target_ref": {
+                                "type": "string",
+                                "pattern": "^T[0-9]{3}$"
+                              },
+                              "priority": {
+                                "type": "string",
+                                "enum": [
+                                  "P1",
+                                  "P2",
+                                  "P3"
+                                ]
+                              },
+                              "reason": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 800
+                              }
+                            },
+                            "required": [
+                              "action",
+                              "target_ref",
+                              "priority",
+                              "reason"
+                            ]
+                          },
+                          "maxItems": 2
+                        },
+                        "attack_stage": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 800
+                        },
+                        "technique": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 800
+                        },
+                        "technique_name": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 800
+                        },
+                        "uncertainty": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 800
+                        },
+                        "secondary": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "properties": {
+                            "type": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 800,
+                              "description": "具体观察到的独立行为，自然语言描述，不依赖固定关键词。"
+                            },
+                            "description": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 800,
+                              "description": "说明同案观察及其为何是独立发现。"
+                            },
+                            "evidence_refs": {
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "pattern": "^R[0-9]{3}$"
+                              },
+                              "maxItems": 6,
+                              "minItems": 1,
+                              "uniqueItems": true,
+                              "description": "填写其他攻击发现时必带；直接支撑该发现的同案冻结编号，同在描述该发现的一条 claims[].refs 中。至少一项来自关联图、终端明细或威胁情报。"
+                            }
+                          },
+                          "required": [
+                            "type",
+                            "description"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "verdict",
+                        "primary_result",
+                        "confidence_score",
+                        "summary"
+                      ]
+                    },
+                    "suggestions": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "properties": {
+                              "rule_level": {
+                                "type": "string",
+                                "enum": [
+                                  "检测规则",
+                                  "关联规则"
+                                ]
+                              },
+                              "suggestion": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 800
+                              },
+                              "impact_scope": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 800
+                              },
+                              "evidence_refs": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 800
+                                },
+                                "maxItems": 6,
+                                "minItems": 1
+                              }
+                            },
+                            "required": [
+                              "rule_level",
+                              "suggestion",
+                              "impact_scope",
+                              "evidence_refs"
+                            ]
+                          },
+                          "maxItems": 2
+                        },
+                        "no_suggestion_reason": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "properties": {
+                            "kind": {
+                              "type": "string",
+                              "enum": [
+                                "data_insufficient",
+                                "no_rule_issue",
+                                "no_safe_adjustment"
+                              ]
+                            },
+                            "detail": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 800
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "detail"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "items"
+                      ]
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "kind",
+                    "failed_run_id",
+                    "patch"
+                  ],
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "const": "repair_v2"
+                    },
+                    "failed_run_id": {
+                      "type": "string",
+                      "pattern": "^run-[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+                    },
+                    "patch": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "facts": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "properties": {
+                              "ref": {
+                                "type": "string",
+                                "pattern": "^R[0-9]{3}$"
+                              },
+                              "text": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 800
+                              }
+                            },
+                            "required": [
+                              "ref",
+                              "text"
+                            ]
+                          },
+                          "maxItems": 8
+                        },
+                        "claims": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "properties": {
+                              "claim": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 800
+                              },
+                              "refs": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string",
+                                  "pattern": "^R[0-9]{3}$"
+                                },
+                                "maxItems": 6,
+                                "minItems": 1
+                              },
+                              "weight": {
+                                "type": "number",
+                                "minimum": 0,
+                                "maximum": 1
+                              }
+                            },
+                            "required": [
+                              "claim",
+                              "refs",
+                              "weight"
+                            ]
+                          },
+                          "maxItems": 8
+                        },
+                        "counter": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "properties": {
+                              "claim": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 800
+                              },
+                              "fact": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 800
+                              },
+                              "ref": {
+                                "type": "string",
+                                "pattern": "^R[0-9]{3}$"
+                              }
+                            },
+                            "required": [
+                              "claim",
+                              "fact",
+                              "ref"
+                            ]
+                          },
+                          "maxItems": 8
+                        },
+                        "path": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "properties": {
+                              "description": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 800
+                              },
+                              "refs": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string",
+                                  "pattern": "^R[0-9]{3}$"
+                                },
+                                "maxItems": 8,
+                                "minItems": 1
+                              }
+                            },
+                            "required": [
+                              "description",
+                              "refs"
+                            ]
+                          },
+                          "maxItems": 8
+                        },
+                        "chain_stage": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 800
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "chain_support_refs": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "pattern": "^R[0-9]{3}$"
+                          },
+                          "maxItems": 8,
+                          "uniqueItems": true
+                        },
+                        "actions": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "properties": {
+                              "action": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 800
+                              },
+                              "target_ref": {
+                                "type": "string",
+                                "pattern": "^T[0-9]{3}$"
+                              },
+                              "priority": {
+                                "type": "string",
+                                "enum": [
+                                  "P1",
+                                  "P2",
+                                  "P3"
+                                ]
+                              },
+                              "reason": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 800
+                              }
+                            },
+                            "required": [
+                              "action",
+                              "target_ref",
+                              "priority",
+                              "reason"
+                            ]
+                          },
+                          "maxItems": 2
+                        },
+                        "next_steps": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "properties": {
+                              "technique": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 800
+                              },
+                              "technique_name": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 800
+                              },
+                              "description": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 800
+                              }
+                            },
+                            "required": [
+                              "technique",
+                              "technique_name",
+                              "description"
+                            ]
+                          },
+                          "maxItems": 3
+                        },
+                        "decision": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "properties": {
+                            "verdict": {
+                              "type": "string",
+                              "enum": [
+                                "真实告警",
+                                "误报",
+                                "可疑"
+                              ]
+                            },
+                            "primary_result": {
+                              "type": "string",
+                              "enum": [
+                                "支持",
+                                "反驳",
+                                "证据不足"
+                              ]
+                            },
+                            "confidence_score": {
+                              "type": "number",
+                              "minimum": 0,
+                              "maximum": 1
+                            },
+                            "summary": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 800
+                            },
+                            "facts": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "additionalProperties": false,
+                                "properties": {
+                                  "ref": {
+                                    "type": "string",
+                                    "pattern": "^R[0-9]{3}$"
+                                  },
+                                  "text": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 800
+                                  }
+                                },
+                                "required": [
+                                  "ref",
+                                  "text"
+                                ]
+                              },
+                              "maxItems": 8
+                            },
+                            "claims": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "additionalProperties": false,
+                                "properties": {
+                                  "claim": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 800
+                                  },
+                                  "refs": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string",
+                                      "pattern": "^R[0-9]{3}$"
+                                    },
+                                    "maxItems": 6,
+                                    "minItems": 1
+                                  },
+                                  "weight": {
+                                    "type": "number",
+                                    "minimum": 0,
+                                    "maximum": 1
+                                  }
+                                },
+                                "required": [
+                                  "claim",
+                                  "refs",
+                                  "weight"
+                                ]
+                              },
+                              "maxItems": 8
+                            },
+                            "counter": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "additionalProperties": false,
+                                "properties": {
+                                  "claim": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 800
+                                  },
+                                  "fact": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 800
+                                  },
+                                  "ref": {
+                                    "type": "string",
+                                    "pattern": "^R[0-9]{3}$"
+                                  }
+                                },
+                                "required": [
+                                  "claim",
+                                  "fact",
+                                  "ref"
+                                ]
+                              },
+                              "maxItems": 8
+                            },
+                            "path": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "additionalProperties": false,
+                                "properties": {
+                                  "description": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 800
+                                  },
+                                  "refs": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string",
+                                      "pattern": "^R[0-9]{3}$"
+                                    },
+                                    "maxItems": 8,
+                                    "minItems": 1
+                                  }
+                                },
+                                "required": [
+                                  "description",
+                                  "refs"
+                                ]
+                              },
+                              "maxItems": 8
+                            },
+                            "chain_stage": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 800
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "chain_support_refs": {
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "pattern": "^R[0-9]{3}$"
+                              },
+                              "maxItems": 8,
+                              "uniqueItems": true
+                            },
+                            "next_steps": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "additionalProperties": false,
+                                "properties": {
+                                  "technique": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 800
+                                  },
+                                  "technique_name": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 800
+                                  },
+                                  "description": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 800
+                                  }
+                                },
+                                "required": [
+                                  "technique",
+                                  "technique_name",
+                                  "description"
+                                ]
+                              },
+                              "maxItems": 3
+                            },
+                            "actions": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "additionalProperties": false,
+                                "properties": {
+                                  "action": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 800
+                                  },
+                                  "target_ref": {
+                                    "type": "string",
+                                    "pattern": "^T[0-9]{3}$"
+                                  },
+                                  "priority": {
+                                    "type": "string",
+                                    "enum": [
+                                      "P1",
+                                      "P2",
+                                      "P3"
+                                    ]
+                                  },
+                                  "reason": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 800
+                                  }
+                                },
+                                "required": [
+                                  "action",
+                                  "target_ref",
+                                  "priority",
+                                  "reason"
+                                ]
+                              },
+                              "maxItems": 2
+                            },
+                            "attack_stage": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 800
+                            },
+                            "technique": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 800
+                            },
+                            "technique_name": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 800
+                            },
+                            "uncertainty": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 800
+                            },
+                            "secondary": {
+                              "type": "object",
+                              "additionalProperties": false,
+                              "properties": {
+                                "type": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 800,
+                                  "description": "具体观察到的独立行为，自然语言描述，不依赖固定关键词。"
+                                },
+                                "description": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 800,
+                                  "description": "说明同案观察及其为何是独立发现。"
+                                },
+                                "evidence_refs": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string",
+                                    "pattern": "^R[0-9]{3}$"
+                                  },
+                                  "maxItems": 6,
+                                  "minItems": 1,
+                                  "uniqueItems": true,
+                                  "description": "填写其他攻击发现时必带；直接支撑该发现的同案冻结编号，同在描述该发现的一条 claims[].refs 中。至少一项来自关联图、终端明细或威胁情报。"
+                                }
+                              },
+                              "required": [
+                                "type",
+                                "description"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "verdict",
+                            "primary_result",
+                            "confidence_score",
+                            "summary"
+                          ]
+                        }
+                      },
+                      "required": [],
+                      "minProperties": 1,
+                      "maxProperties": 1
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "kind",
+                    "reason"
+                  ],
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "const": "failure"
+                    },
+                    "reason": {
+                      "type": "string",
+                      "enum": [
+                        "EvidenceUnavailable",
+                        "ModelUnavailable",
+                        "NoValidJudgement"
+                      ]
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        },
+        "outputSchema": {
+          "type": "object",
+          "required": [
+            "run_id",
+            "status"
+          ],
+          "properties": {
+            "run_id": {
+              "type": "string",
+              "pattern": "^run-[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+            },
+            "status": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": true
+        },
+        "responseMode": "complete"
+      },
+      "modules": {
+        "submit": "src/submit.py",
+        "soc": "@mcp/shared/threat-judgement/soc.py",
+        "records": "@mcp/shared/threat-judgement/records.py",
+        "validation": "@mcp/shared/threat-judgement/validation.py",
+        "references": "@mcp/shared/threat-judgement/references.py",
+        "terminal": "@mcp/shared/threat-judgement/terminal.py",
+        "render": "@mcp/shared/threat-judgement/render.py"
+      },
+      "resources": {
+        "report_style": "@mcp/shared/threat-judgement/report.css"
+      },
+      "hooks": {
+        "prepare": "soc.prepare"
+      }
+    }
+  },
+  "data": {
+    "nodes": [
+      {
+        "id": "input",
+        "type": "genericNode",
+        "position": {
+          "x": 0,
+          "y": 0
+        },
+        "data": {
+          "id": "input",
+          "type": "HepInput",
+          "node": {
+            "display_name": "研判输入",
+            "description": "使用本会话原取证 run_id 和 outcome。",
+            "template": {
+              "_type": "Component",
+              "code": {
+                "type": "code",
+                "name": "code",
+                "show": true,
+                "value": "from hep_lfx import HepInput as BaseComponent\n\n\nclass HepInput(BaseComponent):\n    display_name = '研判输入'\n"
+              }
+            },
+            "base_classes": [
+              "Data"
+            ],
+            "outputs": [
+              {
+                "name": "result",
+                "display_name": "输入",
+                "method": "build",
+                "types": [
+                  "Data"
+                ],
+                "selected": "Data",
+                "cache": false
+              }
+            ],
+            "is_output": false,
+            "metadata": {
+              "kind": "input"
+            }
+          }
+        }
+      },
+      {
+        "id": "load-snapshot",
+        "type": "genericNode",
+        "position": {
+          "x": 310,
+          "y": 0
+        },
+        "data": {
+          "id": "load-snapshot",
+          "type": "ThreatStep",
+          "node": {
+            "display_name": "读取并核对同案证据",
+            "description": "校验原会话、研判运行、证据指纹和 SOC 来源。",
+            "template": {
+              "_type": "Component",
+              "value": {
+                "type": "other",
+                "_input_type": "DataInput",
+                "show": true,
+                "name": "value",
+                "display_name": "输入",
+                "input_types": [
+                  "Data"
+                ],
+                "required": true,
+                "list": false
+              },
+              "code": {
+                "type": "code",
+                "name": "code",
+                "show": true,
+                "value": "from hep_lfx import HepComponent, business, payload\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\n\n\nclass ThreatStep(HepComponent):\n    display_name = '读取并核对同案证据'\n    inputs = [DataInput(name='value', required=True)]\n    outputs = [Output(name='result', method='build', cache=False)]\n\n    async def build(self) -> Data:\n        return Data(data=await business('submit').load_snapshot(payload(self.value), self._id))\n"
+              }
+            },
+            "base_classes": [
+              "Data"
+            ],
+            "outputs": [
+              {
+                "name": "result",
+                "display_name": "阶段回执",
+                "method": "build",
+                "types": [
+                  "Data"
+                ],
+                "selected": "Data",
+                "cache": false
+              }
+            ],
+            "is_output": false,
+            "metadata": {
+              "kind": "action"
+            }
+          }
+        }
+      },
+      {
+        "id": "validate",
+        "type": "genericNode",
+        "position": {
+          "x": 620,
+          "y": 0
+        },
+        "data": {
+          "id": "validate",
+          "type": "ThreatStep",
+          "node": {
+            "display_name": "校验结论和规则建议",
+            "description": "校验结构与证据引用，按现有门槛校验可选规则建议。",
+            "template": {
+              "_type": "Component",
+              "value": {
+                "type": "other",
+                "_input_type": "DataInput",
+                "show": true,
+                "name": "value",
+                "display_name": "输入",
+                "input_types": [
+                  "Data"
+                ],
+                "required": true,
+                "list": false
+              },
+              "code": {
+                "type": "code",
+                "name": "code",
+                "show": true,
+                "value": "from hep_lfx import HepComponent, business, payload\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\n\n\nclass ThreatStep(HepComponent):\n    display_name = '校验结论和规则建议'\n    inputs = [DataInput(name='value', required=True)]\n    outputs = [Output(name='result', method='build', cache=False)]\n\n    async def build(self) -> Data:\n        return Data(data=await business('submit').validate(payload(self.value), self._id))\n"
+              }
+            },
+            "base_classes": [
+              "Data"
+            ],
+            "outputs": [
+              {
+                "name": "result",
+                "display_name": "阶段回执",
+                "method": "build",
+                "types": [
+                  "Data"
+                ],
+                "selected": "Data",
+                "cache": false
+              }
+            ],
+            "is_output": false,
+            "metadata": {
+              "kind": "action"
+            }
+          }
+        }
+      },
+      {
+        "id": "validation-route",
+        "type": "genericNode",
+        "position": {
+          "x": 930,
+          "y": 0
+        },
+        "data": {
+          "id": "validation-route",
+          "type": "ThreatPhase",
+          "node": {
+            "display_name": "检查校验结果",
+            "description": "结构化结论或失败处置有效时才进入写回。",
+            "template": {
+              "_type": "Component",
+              "value": {
+                "type": "other",
+                "_input_type": "DataInput",
+                "show": true,
+                "name": "value",
+                "display_name": "阶段回执",
+                "input_types": [
+                  "Data"
+                ],
+                "required": true,
+                "list": false
+              },
+              "code": {
+                "type": "code",
+                "name": "code",
+                "show": true,
+                "value": "from hep_lfx import HepComponent, payload\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\n\n\nclass ThreatPhase(HepComponent):\n    display_name = '检查校验结果'\n    inputs = [DataInput(name='value', required=True)]\n    outputs = [\n        Output(name='write', display_name='可以处置', method='route_write', group_outputs=True, cache=False),\n        Output(name='invalid', display_name='校验失败', method='route_invalid', group_outputs=True, cache=False),\n    ]\n\n    def route(self) -> Data:\n        selected = payload(self.value).get('phase')\n        choices = ('write', 'invalid')\n        if selected not in choices:\n            raise ValueError(f'意外的阶段回执：{selected!r}；预期 {choices}')\n        excluded = [name for name in choices if name != selected]\n        for name in excluded:\n            self.stop(name)\n        self.graph.exclude_branches_conditionally(self._id, excluded)\n        return self.value\n\n    def route_write(self) -> Data:\n        return self.route()\n\n    def route_invalid(self) -> Data:\n        return self.route()\n"
+              }
+            },
+            "base_classes": [
+              "Data"
+            ],
+            "outputs": [
+              {
+                "name": "write",
+                "display_name": "可以处置",
+                "method": "route_write",
+                "types": [
+                  "Data"
+                ],
+                "selected": "Data",
+                "cache": false,
+                "group_outputs": true
+              },
+              {
+                "name": "invalid",
+                "display_name": "校验失败",
+                "method": "route_invalid",
+                "types": [
+                  "Data"
+                ],
+                "selected": "Data",
+                "cache": false,
+                "group_outputs": true
+              }
+            ],
+            "is_output": false,
+            "metadata": {
+              "kind": "condition"
+            }
+          }
+        }
+      },
+      {
+        "id": "invalid",
+        "type": "genericNode",
+        "position": {
+          "x": 1240,
+          "y": -270
+        },
+        "data": {
+          "id": "invalid",
+          "type": "ThreatStep",
+          "node": {
+            "display_name": "返回校验错误",
+            "description": "保留错误供同一会话修正后提交。",
+            "template": {
+              "_type": "Component",
+              "value": {
+                "type": "other",
+                "_input_type": "DataInput",
+                "show": true,
+                "name": "value",
+                "display_name": "输入",
+                "input_types": [
+                  "Data"
+                ],
+                "required": true,
+                "list": false
+              },
+              "code": {
+                "type": "code",
+                "name": "code",
+                "show": true,
+                "value": "from hep_lfx import HepComponent, business, payload\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\n\n\nclass ThreatStep(HepComponent):\n    display_name = '返回校验错误'\n    inputs = [DataInput(name='value', required=True)]\n    outputs = [Output(name='result', method='build', cache=False)]\n\n    async def build(self) -> Data:\n        return Data(data=await business('submit').finish_invalid(payload(self.value), self._id))\n"
+              }
+            },
+            "base_classes": [
+              "Data"
+            ],
+            "outputs": [
+              {
+                "name": "result",
+                "display_name": "结果",
+                "method": "build",
+                "types": [
+                  "Data"
+                ],
+                "selected": "Data",
+                "cache": false
+              }
+            ],
+            "is_output": true,
+            "metadata": {
+              "kind": "output"
+            }
+          }
+        }
+      },
+      {
+        "id": "write",
+        "type": "genericNode",
+        "position": {
+          "x": 1240,
+          "y": 0
+        },
+        "data": {
+          "id": "write",
+          "type": "ThreatStep",
+          "node": {
+            "display_name": "生成报告并按原研判号写回 SOC",
+            "description": "防重后执行正式结果或失败回写，保留真实回执。",
+            "template": {
+              "_type": "Component",
+              "value": {
+                "type": "other",
+                "_input_type": "DataInput",
+                "show": true,
+                "name": "value",
+                "display_name": "输入",
+                "input_types": [
+                  "Data"
+                ],
+                "required": true,
+                "list": false
+              },
+              "code": {
+                "type": "code",
+                "name": "code",
+                "show": true,
+                "value": "from hep_lfx import HepComponent, business, payload\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\n\n\nclass ThreatStep(HepComponent):\n    display_name = '生成报告并按原研判号写回 SOC'\n    inputs = [DataInput(name='value', required=True)]\n    outputs = [Output(name='result', method='build', cache=False)]\n\n    async def build(self) -> Data:\n        return Data(data=await business('submit').write(payload(self.value), self._id))\n"
+              }
+            },
+            "base_classes": [
+              "Data"
+            ],
+            "outputs": [
+              {
+                "name": "result",
+                "display_name": "阶段回执",
+                "method": "build",
+                "types": [
+                  "Data"
+                ],
+                "selected": "Data",
+                "cache": false
+              }
+            ],
+            "is_output": false,
+            "metadata": {
+              "kind": "action"
+            }
+          }
+        }
+      },
+      {
+        "id": "write-route",
+        "type": "genericNode",
+        "position": {
+          "x": 1550,
+          "y": 0
+        },
+        "data": {
+          "id": "write-route",
+          "type": "ThreatPhase",
+          "node": {
+            "display_name": "检查本次回执",
+            "description": "本次执行后交付报告及状态；已有操作则返回原运行。",
+            "template": {
+              "_type": "Component",
+              "value": {
+                "type": "other",
+                "_input_type": "DataInput",
+                "show": true,
+                "name": "value",
+                "display_name": "阶段回执",
+                "input_types": [
+                  "Data"
+                ],
+                "required": true,
+                "list": false
+              },
+              "code": {
+                "type": "code",
+                "name": "code",
+                "show": true,
+                "value": "from hep_lfx import HepComponent, payload\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\n\n\nclass ThreatPhase(HepComponent):\n    display_name = '检查本次回执'\n    inputs = [DataInput(name='value', required=True)]\n    outputs = [\n        Output(name='deliver', display_name='本次有结果', method='route_deliver', group_outputs=True, cache=False),\n        Output(name='prior', display_name='重复或已有回执待核对', method='route_prior', group_outputs=True, cache=False),\n    ]\n\n    def route(self) -> Data:\n        selected = payload(self.value).get('phase')\n        choices = ('deliver', 'prior')\n        if selected not in choices:\n            raise ValueError(f'意外的阶段回执：{selected!r}；预期 {choices}')\n        excluded = [name for name in choices if name != selected]\n        for name in excluded:\n            self.stop(name)\n        self.graph.exclude_branches_conditionally(self._id, excluded)\n        return self.value\n\n    def route_deliver(self) -> Data:\n        return self.route()\n\n    def route_prior(self) -> Data:\n        return self.route()\n"
+              }
+            },
+            "base_classes": [
+              "Data"
+            ],
+            "outputs": [
+              {
+                "name": "deliver",
+                "display_name": "本次有结果",
+                "method": "route_deliver",
+                "types": [
+                  "Data"
+                ],
+                "selected": "Data",
+                "cache": false,
+                "group_outputs": true
+              },
+              {
+                "name": "prior",
+                "display_name": "重复或已有回执待核对",
+                "method": "route_prior",
+                "types": [
+                  "Data"
+                ],
+                "selected": "Data",
+                "cache": false,
+                "group_outputs": true
+              }
+            ],
+            "is_output": false,
+            "metadata": {
+              "kind": "condition"
+            }
+          }
+        }
+      },
+      {
+        "id": "original",
+        "type": "genericNode",
+        "position": {
+          "x": 1860,
+          "y": -270
+        },
+        "data": {
+          "id": "original",
+          "type": "ThreatStep",
+          "node": {
+            "display_name": "返回原运行",
+            "description": "提供原运行标识及重复或未知状态。",
+            "template": {
+              "_type": "Component",
+              "value": {
+                "type": "other",
+                "_input_type": "DataInput",
+                "show": true,
+                "name": "value",
+                "display_name": "输入",
+                "input_types": [
+                  "Data"
+                ],
+                "required": true,
+                "list": false
+              },
+              "code": {
+                "type": "code",
+                "name": "code",
+                "show": true,
+                "value": "from hep_lfx import HepComponent, business, payload\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\n\n\nclass ThreatStep(HepComponent):\n    display_name = '返回原运行'\n    inputs = [DataInput(name='value', required=True)]\n    outputs = [Output(name='result', method='build', cache=False)]\n\n    async def build(self) -> Data:\n        return Data(data=await business('submit').finish_prior(payload(self.value), self._id))\n"
+              }
+            },
+            "base_classes": [
+              "Data"
+            ],
+            "outputs": [
+              {
+                "name": "result",
+                "display_name": "结果",
+                "method": "build",
+                "types": [
+                  "Data"
+                ],
+                "selected": "Data",
+                "cache": false
+              }
+            ],
+            "is_output": true,
+            "metadata": {
+              "kind": "output"
+            }
+          }
+        }
+      },
+      {
+        "id": "deliver",
+        "type": "genericNode",
+        "position": {
+          "x": 1860,
+          "y": 0
+        },
+        "data": {
+          "id": "deliver",
+          "type": "ThreatStep",
+          "node": {
+            "display_name": "交付报告和 SOC 回执",
+            "description": "核对报告原件并向原会话交付，保留独立的 SOC 保存状态。",
+            "template": {
+              "_type": "Component",
+              "value": {
+                "type": "other",
+                "_input_type": "DataInput",
+                "show": true,
+                "name": "value",
+                "display_name": "输入",
+                "input_types": [
+                  "Data"
+                ],
+                "required": true,
+                "list": false
+              },
+              "code": {
+                "type": "code",
+                "name": "code",
+                "show": true,
+                "value": "from hep_lfx import HepComponent, business, payload\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\n\n\nclass ThreatStep(HepComponent):\n    display_name = '交付报告和 SOC 回执'\n    inputs = [DataInput(name='value', required=True)]\n    outputs = [Output(name='result', method='build', cache=False)]\n\n    async def build(self) -> Data:\n        return Data(data=await business('submit').deliver(payload(self.value), self._id))\n"
+              }
+            },
+            "base_classes": [
+              "Data"
+            ],
+            "outputs": [
+              {
+                "name": "result",
+                "display_name": "结果",
+                "method": "build",
+                "types": [
+                  "Data"
+                ],
+                "selected": "Data",
+                "cache": false
+              }
+            ],
+            "is_output": true,
+            "metadata": {
+              "kind": "output"
+            }
+          }
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "input-result-load-snapshot",
+        "source": "input",
+        "target": "load-snapshot",
+        "sourceHandle": "result",
+        "targetHandle": "value",
+        "data": {
+          "sourceHandle": {
+            "id": "input",
+            "name": "result",
+            "dataType": "Data",
+            "output_types": [
+              "Data"
+            ]
+          },
+          "targetHandle": {
+            "id": "load-snapshot",
+            "fieldName": "value",
+            "inputTypes": [
+              "Data"
+            ],
+            "type": "DataInput"
+          }
+        }
+      },
+      {
+        "id": "load-snapshot-result-validate",
+        "source": "load-snapshot",
+        "target": "validate",
+        "sourceHandle": "result",
+        "targetHandle": "value",
+        "data": {
+          "sourceHandle": {
+            "id": "load-snapshot",
+            "name": "result",
+            "dataType": "Data",
+            "output_types": [
+              "Data"
+            ]
+          },
+          "targetHandle": {
+            "id": "validate",
+            "fieldName": "value",
+            "inputTypes": [
+              "Data"
+            ],
+            "type": "DataInput"
+          }
+        }
+      },
+      {
+        "id": "validate-result-validation-route",
+        "source": "validate",
+        "target": "validation-route",
+        "sourceHandle": "result",
+        "targetHandle": "value",
+        "data": {
+          "sourceHandle": {
+            "id": "validate",
+            "name": "result",
+            "dataType": "Data",
+            "output_types": [
+              "Data"
+            ]
+          },
+          "targetHandle": {
+            "id": "validation-route",
+            "fieldName": "value",
+            "inputTypes": [
+              "Data"
+            ],
+            "type": "DataInput"
+          }
+        }
+      },
+      {
+        "id": "validation-route-invalid-invalid",
+        "source": "validation-route",
+        "target": "invalid",
+        "sourceHandle": "invalid",
+        "targetHandle": "value",
+        "data": {
+          "sourceHandle": {
+            "id": "validation-route",
+            "name": "invalid",
+            "dataType": "Data",
+            "output_types": [
+              "Data"
+            ]
+          },
+          "targetHandle": {
+            "id": "invalid",
+            "fieldName": "value",
+            "inputTypes": [
+              "Data"
+            ],
+            "type": "DataInput"
+          }
+        }
+      },
+      {
+        "id": "validation-route-write-write",
+        "source": "validation-route",
+        "target": "write",
+        "sourceHandle": "write",
+        "targetHandle": "value",
+        "data": {
+          "sourceHandle": {
+            "id": "validation-route",
+            "name": "write",
+            "dataType": "Data",
+            "output_types": [
+              "Data"
+            ]
+          },
+          "targetHandle": {
+            "id": "write",
+            "fieldName": "value",
+            "inputTypes": [
+              "Data"
+            ],
+            "type": "DataInput"
+          }
+        }
+      },
+      {
+        "id": "write-result-write-route",
+        "source": "write",
+        "target": "write-route",
+        "sourceHandle": "result",
+        "targetHandle": "value",
+        "data": {
+          "sourceHandle": {
+            "id": "write",
+            "name": "result",
+            "dataType": "Data",
+            "output_types": [
+              "Data"
+            ]
+          },
+          "targetHandle": {
+            "id": "write-route",
+            "fieldName": "value",
+            "inputTypes": [
+              "Data"
+            ],
+            "type": "DataInput"
+          }
+        }
+      },
+      {
+        "id": "write-route-prior-original",
+        "source": "write-route",
+        "target": "original",
+        "sourceHandle": "prior",
+        "targetHandle": "value",
+        "data": {
+          "sourceHandle": {
+            "id": "write-route",
+            "name": "prior",
+            "dataType": "Data",
+            "output_types": [
+              "Data"
+            ]
+          },
+          "targetHandle": {
+            "id": "original",
+            "fieldName": "value",
+            "inputTypes": [
+              "Data"
+            ],
+            "type": "DataInput"
+          }
+        }
+      },
+      {
+        "id": "write-route-deliver-deliver",
+        "source": "write-route",
+        "target": "deliver",
+        "sourceHandle": "deliver",
+        "targetHandle": "value",
+        "data": {
+          "sourceHandle": {
+            "id": "write-route",
+            "name": "deliver",
+            "dataType": "Data",
+            "output_types": [
+              "Data"
+            ]
+          },
+          "targetHandle": {
+            "id": "deliver",
+            "fieldName": "value",
+            "inputTypes": [
+              "Data"
+            ],
+            "type": "DataInput"
+          }
+        }
+      }
+    ]
+  }
+}

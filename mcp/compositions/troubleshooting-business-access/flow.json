@@ -3,7 +3,142 @@
   "description": "逐轮证据循环：四条件出口与真实回边；规则优先，无规则或冲突才受控提议并校验。",
   "metadata": {
     "hep": {
-      "typescript": "src/index.ts"
+      "contract": {
+        "schemaVersion": 1,
+        "inputSchema": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "source",
+            "target",
+            "protocol",
+            "port"
+          ],
+          "properties": {
+            "source": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "ip"
+              ],
+              "properties": {
+                "ip": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "assetId": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "target": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "ip"
+              ],
+              "properties": {
+                "ip": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "assetId": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "protocol": {
+              "type": "string",
+              "enum": [
+                "tcp",
+                "udp"
+              ]
+            },
+            "port": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 65535
+            },
+            "resume_run_id": {
+              "type": "string",
+              "pattern": "^run-[0-9a-f-]{36}$",
+              "description": "公开延续入口：继承同冻结范围、同版本已保存诊断；未知执行不重放。"
+            },
+            "faultStartedAt": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "故障开始时间；未知可省略或null，不阻挡当前状态检查。"
+            },
+            "from": {
+              "type": "string",
+              "description": "可选历史证据查询窗，与to同时提供；只查已有日志，不发探测，也不代表故障起点。"
+            },
+            "to": {
+              "type": "string",
+              "description": "固定窗口终点，ISO-8601且带Z或UTC偏移。"
+            },
+            "includeEventDetail": {
+              "type": "boolean",
+              "description": "需核实防火墙接口、进出方向或日志规则原文时才设为 true；最多按索引和事件 ID 回读一条匹配的已有记录，不搜索、不探测。"
+            },
+            "sourcePort": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 65535,
+              "description": "可选，已知原请求源端口，用于收窄目标侧历史 TCP 观察；不是客户端失败证明。"
+            }
+          }
+        },
+        "outputSchema": {
+          "type": "object"
+        },
+        "responseMode": "accepted"
+      },
+      "modules": {
+        "workflow": "src/workflow.py",
+        "network": "src/network_evidence.py",
+        "target": "src/target_evidence.py",
+        "evidence": "@mcp/shared/diagnostic/evidence.py",
+        "loop": "@mcp/shared/diagnostic/loop.py",
+        "report": "@mcp/shared/diagnostic/report.py",
+        "alerts": "@mcp/shared/diagnostic/alerts.py",
+        "inspection_scope": "@mcp/shared/inspection/scope.py"
+      },
+      "resources": {
+        "fault_report_template": "@mcp/shared/diagnostic/fault-report.html",
+        "fault_report_source": "@mcp/shared/diagnostic/fault-report-source.json",
+        "fault_report_fields": "@mcp/shared/diagnostic/fault-report-fields.json"
+      },
+      "hooks": {
+        "prepare": "workflow.prepare",
+        "artifacts": "report.artifacts"
+      },
+      "diagnosticProposal": {
+        "portEvidence": {
+          "alias": "master",
+          "operation": "get_soc_asset_port_evidence"
+        },
+        "routeEvidence": {
+          "alias": "graph",
+          "operation": "get_reachability_route_candidates"
+        },
+        "policyEvidence": {
+          "alias": "graph",
+          "operation": "get_reachability_policy_flow_evidence"
+        },
+        "pathEvidence": {
+          "alias": "graph",
+          "operation": "get_graph_path_evidence"
+        },
+        "collectionCapability": {
+          "alias": "master",
+          "operation": "get_soc_asset_collection_capability"
+        }
+      }
     }
   },
   "data": {
@@ -76,7 +211,7 @@
               "code": {
                 "type": "code",
                 "name": "code",
-                "value": "from hep_lfx import HepComponent, component, payload\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\nclass DiagnosticStep(HepComponent):\n inputs=[DataInput(name='value',required=True)]\n outputs=[Output(name='result',method='build')]\n async def build(self)->Data:\n  return Data(data=await component('loopAccept',payload(self.value),self._id))\n"
+                "value": "from hep_lfx import HepComponent, business, payload\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\nclass DiagnosticStep(HepComponent):\n inputs=[DataInput(name='value',required=True)]\n outputs=[Output(name='result',method='build')]\n async def build(self)->Data:\n  return Data(data=await business('workflow').run('accept', payload(self.value), self._id))\n"
               }
             },
             "base_classes": [
@@ -127,7 +262,7 @@
               "code": {
                 "type": "code",
                 "name": "code",
-                "value": "from hep_lfx import HepComponent, component, payload\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\nclass DiagnosticStep(HepComponent):\n inputs=[DataInput(name='value',required=True)]\n outputs=[Output(name='result',method='build')]\n async def build(self)->Data:\n  return Data(data=await component('loopContext',payload(self.value),self._id))\n"
+                "value": "from hep_lfx import HepComponent, business, payload\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\nclass DiagnosticStep(HepComponent):\n inputs=[DataInput(name='value',required=True)]\n outputs=[Output(name='result',method='build')]\n async def build(self)->Data:\n  return Data(data=await business('workflow').run('context', payload(self.value), self._id))\n"
               }
             },
             "base_classes": [
@@ -178,7 +313,7 @@
               "code": {
                 "type": "code",
                 "name": "code",
-                "value": "from hep_lfx import HepComponent, component, payload\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\nclass DiagnosticStep(HepComponent):\n inputs=[DataInput(name='value',required=True)]\n outputs=[Output(name='result',method='build')]\n async def build(self)->Data:\n  return Data(data=await component('loopFirst',payload(self.value),self._id))\n"
+                "value": "from hep_lfx import HepComponent, business, payload\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\nclass DiagnosticStep(HepComponent):\n inputs=[DataInput(name='value',required=True)]\n outputs=[Output(name='result',method='build')]\n async def build(self)->Data:\n  return Data(data=await business('workflow').run('first', payload(self.value), self._id))\n"
               }
             },
             "base_classes": [
@@ -229,7 +364,7 @@
               "code": {
                 "type": "code",
                 "name": "code",
-                "value": "from hep_lfx import HepComponent, component, payload\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\nclass DiagnosticStep(HepComponent):\n inputs=[DataInput(name='value',required=True)]\n outputs=[Output(name='result',method='build',allows_loop=True,cache=False)]\n async def build(self)->Data:\n  return Data(data=await component('loopExecute',payload(self.value),self._id))\n"
+                "value": "from hep_lfx import HepComponent, business, payload\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\nclass DiagnosticStep(HepComponent):\n inputs=[DataInput(name='value',required=True)]\n outputs=[Output(name='result',method='build',allows_loop=True,cache=False)]\n async def build(self)->Data:\n  return Data(data=await business('workflow').run('execute', payload(self.value), self._id))\n"
               }
             },
             "base_classes": [
@@ -281,7 +416,7 @@
               "code": {
                 "type": "code",
                 "name": "code",
-                "value": "from hep_lfx import HepComponent, component, payload\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\nclass DiagnosticStep(HepComponent):\n inputs=[DataInput(name='value',required=True)]\n outputs=[Output(name='result',method='build',allows_loop=True,cache=False)]\n async def build(self)->Data:\n  return Data(data=await component('loopAppend',payload(self.value),self._id))\n"
+                "value": "from hep_lfx import HepComponent, business, payload\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\nclass DiagnosticStep(HepComponent):\n inputs=[DataInput(name='value',required=True)]\n outputs=[Output(name='result',method='build',allows_loop=True,cache=False)]\n async def build(self)->Data:\n  return Data(data=await business('workflow').run('append', payload(self.value), self._id))\n"
               }
             },
             "base_classes": [
@@ -333,7 +468,7 @@
               "code": {
                 "type": "code",
                 "name": "code",
-                "value": "from hep_lfx import HepComponent, component, payload\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\nclass DiagnosticStep(HepComponent):\n inputs=[DataInput(name='value',required=True)]\n outputs=[Output(name='result',method='build',allows_loop=True,cache=False)]\n async def build(self)->Data:\n  return Data(data=await component('loopCandidates',payload(self.value),self._id))\n"
+                "value": "from hep_lfx import HepComponent, business, payload\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\nclass DiagnosticStep(HepComponent):\n inputs=[DataInput(name='value',required=True)]\n outputs=[Output(name='result',method='build',allows_loop=True,cache=False)]\n async def build(self)->Data:\n  return Data(data=await business('workflow').run('candidates', payload(self.value), self._id))\n"
               }
             },
             "base_classes": [
@@ -385,7 +520,7 @@
               "code": {
                 "type": "code",
                 "name": "code",
-                "value": "from hep_lfx import HepComponent, component, payload\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\nclass DiagnosticStep(HepComponent):\n inputs=[DataInput(name='value',required=True)]\n outputs=[Output(name='result',method='build',allows_loop=True,cache=False)]\n async def build(self)->Data:\n  return Data(data=await component('loopDecision',payload(self.value),self._id))\n"
+                "value": "from hep_lfx import HepComponent, business, payload\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\nclass DiagnosticStep(HepComponent):\n inputs=[DataInput(name='value',required=True)]\n outputs=[Output(name='result',method='build',allows_loop=True,cache=False)]\n async def build(self)->Data:\n  return Data(data=await business('workflow').run('decision', payload(self.value), self._id))\n"
               }
             },
             "base_classes": [
@@ -437,7 +572,7 @@
               "code": {
                 "type": "code",
                 "name": "code",
-                "value": "from hep_lfx import HepComponent, component, payload\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\nclass DiagnosticStep(HepComponent):\n inputs=[DataInput(name='value',required=True)]\n outputs=[Output(name='result',method='build',allows_loop=True,cache=False)]\n async def build(self)->Data:\n  return Data(data=await component('loopRule',payload(self.value),self._id))\n"
+                "value": "from hep_lfx import HepComponent, business, payload\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\nclass DiagnosticStep(HepComponent):\n inputs=[DataInput(name='value',required=True)]\n outputs=[Output(name='result',method='build',allows_loop=True,cache=False)]\n async def build(self)->Data:\n  return Data(data=await business('workflow').run('rule', payload(self.value), self._id))\n"
               }
             },
             "base_classes": [
@@ -489,7 +624,7 @@
               "code": {
                 "type": "code",
                 "name": "code",
-                "value": "from hep_lfx import HepComponent, component, payload\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\nclass DiagnosticStep(HepComponent):\n inputs=[DataInput(name='value',required=True)]\n outputs=[Output(name='result',method='build',allows_loop=True,cache=False)]\n async def build(self)->Data:\n  return Data(data=await component('loopProposal',payload(self.value),self._id))\n"
+                "value": "from hep_lfx import HepComponent, business, payload\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\nclass DiagnosticStep(HepComponent):\n inputs=[DataInput(name='value',required=True)]\n outputs=[Output(name='result',method='build',allows_loop=True,cache=False)]\n async def build(self)->Data:\n  return Data(data=await business('workflow').run('proposal', payload(self.value), self._id))\n"
               }
             },
             "base_classes": [
@@ -541,7 +676,7 @@
               "code": {
                 "type": "code",
                 "name": "code",
-                "value": "from hep_lfx import HepComponent, component, payload\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\nclass DiagnosticStep(HepComponent):\n inputs=[DataInput(name='value',required=True)]\n outputs=[Output(name='result',method='build')]\n async def build(self)->Data:\n  return Data(data=await component('loopReport',payload(self.value),self._id))\n"
+                "value": "from hep_lfx import HepComponent, business, payload\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\nclass DiagnosticStep(HepComponent):\n inputs=[DataInput(name='value',required=True)]\n outputs=[Output(name='result',method='build')]\n async def build(self)->Data:\n  return Data(data=await business('workflow').run('report', payload(self.value), self._id))\n"
               }
             },
             "base_classes": [
@@ -592,7 +727,7 @@
               "code": {
                 "type": "code",
                 "name": "code",
-                "value": "from hep_lfx import HepComponent, component, payload\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\nclass DiagnosticStep(HepComponent):\n inputs=[DataInput(name='value',required=True)]\n outputs=[Output(name='result',method='build')]\n async def build(self)->Data:\n  return Data(data=await component('loopStop',payload(self.value),self._id))\n"
+                "value": "from hep_lfx import HepComponent, business, payload\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\nclass DiagnosticStep(HepComponent):\n inputs=[DataInput(name='value',required=True)]\n outputs=[Output(name='result',method='build')]\n async def build(self)->Data:\n  return Data(data=await business('workflow').run('stop', payload(self.value), self._id))\n"
               }
             },
             "base_classes": [

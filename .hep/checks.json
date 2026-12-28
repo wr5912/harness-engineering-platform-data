@@ -1,0 +1,55 @@
+{
+  "checks": [
+    "C-AGENTS-01",
+    "C-DATA-01",
+    "C-SSOT-01",
+    "C-SSOT-06",
+    "C-COMMIT-01",
+    "C-SEC-01",
+    "C-PORT-01",
+    "C-DOC-01",
+    "C-DOC-02",
+    "C-TEST-01",
+    "C-TEST-02",
+    "C-TS-01",
+    "C-LFX-01",
+    "C-REV-01",
+    "C-CFG-01",
+    "C-DEP-07",
+    "C-CFG-05"
+  ],
+  "test_suites": {
+    "unit": [
+      "mcp/tests/validate-catalog.test.mjs",
+      "mcp/tests/validate-sources.test.mjs",
+      "mcp/tests/{policy-change,troubleshooting-business-access,troubleshooting-device-offline}/*.test.mjs",
+      "mcp/tests/asset-discovery/discovery.test.mjs",
+      "mcp/tests/threat-judgement-report/*.test.mjs",
+      "mcp/tests/threat-judgement-report/report-native.test.mts",
+      "mcp/extensions/security-operations/src/diagnostic-atoms.test.mjs",
+      "mcp/shared/security-report-acceptance/artifacts.test.mjs"
+    ],
+    "test-unit": [
+      "mcp/extensions/security-operations/tests/soc-discovery-errors.test.mjs"
+    ],
+    "test-composition-contract": [
+      "mcp/extensions/security-operations/tests/asset-alerts.test.mjs",
+      "mcp/extensions/security-operations/tests/evaluation-source.test.mjs",
+      "mcp/extensions/security-operations/tests/inspection-{completion,frozen-bundle,provenance,scope-rules-baseline,soc-contract}.offline.test.mjs",
+      "mcp/extensions/security-operations/tests/native-lifecycle.test.mjs",
+      "mcp/shared/threat-judgement/tests/published.test.mjs"
+    ],
+    "test-composition-runtime": [
+      "mcp/tests/asset-discovery/discovery-graph.test.mts",
+      "mcp/tests/asset-discovery/discovery-native.offline.test.mjs",
+      "mcp/tests/emergency-action/native-preview.test.mjs",
+      "mcp/tests/inspection-routine/python-parity.test.mjs",
+      "mcp/extensions/security-operations/tests/policy-response.test.mjs",
+      "mcp/extensions/security-operations/tests/test.mjs",
+      "mcp/shared/threat-judgement/tests/{published,incident,terminal}.test.mjs"
+    ],
+    "test-report-browser": [
+      "mcp/extensions/security-operations/tests/inspection-report-browser.offline.test.mjs"
+    ]
+  }
+}

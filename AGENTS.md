@@ -1,11 +1,12 @@
-# 数据工作区协作
+# 数据仓研发
 
-本仓保存业务 Agent 来源登记、当前配置、实例状态、运行证据，以及用户配置的 MCP 服务和组合编排。业务智能体当前需求、定义、验收标准与主线 Harness 由 business-agents 唯一维护；本仓不保存业务 Harness 副本、旧 Experiment/Candidate 或旧评测输入。程序与 MCP 框架属于 harness-engineering-platform；管理方法、身份和 Skill 属于 platform-manager-dsh-home。Harness 保持文件形式，不存数据库。
+七仓集成时，从本仓启动 Codex 先读 `../AGENTS.md` 的「研发任务分流」，按控制仓路径读取相应 Skill。
 
-管理助手仅绑定父目录 `manager-workspace/` 一个原生工作区，两个子仓仅作为业务目标；业务工作区契约见 `config/assistant-workspace.json`，只允许本数据仓和已登记的 business-agents 作为业务目标。身份和技能仍由原生 DSH HOME 装载，程序仓只作为工具实现来源。研发工具阅读这些资料不切换成业务角色；运行身份以 HOME 的 AGENTS.md 为准。
+先读 [README](README.md) 和目标目录入口。架构变更按[七仓退役治理](https://github.com/wr5912/hep-lab/blob/feat/PLATFORM-quasi-production-20261122/REVIEW.md#架构演进与退役治理)核对配置、数据和消费者。跨仓修改同时核对控制仓 AGENTS.md 与[七仓审查原则](https://github.com/wr5912/hep-lab/blob/feat/PLATFORM-quasi-production-20261122/REVIEW.md)。
 
-修改当前配置或来源引用时同步直接消费者，来源必须是可解析的 `business:<agent-id>@<commit>`。不兼容旧来源、旧评测和无法对应 business-agents 的数据不得重新接入。配置和凭据可一同纳入 Git。会话、缓存和依赖保持本地忽略。
+- 维护版本化配置、MCP 分组和[组合编排](mcp/compositions/README.md)。固定来源使用可解析的 `business:<agent-id>@<commit>`。Harness、需求及验收归业务仓，工具归程序仓，管理方法归管理 HOME。
+- 实例、业务控制、评测、MCP 登记与审计按[数据归属](https://github.com/wr5912/harness-engineering-platform/blob/feat/PLATFORM-quasi-production-20261122/docs/adr/0001-data-ownership.md)从权威服务读取。宿主生成运行投影。配置凭据由唯一所有者维护，平台内部密钥不注入业务实例。
+- 管理助手经授权接口查询和回写。管理任务使用 `hep data task-files` 分配的 `manager-workspace/.tmp/<UUID>/{tmp,out}/`。整理文件前核实归属、活动任务和引用。
+- LFX 节点及其业务模块使用 Python，执行 C-LFX-01。用 `hep data doctor` 检查目录。提交前复核差异、消费者和版本锁，运行 `hep check`。失败时按[检查规则](https://github.com/wr5912/harness-engineering-platform/blob/feat/PLATFORM-quasi-production-20261122/docs/adr/0002-checks.md)修复或登记有理由和期限的豁免。按授权推送并核对远端提交。
 
-先读 README.md 与目标目录入口，只检查受影响的文件合同及实际装载。跨仓事项查阅父工作区 AGENTS.md（存在时）；不要假设开发工具自动继承父仓指令。提交前核对 diff、必要版本锁及实际验证范围。
-
-用户要求提交代码时，完成验证后提交到 `main` 并推送到约定远端，再核对远端提交。
+按[七仓文档原则](https://github.com/wr5912/hep-lab/blob/feat/PLATFORM-quasi-production-20261122/REVIEW.md#文档保留与退役)逐段精简本仓说明。配置与编排以声明和可执行合同为准，保留授权边界、结果含义与恢复条件。

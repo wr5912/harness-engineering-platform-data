@@ -1,0 +1,213 @@
+import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
+import { createRequire } from 'node:module'
+import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { setTimeout as delay } from 'node:timers/promises'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+import test from 'node:test'
+
+const program = process.env.HARNESS_PROGRAM_ROOT
+const packageRoot = fileURLToPath(new URL('../../compositions/asset-discovery/', import.meta.url))
+const definition = JSON.parse(await readFile(join(packageRoot, 'composition.json'), 'utf8'))
+import { input, scope, previewId, taskId, findingId, testHash, op, discoveryReceiver } from './fixtures/discovery-receiver.mjs'
+const tool = { start: 'discover_assets', run: 'get_composition_run', artifact: 'get_composition_artifact', details: 'get_composition_details' }
+const envelope = value => JSON.parse(value.result.content[0].text)
+
+async function waitUntil(action, accepts, limit = 30_000) {
+  const until = Date.now() + limit
+  while (Date.now() < until) {
+    const value = await action()
+    if (accepts(value)) return value
+    await delay(40)
+  }
+  assert.fail('等待隔离回执超时')
+}
+
+// 原生 handler、Run 存储与官方 LFX；外部 SOC 在组合的 invoke 边界替换，不启动平台服务。
+test('发现原生链：未启动、排队、首轮截止、重连、产物晚到和原 Run 只读回查', { timeout: 70_000 }, async t => {
+  const root = await mkdtemp(join(tmpdir(), 'asset-discovery-native-'))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  const mcp = join(program, 'packages/host/hep-mcp/src')
+  const platform = { ...await import(pathToFileURL(join(mcp, 'composition-handler.ts')).href),
+    ...await import(pathToFileURL(join(mcp, 'composition-protocol.ts')).href),
+    ...await import(pathToFileURL(createRequire(join(program, 'package.json')).resolve('@harness-engineering-platform/hep-business-control/runtime-control')).href) }
+  const control = platform.configureBusinessControlStateRoot(root, join(root, 'business-control-fixture'))
+  const dir = join(root, 'mcp/compositions/asset-discovery')
+  await mkdir(dir, { recursive: true })
+  await cp(join(packageRoot, 'flow.json'), join(dir, 'flow.json'))
+  await cp(join(packageRoot, 'src'), join(dir, 'src'), { recursive: true })
+  const catalog = join(root, 'mcp/compositions.json')
+  const publishedFields = ['flowDigest', 'implementation', 'publishedAt', 'provider']
+  const draft = Object.fromEntries(Object.entries(definition.published).filter(([key]) => !publishedFields.includes(key)))
+  const entry = { id: definition.id, draft }
+  await writeFile(join(dir, 'composition.json'), JSON.stringify(entry))
+  await writeFile(catalog, JSON.stringify({ schema_version: '2.0', compositions: [
+    { id: entry.id, path: `compositions/${entry.id}/composition.json` },
+  ] }))
+
+  const { soc, calls, read } = discoveryReceiver(t)
+  const options = { compositionsFile: catalog, extension: { lfxAdapter: soc },
+    servers: () => [{ id: 'ai-soc-master', specUrl: 'http://soc-fixture.invalid/openapi.json' }] }
+  let handler = platform.createMcpHandler(root, options)
+  let gateway = platform.createMcpGatewayFetchHandler(root, handler)
+  let seq = 0
+  const rpc = async (method, params, signal) => {
+    const request = new Request('http://composition-fixture.invalid/mcp', { method: 'POST', signal,
+      body: JSON.stringify({ jsonrpc: '2.0', id: ++seq, method, params }) })
+    const response = await gateway(request)
+    assert.equal(response.status, 200)
+    return response.json()
+  }
+  const call = (name, args, execution, signal) => rpc('tools/call', { name, arguments: args,
+    ...(execution && { _meta: { harness: { execution: { execution_id: execution } } } }) }, signal)
+  const ownerRead = (endpoint, params) => platform.managementDispatch(root, () => handler(endpoint, params))
+  const status = id => ownerRead('compositionRun', { run_id: id })
+  const artifact = id => ownerRead('compositionArtifact', { run_id: id, artifactId: 'discovery' })
+
+  const revision = (await ownerRead('compositionRevision')).value.revision
+  const candidate = { compositionId: definition.id, version: 'draft', revision, input, receipt: 'compact' }
+  const preview = await ownerRead('dryRunComposition', candidate)
+  assert.equal(preview.ok, true, JSON.stringify(preview.error))
+  const published = await ownerRead('publishComposition', { ...candidate,
+    expectedCandidateDigest: preview.value.candidateDigest, expectedVersionId: preview.value.candidateVersionId })
+  assert.equal(published.ok, true, JSON.stringify(published.error))
+  assert.equal(published.value.publishedVersionId, preview.value.candidateVersionId)
+  assert.equal(published.value.dry.upstreamRequests, 0)
+  const current = JSON.parse(await readFile(join(dir, 'composition.json'), 'utf8'))
+  const frozen = JSON.parse(await readFile(join(dir, 'versions', current.published.flowDigest, 'bundle.json'), 'utf8'))
+  assert.equal(frozen.schemaVersion, 2)
+  assert.equal(frozen.typescript, undefined)
+  assert.equal(current.versions.length, 1)
+
+  const listed = await rpc('tools/list')
+  assert.deepEqual(listed.result.tools.map(entry => entry.name), [tool.start])
+  const notStarted = await call(tool.start, { ...input, autoAdopt: true }, 'fixture-invalid')
+  assert.equal(notStarted.result.isError, true)
+  assert.deepEqual(calls, [])
+  const deadline = new AbortController()
+  const accepted = await call(tool.start, input, 'fixture-first', deadline.signal)
+  const { run_id: first, status: firstStatus } = envelope(accepted).result
+  assert.equal(firstStatus, 'accepted')
+  deadline.abort()
+  const second = envelope(await call(tool.start, input, 'fixture-second')).result.run_id
+  const third = envelope(await call(tool.start, input, 'fixture-third')).result.run_id
+  assert.equal((await status(third)).value.status, 'accepted')
+  const absentEarly = await artifact(first)
+  assert.equal(absentEarly.ok, false)
+  assert.match(absentEarly.error.message, /尚未生成/u)
+  await waitUntil(() => calls.filter(([name]) => name === op.task).length, n => n === 2)
+  handler = platform.createMcpHandler(root, options)
+  gateway = platform.createMcpGatewayFetchHandler(root, handler)
+  const afterReconnect = await status(first)
+  assert.equal(afterReconnect.value.status, 'running')
+  assert.equal(afterReconnect.value.run_id, first)
+  assert.equal((await status(third)).value.status, 'accepted')
+  assert.equal(calls.filter(([name]) => name === op.start).length, 2, '排队的第三个运行尚未执行')
+  assert.deepEqual(await status(first), afterReconnect)
+  read.resolve()
+  const finished = await waitUntil(() => status(first), value => ['completed', 'failed', 'interrupted'].includes(value.value?.status))
+  const done = finished.value
+  assert.equal(done.status, 'completed', JSON.stringify({ error: done.error, nodes: done.nodes_summary, progress: done.progress }))
+  assert.equal(done.result.status, 'completed')
+  assert.equal(done.result.summary.taskId, taskId)
+  assert.equal(done.result.summary.previewTaskId, previewId)
+  assert.deepEqual(Object.keys(done.artifacts[0]).sort(), ['bytes', 'contentType', 'filename', 'id'])
+  const terminalNode = 'root/observe/evidence-terminal'
+  const terminalEvidence = await ownerRead('compositionDetails', { run_id: first, node_id: terminalNode })
+  const [terminal] = terminalEvidence.value.items
+  assert.equal(terminal.stage, 'terminal')
+  assert.equal(terminal.status_observed, 'done')
+  assert.equal(terminal.taskId, taskId)
+  assert.equal(terminal.previewTaskId, previewId)
+  assert.equal(terminal.previewHash, undefined)
+  assert.equal(terminal.counts, undefined, '当前冻结包的进度记录没有计数字段')
+  const rawArtifact = await artifact(first)
+  assert.equal(rawArtifact.ok, true, JSON.stringify(rawArtifact.error))
+  const payload = rawArtifact.value, body = JSON.parse(payload.body)
+  assert.equal(Buffer.byteLength(payload.body), done.artifacts[0].bytes)
+  assert.equal(body.run_id, first)
+  assert.equal(body.taskId, taskId)
+  assert.equal(body.previewTaskId, previewId)
+  assert.equal(body.facts.findings[0].findingId, findingId)
+  assert.equal(body.facts.findings[0].taskId, taskId)
+  assert.equal(body.autoAdopt, false)
+  assert.equal(body.completion.complete, true)
+  assert.ok(!payload.body.includes(testHash))
+  for (const id of [second, third]) await waitUntil(() => status(id), value => value.value?.status === 'completed')
+  const before = structuredClone(calls)
+  assert.deepEqual(await status(first), finished)
+  assert.deepEqual(await artifact(first), rawArtifact)
+  assert.equal(envelope(await call(tool.start, input, 'fixture-first')).result.run_id, first)
+  assert.deepEqual(calls, before)
+  assert.deepEqual(Object.fromEntries(Object.values(op).map(name => [name, calls.filter(([operation]) => operation === name).length])),
+    { [op.plan]: 3, [op.scope]: 6, [op.start]: 3, [op.task]: 3 })
+  const runDir = join(root, '.hep/state/mcp/runs')
+  const original = JSON.parse(await readFile(join(runDir, `${first}.json`), 'utf8'))
+  assert.ok(Date.parse(original.nodes[terminalNode].updated_at) <= Date.parse(done.finished_at))
+  const orphan = 'run-00000000-0000-4000-8000-000000000008'
+  await writeFile(join(runDir, `${orphan}.json`), JSON.stringify({ ...original, run_id: orphan, status: 'running', result: undefined, artifacts: [] }))
+  const interrupted = await status(orphan)
+  assert.equal(interrupted.value.status, 'interrupted')
+  assert.match(interrupted.value.error, /不自动重放/u)
+  assert.equal((await artifact(orphan)).ok, false)
+  assert.deepEqual(calls, before)
+
+  const tooLarge = 'run-00000000-0000-4000-8000-000000000009'
+  const largeBody = JSON.stringify({ ...body, run_id: tooLarge,
+    facts: { ...body.facts, findings: [{ ...body.facts.findings[0], fixtureDetail: '资料𠮷'.repeat(60_000) }] } })
+  await writeFile(join(runDir, `${tooLarge}.json`), JSON.stringify({ ...original, run_id: tooLarge,
+    result: { ...original.result, run_id: tooLarge }, artifacts: [{ id: 'discovery', ...payload, body: largeBody }] }))
+  const largeSummary = await status(tooLarge)
+  assert.equal(largeSummary.value.result.complete, true)
+  assert.equal(largeSummary.value.artifacts[0].bytes, Buffer.byteLength(largeBody))
+  const largeArtifact = (await artifact(tooLarge)).value
+  assert.deepEqual(largeArtifact, { ...payload, body: largeBody })
+  assert.equal(JSON.parse(largeArtifact.body).run_id, tooLarge)
+  const expectedSha = createHash('sha256').update(largeBody).digest('hex')
+  assert.equal(createHash('sha256').update(largeArtifact.body).digest('hex'), expectedSha)
+  for (const name of [tool.run, tool.artifact, tool.details]) {
+    const retired = await call(name, { run_id: first, artifactId: 'discovery', node_id: 'root' })
+    assert.equal(retired.error.code, -32602)
+  }
+  assert.deepEqual(calls, before)
+
+  await mkdir(join(root, 'config'), { recursive: true })
+  const auth = 'http://auth-fixture.invalid'
+  await writeFile(join(root, 'config/business-access.json'), JSON.stringify({ schemaVersion: 1, enabled: true,
+    agents: [{ agentId: 'soc-fixture', enabled: true, actions: ['*'], subjects: ['a', 'b'], sourceDigest: 'fixed' }],
+    authentication: { endpoint: `${auth}/authenticate` }, identityTrust: { endpoint: `${auth}/trust` } }))
+  const binding = { workspaceId: 'workspace-fixture', agentId: 'soc-fixture', instanceId: 'fixture', runtimeGeneration: 'one', sourceDigest: 'fixed' }
+  control.registerInstance(binding)
+  control.recordAgentAuthentication(binding)
+  const snapshot = control.issueSnapshot(binding.instanceId)
+  assert.equal(control.acknowledge(binding.instanceId, snapshot.restrictionVersion, snapshot.leaseId), true)
+  const sessions = ['a', 'b'].map(subject => {
+    const expiresAt = new Date(Date.now() + 60_000).toISOString()
+    return control.bindSession(control.createContext({ subject: { kind: 'human', id: subject, identitySource: auth }, expiresAt,
+      evidence: { issuer: auth, method: 'fixture', externalSubject: subject, expiresAt, verifiedAt: new Date().toISOString() } }, binding), `session-fixture-${subject}`)
+  })
+  const readFromContext = () => Promise.all([
+    handler('compositionRun', { run_id: first }),
+    handler('compositionArtifact', { run_id: first, artifactId: 'discovery' }),
+  ])
+  const permitted = await platform.withBusinessContext(sessions[0], () => {
+    control.bindResource(sessions[0], { kind: 'run', id: first })
+    return readFromContext()
+  })
+  assert.equal(permitted[0].value.run_id, first)
+  assert.equal(JSON.parse(permitted[1].value.body).run_id, first)
+  const forbidden = await platform.withBusinessContext(sessions[1], readFromContext)
+  const noContext = await readFromContext()
+  for (const result of [...forbidden, ...noContext]) {
+    assert.equal(result.ok, false)
+    assert.ok(!result.error.message.includes('discovery.json'))
+  }
+  assert.deepEqual(calls, before)
+  if (process.env.ASSET_DISCOVERY_WIRE === '1') {
+    console.log(JSON.stringify({ notStarted, accepted, absentEarly, afterReconnect, finished, rawArtifact,
+      interrupted, largeSummary, forbidden, noContext, calls: calls.map(([name, args]) =>
+        [name, name === op.start ? { taskId: args.taskId, body: { previewHash: '[redacted]' } } : args]) }))
+  }
+})

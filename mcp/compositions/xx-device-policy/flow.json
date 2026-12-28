@@ -1,6 +1,343 @@
 {
   "name": "xx-device-policy",
-  "metadata": { "hep": { "typescript": "src/index.ts" } },
+  "metadata": {
+    "hep": {
+      "contract": {
+        "schemaVersion": 1,
+        "inputSchema": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "hostip",
+            "delta",
+            "stop"
+          ],
+          "description": "真实XX模板组合：preview读取真实模板并生成本地差异草案；apply在原生确认后调用真实写入工具一次。",
+          "properties": {
+            "hostip": {
+              "type": "string",
+              "minLength": 1,
+              "description": "精确匹配真实模板主机，不做IP规范化。"
+            },
+            "delta": {
+              "type": "object",
+              "additionalProperties": false,
+              "description": "只提供本次修改的Map和字段；未修改Map按真实inputSchema显式传{}或由组合补齐。所有配置值均为string。",
+              "properties": {
+                "设备控制": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "description": "设备控制字段；所有取值均为字符串。",
+                  "properties": {
+                    "蓝牙设备": {
+                      "type": "string",
+                      "enum": [
+                        "1",
+                        "2"
+                      ],
+                      "description": "1：启用；2：禁用"
+                    },
+                    "串口": {
+                      "type": "string",
+                      "enum": [
+                        "1",
+                        "2"
+                      ],
+                      "description": "1：启用；2：禁用"
+                    },
+                    "无线网卡": {
+                      "type": "string",
+                      "enum": [
+                        "1",
+                        "2"
+                      ],
+                      "description": "1：启用；2：禁用"
+                    },
+                    "打印设备": {
+                      "type": "string",
+                      "enum": [
+                        "1",
+                        "2"
+                      ],
+                      "description": "1：启用；2：禁用"
+                    },
+                    "光驱": {
+                      "type": "string",
+                      "enum": [
+                        "1",
+                        "2",
+                        "3"
+                      ],
+                      "description": "1：启用；2：禁用；3：只读"
+                    },
+                    "USB存储设备": {
+                      "type": "string",
+                      "enum": [
+                        "1",
+                        "2",
+                        "3"
+                      ],
+                      "description": "1：启用；2：禁用；3：只读"
+                    }
+                  }
+                },
+                "login": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "description": "仅维护已确认字段及取值；字段含义与时间单位未提供，不作推断，保留 osuer 原拼写。",
+                  "properties": {
+                    "alogin": {
+                      "type": "string",
+                      "enum": [
+                        "0",
+                        "1"
+                      ],
+                      "description": ""
+                    },
+                    "oscreenoff": {
+                      "type": "string",
+                      "enum": [
+                        "0",
+                        "5",
+                        "10",
+                        "30",
+                        "-1"
+                      ],
+                      "description": ""
+                    },
+                    "ltype": {
+                      "type": "string",
+                      "enum": [
+                        "0",
+                        "1",
+                        "2",
+                        "3"
+                      ],
+                      "description": ""
+                    },
+                    "man": {
+                      "type": "string",
+                      "enum": [
+                        "0",
+                        "1"
+                      ],
+                      "description": ""
+                    },
+                    "finger": {
+                      "type": "string",
+                      "enum": [
+                        "0",
+                        "1"
+                      ],
+                      "description": ""
+                    },
+                    "sm": {
+                      "type": "string",
+                      "enum": [
+                        "0",
+                        "1"
+                      ],
+                      "description": ""
+                    },
+                    "trust": {
+                      "type": "string",
+                      "enum": [
+                        "0",
+                        "1"
+                      ],
+                      "description": ""
+                    },
+                    "osuer": {
+                      "type": "string",
+                      "enum": [
+                        "0",
+                        "1"
+                      ],
+                      "description": ""
+                    }
+                  }
+                },
+                "net": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "description": "网络策略字段；地址、CIDR、端口及规则名作为字符串原样保留，不额外规范化，保留 proctocol 原拼写。",
+                  "properties": {
+                    "rulename": {
+                      "type": "string",
+                      "description": "规则名称，例如阻断；按用户录入字符串原样保留。"
+                    },
+                    "control": {
+                      "type": "string",
+                      "enum": [
+                        "0",
+                        "1"
+                      ],
+                      "description": "0：禁用；1：启用"
+                    },
+                    "index": {
+                      "type": "string",
+                      "enum": [
+                        "1",
+                        "2",
+                        "3",
+                        "4"
+                      ],
+                      "description": "规则排序编号。"
+                    },
+                    "action": {
+                      "type": "string",
+                      "enum": [
+                        "deny",
+                        "allow"
+                      ],
+                      "description": "deny：阻断；allow：允许"
+                    },
+                    "proctocol": {
+                      "type": "string",
+                      "enum": [
+                        "ip",
+                        "tcp",
+                        "udp",
+                        "icmp"
+                      ],
+                      "description": "协议；保留proctocol原拼写。"
+                    },
+                    "sourceip": {
+                      "type": "string",
+                      "description": "源IP或CIDR，例179.16.1.1或179.16.1.1/24；原样保留。"
+                    },
+                    "sourceport": {
+                      "type": "string",
+                      "description": "本地端口；单端口、逗号分隔及a-b范围，例80,1-20；原样保留。"
+                    },
+                    "targetip": {
+                      "type": "string",
+                      "description": "目标IP，例12.1.1.3；原样保留。"
+                    },
+                    "targetport": {
+                      "type": "string",
+                      "description": "目标端口；单端口、逗号分隔及a-b范围，例80,1-20；原样保留。"
+                    },
+                    "reserved": {
+                      "type": "string",
+                      "enum": [
+                        "0",
+                        "1",
+                        "2"
+                      ],
+                      "description": "0：进；1：出；2：双向"
+                    }
+                  }
+                }
+              }
+            },
+            "stop": {
+              "type": "string",
+              "enum": [
+                "preview",
+                "apply"
+              ]
+            }
+          },
+          "anyOf": [
+            {
+              "properties": {
+                "stop": {
+                  "const": "preview"
+                }
+              }
+            },
+            {
+              "properties": {
+                "stop": {
+                  "const": "apply"
+                },
+                "delta": {
+                  "anyOf": [
+                    {
+                      "required": [
+                        "设备控制"
+                      ],
+                      "properties": {
+                        "设备控制": {
+                          "minProperties": 1
+                        }
+                      }
+                    },
+                    {
+                      "required": [
+                        "login"
+                      ],
+                      "properties": {
+                        "login": {
+                          "minProperties": 1
+                        }
+                      }
+                    },
+                    {
+                      "required": [
+                        "net"
+                      ],
+                      "properties": {
+                        "net": {
+                          "minProperties": 1
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        "outputSchema": {
+          "type": "object",
+          "required": [
+            "success",
+            "stop",
+            "stage",
+            "target",
+            "differences"
+          ],
+          "properties": {
+            "success": {
+              "type": "boolean"
+            },
+            "stop": {
+              "type": "string"
+            },
+            "stage": {
+              "type": "string"
+            },
+            "target": {
+              "type": "object"
+            },
+            "differences": {
+              "type": "array"
+            },
+            "realWriteAttempted": {
+              "type": "boolean"
+            },
+            "upstreamCalls": {
+              "type": "array"
+            }
+          }
+        },
+        "responseMode": "complete"
+      },
+      "modules": {
+        "device_policy": "src/device_policy.py",
+        "soc_receipt": "@mcp/shared/soc/receipt.py"
+      },
+      "resources": {
+        "policy_schema": "src/assets/policy-schema.json",
+        "tool_contract": "src/assets/real-tool-contract.json"
+      },
+      "hooks": {
+        "prepare": "device_policy.prepare"
+      }
+    }
+  },
   "data": {
     "nodes": [
       {
@@ -43,7 +380,7 @@
               },
               "code": {
                 "type": "code", "required": true, "placeholder": "", "list": false, "show": true, "multiline": true,
-                "value": "from hep_lfx import HepComponent, payload\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\nclass TestComponent(HepComponent):\n inputs=[DataInput(name=\"value\",is_list=False,required=True)]\n outputs=[Output(name=\"result\",method=\"build\")]\n async def build(self)->Data:\n  from hep_lfx import component\n  value=self.value[0] if isinstance(self.value,list) else self.value\n  return Data(data=await component(\"readTemplate\",payload(value),self._id))\n",
+                "value": "from hep_lfx import HepComponent, business, payload\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\nclass TestComponent(HepComponent):\n inputs=[DataInput(name=\"value\",is_list=False,required=True)]\n outputs=[Output(name=\"result\",method=\"build\")]\n async def build(self)->Data:\n  value=self.value[0] if isinstance(self.value,list) else self.value\n  return Data(data=await business(\"device_policy\").read_template(payload(value)))\n",
                 "fileTypes": [], "file_path": "", "password": false, "name": "code", "advanced": true,
                 "api_editable": false, "dynamic": true, "info": "", "load_from_db": false, "title_case": false
               }
@@ -72,7 +409,7 @@
               },
               "code": {
                 "type": "code", "required": true, "placeholder": "", "list": false, "show": true, "multiline": true,
-                "value": "from hep_lfx import HepComponent, payload\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\nclass TestComponent(HepComponent):\n inputs=[DataInput(name=\"value\",is_list=False,required=True)]\n outputs=[Output(name=\"result\",method=\"build\")]\n async def build(self)->Data:\n  from hep_lfx import component\n  value=self.value[0] if isinstance(self.value,list) else self.value\n  return Data(data=await component(\"assemble\",payload(value),self._id))\n",
+                "value": "from hep_lfx import HepComponent, business, payload\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\nclass TestComponent(HepComponent):\n inputs=[DataInput(name=\"value\",is_list=False,required=True)]\n outputs=[Output(name=\"result\",method=\"build\")]\n async def build(self)->Data:\n  value=self.value[0] if isinstance(self.value,list) else self.value\n  return Data(data=await business(\"device_policy\").assemble(payload(value)))\n",
                 "fileTypes": [], "file_path": "", "password": false, "name": "code", "advanced": true,
                 "api_editable": false, "dynamic": true, "info": "", "load_from_db": false, "title_case": false
               }
@@ -133,7 +470,7 @@
               },
               "code": {
                 "type": "code", "required": true, "placeholder": "", "list": false, "show": true, "multiline": true,
-                "value": "from hep_lfx import HepComponent, payload\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\nclass TestComponent(HepComponent):\n inputs=[DataInput(name=\"value\",is_list=False,required=True)]\n outputs=[Output(name=\"result\",method=\"build\")]\n async def build(self)->Data:\n  from hep_lfx import component\n  value=self.value[0] if isinstance(self.value,list) else self.value\n  return Data(data=await component(\"result\",payload(value),self._id))\n",
+                "value": "from hep_lfx import HepComponent, business, payload\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\nclass TestComponent(HepComponent):\n inputs=[DataInput(name=\"value\",is_list=False,required=True)]\n outputs=[Output(name=\"result\",method=\"build\")]\n async def build(self)->Data:\n  value=self.value[0] if isinstance(self.value,list) else self.value\n  return Data(data=await business(\"device_policy\").result(payload(value)))\n",
                 "fileTypes": [], "file_path": "", "password": false, "name": "code", "advanced": true,
                 "api_editable": false, "dynamic": true, "info": "", "load_from_db": false, "title_case": false
               }
@@ -162,7 +499,7 @@
               },
               "code": {
                 "type": "code", "required": true, "placeholder": "", "list": false, "show": true, "multiline": true,
-                "value": "from hep_lfx import HepComponent, payload\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\nclass TestComponent(HepComponent):\n inputs=[DataInput(name=\"value\",is_list=False,required=True)]\n outputs=[Output(name=\"result\",method=\"build\")]\n async def build(self)->Data:\n  from hep_lfx import component\n  value=self.value[0] if isinstance(self.value,list) else self.value\n  return Data(data=await component(\"apply\",payload(value),self._id))\n",
+                "value": "from hep_lfx import HepComponent, business, payload\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\nclass TestComponent(HepComponent):\n inputs=[DataInput(name=\"value\",is_list=False,required=True)]\n outputs=[Output(name=\"result\",method=\"build\")]\n async def build(self)->Data:\n  value=self.value[0] if isinstance(self.value,list) else self.value\n  return Data(data=await business(\"device_policy\").apply(payload(value)))\n",
                 "fileTypes": [], "file_path": "", "password": false, "name": "code", "advanced": true,
                 "api_editable": false, "dynamic": true, "info": "", "load_from_db": false, "title_case": false
               }
@@ -191,7 +528,7 @@
               },
               "code": {
                 "type": "code", "required": true, "placeholder": "", "list": false, "show": true, "multiline": true,
-                "value": "from hep_lfx import HepComponent, payload\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\nclass TestComponent(HepComponent):\n inputs=[DataInput(name=\"value\",is_list=False,required=True)]\n outputs=[Output(name=\"result\",method=\"build\")]\n async def build(self)->Data:\n  from hep_lfx import component\n  value=self.value[0] if isinstance(self.value,list) else self.value\n  return Data(data=await component(\"result\",payload(value),self._id))\n",
+                "value": "from hep_lfx import HepComponent, business, payload\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\nclass TestComponent(HepComponent):\n inputs=[DataInput(name=\"value\",is_list=False,required=True)]\n outputs=[Output(name=\"result\",method=\"build\")]\n async def build(self)->Data:\n  value=self.value[0] if isinstance(self.value,list) else self.value\n  return Data(data=await business(\"device_policy\").result(payload(value)))\n",
                 "fileTypes": [], "file_path": "", "password": false, "name": "code", "advanced": true,
                 "api_editable": false, "dynamic": true, "info": "", "load_from_db": false, "title_case": false
               }

@@ -1,0 +1,54 @@
+{
+  "id": "threat-judgement-report",
+  "published": {
+    "toolName": "get_threat_judgement_report",
+    "title": "历史事件研判报告",
+    "description": "核对事件可见的研判记录，按同一研判标识读取原 HTML，不生成新报告。",
+    "connectionId": "platform-compositions",
+    "readonly": true,
+    "implementation": "fdb0fff0888af235ace8f64f6c2f2ac7f9e2429daa6a5abdf4e1764aebf18b83",
+    "workflow": "threat-judgement-report",
+    "connections": {
+      "correlate": "ai-soc-correlate"
+    },
+    "provider": {
+      "namespace": "security-operations",
+      "id": "security-operations-compositions",
+      "version": "sha256:ff9ca7d7f761e0a09d5729285d8def72071658a8594ec6db0e08ba03e365c836",
+      "sourceDigest": "ff9ca7d7f761e0a09d5729285d8def72071658a8594ec6db0e08ba03e365c836"
+    },
+    "kind": "workflow",
+    "engine": "lfx",
+    "flowDigest": "64dd45a23ed66c8dd72a8ac55c2dcfeb2c3116587ca4d630d5d4775628a1156b",
+    "publishedAt": "2026-12-16T21:53:15.792Z"
+  },
+  "publishedVersionId": "2ae7037192a77a35d89986446bf5421cee2fe9409ea4ca3e80ef239230518910",
+  "versions": [
+    {
+      "versionId": "2ae7037192a77a35d89986446bf5421cee2fe9409ea4ca3e80ef239230518910",
+      "publishedAt": "2026-12-16T21:53:15.792Z",
+      "config": {
+        "toolName": "get_threat_judgement_report",
+        "title": "历史事件研判报告",
+        "description": "核对事件可见的研判记录，按同一研判标识读取原 HTML，不生成新报告。",
+        "connectionId": "platform-compositions",
+        "readonly": true,
+        "implementation": "fdb0fff0888af235ace8f64f6c2f2ac7f9e2429daa6a5abdf4e1764aebf18b83",
+        "workflow": "threat-judgement-report",
+        "connections": {
+          "correlate": "ai-soc-correlate"
+        },
+        "provider": {
+          "namespace": "security-operations",
+          "id": "security-operations-compositions",
+          "version": "sha256:ff9ca7d7f761e0a09d5729285d8def72071658a8594ec6db0e08ba03e365c836",
+          "sourceDigest": "ff9ca7d7f761e0a09d5729285d8def72071658a8594ec6db0e08ba03e365c836"
+        },
+        "kind": "workflow",
+        "engine": "lfx",
+        "flowDigest": "64dd45a23ed66c8dd72a8ac55c2dcfeb2c3116587ca4d630d5d4775628a1156b"
+      },
+      "implementationDigest": "fdb0fff0888af235ace8f64f6c2f2ac7f9e2429daa6a5abdf4e1764aebf18b83"
+    }
+  ]
+}

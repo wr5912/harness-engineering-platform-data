@@ -1,5 +1,5 @@
 import { boundedJson, CHAT_LIMIT, dataIsland, jsonObject, oneArtifact, pinnedDocument, record, replaceBody, REPORT_LIMIT, type Artifact } from './document.ts'
-import { faultTemplate } from './templates.generated.ts'
+import faultTemplate from './fault-template.generated.json' with { type: 'json' }
 
 const envelope = pinnedDocument(faultTemplate, 2)
 const oldProjectionId = 'fault-presentation-data'

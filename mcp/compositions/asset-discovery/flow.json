@@ -2,7 +2,77 @@
   "name": "asset-discovery",
   "metadata": {
     "hep": {
-      "typescript": "src/index.ts"
+      "contract": {
+        "schemaVersion": 1,
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "ranges": {
+              "type": "string",
+              "minLength": 1
+            },
+            "excluded_ranges": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "ranges"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "status": {
+              "enum": [
+                "completed",
+                "failed",
+                "unknown",
+                "incomplete"
+              ]
+            },
+            "complete": {
+              "type": "boolean"
+            },
+            "summary": {
+              "type": "object"
+            },
+            "facts": {
+              "type": "object"
+            },
+            "ranges": {
+              "type": "string"
+            },
+            "excluded_ranges": {
+              "type": "string"
+            },
+            "taskId": {
+              "type": "string"
+            },
+            "previewTaskId": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "status",
+            "complete",
+            "summary",
+            "facts",
+            "ranges",
+            "excluded_ranges"
+          ]
+        },
+        "responseMode": "accepted"
+      },
+      "modules": {
+        "discovery": "src/discovery.py",
+        "scope": "src/scope.py",
+        "receipts": "src/receipts.py"
+      },
+      "hooks": {
+        "prepare": "discovery.prepare",
+        "artifacts": "discovery.artifacts"
+      }
     }
   },
   "data": {
@@ -124,7 +194,7 @@
                 "list": false,
                 "show": true,
                 "multiline": true,
-                "value": "from hep_lfx import HepComponent, component, payload\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\n\nclass DiscoveryRoute(HepComponent):\n    display_name = \"投影输入并选择发现路径\"\n    inputs = [DataInput(name=\"value\", display_name=\"输入\", required=True)]\n    outputs = [\n        Output(name=\"single\", display_name=\"单目标\", method=\"route_single\", group_outputs=True),\n        Output(name=\"range\", display_name=\"范围目标\", method=\"route_range\", group_outputs=True),\n    ]\n\n    def _pre_run_setup(self):\n        self._projected = None\n\n    async def _route(self) -> Data:\n        # LFX may build both output methods for this vertex; project only once.\n        if self._projected is None:\n            value = await component(\"route\", payload(self.value), self._id)\n            selected = value.get(\"branch\")\n            if selected not in (\"single\", \"range\"):\n                raise ValueError(\"资产发现路径必须为 single 或 range\")\n            excluded = \"range\" if selected == \"single\" else \"single\"\n            self.stop(excluded)\n            self.graph.exclude_branches_conditionally(self._id, [excluded])\n            self._projected = Data(data=value)\n        return self._projected\n\n    async def route_single(self) -> Data:\n        return await self._route()\n\n    async def route_range(self) -> Data:\n        return await self._route()\n",
+                "value": "from hep_lfx import HepComponent, business, payload\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\n\nclass DiscoveryRoute(HepComponent):\n    display_name = \"投影输入并选择发现路径\"\n    inputs = [DataInput(name=\"value\", display_name=\"输入\", required=True)]\n    outputs = [\n        Output(name=\"single\", display_name=\"单目标\", method=\"route_single\", group_outputs=True),\n        Output(name=\"range\", display_name=\"范围目标\", method=\"route_range\", group_outputs=True),\n    ]\n\n    def _pre_run_setup(self):\n        self._projected = None\n\n    async def _route(self) -> Data:\n        # 两个端口共用同一次范围投影。\n        if self._projected is None:\n            value = business(\"discovery\").route(payload(self.value))\n            selected = value.get(\"branch\")\n            if selected not in (\"single\", \"range\"):\n                raise ValueError(\"资产发现路径必须为 single 或 range\")\n            excluded = \"range\" if selected == \"single\" else \"single\"\n            self.stop(excluded)\n            self.graph.exclude_branches_conditionally(self._id, [excluded])\n            self._projected = Data(data=value)\n        return self._projected\n\n    async def route_single(self) -> Data:\n        return await self._route()\n\n    async def route_range(self) -> Data:\n        return await self._route()\n",
                 "fileTypes": [],
                 "file_path": "",
                 "password": false,
@@ -236,7 +306,7 @@
                 "list": false,
                 "show": true,
                 "multiline": true,
-                "value": "from hep_lfx import HepComponent, component, payload\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\n\nclass DiscoveryProbe(HepComponent):\n    display_name = \"探测单目标\"\n    inputs = [DataInput(name=\"value\", display_name=\"输入\", required=True)]\n    outputs = [Output(name=\"result\", display_name=\"探测回执\", method=\"build\")]\n\n    async def build(self) -> Data:\n        return Data(data=await component(\"probe\", payload(self.value), self._id))\n",
+                "value": "from hep_lfx import HepComponent, business, payload\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\n\nclass DiscoveryProbe(HepComponent):\n    display_name = \"探测单目标\"\n    inputs = [DataInput(name=\"value\", display_name=\"输入\", required=True)]\n    outputs = [Output(name=\"result\", display_name=\"探测回执\", method=\"build\")]\n\n    async def build(self) -> Data:\n        return Data(data=await business(\"discovery\").probe(payload(self.value), self._id))\n",
                 "fileTypes": [],
                 "file_path": "",
                 "password": false,
@@ -334,7 +404,7 @@
                 "list": false,
                 "show": true,
                 "multiline": true,
-                "value": "from hep_lfx import HepComponent, component, payload\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\n\nclass DiscoveryIdentify(HepComponent):\n    display_name = \"识别单目标设备\"\n    inputs = [DataInput(name=\"value\", display_name=\"输入\", required=True)]\n    outputs = [Output(name=\"result\", display_name=\"识别结果\", method=\"build\")]\n\n    async def build(self) -> Data:\n        return Data(data=await component(\"identify\", payload(self.value), self._id))\n",
+                "value": "from hep_lfx import HepComponent, business, payload\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\n\nclass DiscoveryIdentify(HepComponent):\n    display_name = \"识别单目标设备\"\n    inputs = [DataInput(name=\"value\", display_name=\"输入\", required=True)]\n    outputs = [Output(name=\"result\", display_name=\"识别结果\", method=\"build\")]\n\n    async def build(self) -> Data:\n        return Data(data=await business(\"discovery\").identify(payload(self.value), self._id))\n",
                 "fileTypes": [],
                 "file_path": "",
                 "password": false,
@@ -432,7 +502,7 @@
                 "list": false,
                 "show": true,
                 "multiline": true,
-                "value": "from hep_lfx import HepComponent, component, payload\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\n\nclass DiscoverySingleResult(HepComponent):\n    display_name = \"返回单目标结果\"\n    inputs = [DataInput(name=\"value\", display_name=\"输入\", required=True)]\n    outputs = [Output(name=\"result\", display_name=\"结果\", method=\"build\")]\n\n    async def build(self) -> Data:\n        return Data(data=await component(\"result\", payload(self.value), self._id))\n",
+                "value": "from hep_lfx import HepComponent, business, payload\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\n\nclass DiscoverySingleResult(HepComponent):\n    display_name = \"返回单目标结果\"\n    inputs = [DataInput(name=\"value\", display_name=\"输入\", required=True)]\n    outputs = [Output(name=\"result\", display_name=\"结果\", method=\"build\")]\n\n    async def build(self) -> Data:\n        return Data(data=business(\"discovery\").result(payload(self.value)))\n",
                 "fileTypes": [],
                 "file_path": "",
                 "password": false,
@@ -530,7 +600,7 @@
                 "list": false,
                 "show": true,
                 "multiline": true,
-                "value": "from hep_lfx import HepComponent, component, payload\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\n\nclass DiscoveryPlan(HepComponent):\n    display_name = \"准备 SOC 发现计划\"\n    inputs = [DataInput(name=\"value\", display_name=\"输入\", required=True)]\n    outputs = [Output(name=\"result\", display_name=\"发现计划\", method=\"build\")]\n\n    async def build(self) -> Data:\n        return Data(data=await component(\"plan\", payload(self.value), self._id))\n",
+                "value": "from hep_lfx import HepComponent, business, payload\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\n\nclass DiscoveryPlan(HepComponent):\n    display_name = \"准备 SOC 发现计划\"\n    inputs = [DataInput(name=\"value\", display_name=\"输入\", required=True)]\n    outputs = [Output(name=\"result\", display_name=\"发现计划\", method=\"build\")]\n\n    async def build(self) -> Data:\n        return Data(data=await business(\"discovery\").plan(payload(self.value), self._id))\n",
                 "fileTypes": [],
                 "file_path": "",
                 "password": false,
@@ -628,7 +698,7 @@
                 "list": false,
                 "show": true,
                 "multiline": true,
-                "value": "from hep_lfx import HepComponent, component, payload\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\n\nclass DiscoveryVerify(HepComponent):\n    display_name = \"核对发现范围\"\n    inputs = [DataInput(name=\"value\", display_name=\"输入\", required=True)]\n    outputs = [Output(name=\"result\", display_name=\"范围核对结果\", method=\"build\")]\n\n    async def build(self) -> Data:\n        return Data(data=await component(\"verify\", payload(self.value), self._id))\n",
+                "value": "from hep_lfx import HepComponent, business, payload\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\n\nclass DiscoveryVerify(HepComponent):\n    display_name = \"核对发现范围\"\n    inputs = [DataInput(name=\"value\", display_name=\"输入\", required=True)]\n    outputs = [Output(name=\"result\", display_name=\"范围核对结果\", method=\"build\")]\n\n    async def build(self) -> Data:\n        return Data(data=await business(\"discovery\").verify(payload(self.value), self._id))\n",
                 "fileTypes": [],
                 "file_path": "",
                 "password": false,
@@ -726,7 +796,7 @@
                 "list": false,
                 "show": true,
                 "multiline": true,
-                "value": "from hep_lfx import HepComponent, component, payload\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\n\nclass DiscoveryStart(HepComponent):\n    display_name = \"启动已核对的发现任务\"\n    inputs = [DataInput(name=\"value\", display_name=\"输入\", required=True)]\n    outputs = [Output(name=\"result\", display_name=\"启动回执\", method=\"build\")]\n\n    async def build(self) -> Data:\n        return Data(data=await component(\"start\", payload(self.value), self._id))\n",
+                "value": "from hep_lfx import HepComponent, business, payload\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\n\nclass DiscoveryStart(HepComponent):\n    display_name = \"启动已核对的发现任务\"\n    inputs = [DataInput(name=\"value\", display_name=\"输入\", required=True)]\n    outputs = [Output(name=\"result\", display_name=\"启动回执\", method=\"build\")]\n\n    async def build(self) -> Data:\n        return Data(data=await business(\"discovery\").start(payload(self.value), self._id))\n",
                 "fileTypes": [],
                 "file_path": "",
                 "password": false,
@@ -824,7 +894,7 @@
                 "list": false,
                 "show": true,
                 "multiline": true,
-                "value": "from hep_lfx import HepComponent, component, payload\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\n\nclass DiscoveryObserve(HepComponent):\n    display_name = \"只读轮询原执行\"\n    inputs = [DataInput(name=\"value\", display_name=\"输入\", required=True)]\n    outputs = [Output(name=\"result\", display_name=\"原执行状态\", method=\"build\")]\n\n    async def build(self) -> Data:\n        return Data(data=await component(\"observe\", payload(self.value), self._id))\n",
+                "value": "from hep_lfx import HepComponent, business, payload\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\n\nclass DiscoveryObserve(HepComponent):\n    display_name = \"只读轮询原执行\"\n    inputs = [DataInput(name=\"value\", display_name=\"输入\", required=True)]\n    outputs = [Output(name=\"result\", display_name=\"原执行状态\", method=\"build\")]\n\n    async def build(self) -> Data:\n        return Data(data=await business(\"discovery\").observe(payload(self.value), self._id))\n",
                 "fileTypes": [],
                 "file_path": "",
                 "password": false,
@@ -922,7 +992,7 @@
                 "list": false,
                 "show": true,
                 "multiline": true,
-                "value": "from hep_lfx import HepComponent, component, payload\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\n\nclass DiscoveryRangeResult(HepComponent):\n    display_name = \"返回范围目标结果\"\n    inputs = [DataInput(name=\"value\", display_name=\"输入\", required=True)]\n    outputs = [Output(name=\"result\", display_name=\"结果\", method=\"build\")]\n\n    async def build(self) -> Data:\n        return Data(data=await component(\"result\", payload(self.value), self._id))\n",
+                "value": "from hep_lfx import HepComponent, business, payload\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\n\nclass DiscoveryRangeResult(HepComponent):\n    display_name = \"返回范围目标结果\"\n    inputs = [DataInput(name=\"value\", display_name=\"输入\", required=True)]\n    outputs = [Output(name=\"result\", display_name=\"结果\", method=\"build\")]\n\n    async def build(self) -> Data:\n        return Data(data=business(\"discovery\").result(payload(self.value)))\n",
                 "fileTypes": [],
                 "file_path": "",
                 "password": false,

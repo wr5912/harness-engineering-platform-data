@@ -1,5 +1,5 @@
 import { boundedJson, dataIsland, jsonObject, oneArtifact, pinnedDocument, record, replaceBody, REPORT_LIMIT, type Artifact } from './document.ts'
-import { inspectionTemplate } from './templates.generated.ts'
+import inspectionTemplate from './inspection-template.generated.json' with { type: 'json' }
 
 const envelope = pinnedDocument(inspectionTemplate, 1)
 const injection = dataIsland(inspectionTemplate.html, 'inspection-data')

@@ -1,0 +1,64 @@
+{
+  "id": "threat-judgement-submit",
+  "versions": [
+    {
+      "versionId": "d79a9696d0bdfb31e9125818eb76c3b9cb1c9a1ec2233c6bc8dd339a57cc67c0",
+      "publishedAt": "2026-12-25T02:43:38.739Z",
+      "config": {
+        "toolName": "submit_threat_judgement",
+        "title": "提交威胁研判",
+        "description": "接收精简研判及冻结编号，由编排还原原始证据、渲染报告并按原研判号回写 SOC。",
+        "connectionId": "platform-compositions",
+        "readonly": false,
+        "implementation": "da1bb631b9308de829a097ce6d8f6747d1592e84475a729b0dda72b169f8fc9c",
+        "workflow": "threat-judgement-submit",
+        "connections": {
+          "correlate": "ai-soc-correlate",
+          "detect": "ai-soc-detect",
+          "event": "ai-soc-event",
+          "master": "ai-soc-master",
+          "ingest": "ai-soc-ingest",
+          "graph": "ai-soc-graph"
+        },
+        "provider": {
+          "namespace": "security-operations",
+          "id": "security-operations-compositions",
+          "version": "sha256:ff9ca7d7f761e0a09d5729285d8def72071658a8594ec6db0e08ba03e365c836",
+          "sourceDigest": "ff9ca7d7f761e0a09d5729285d8def72071658a8594ec6db0e08ba03e365c836"
+        },
+        "kind": "workflow",
+        "engine": "lfx",
+        "flowDigest": "7ee49486d88ed24b30eda65a5a967d7de7048a98d66a33c6a467df0ec3943b22"
+      },
+      "implementationDigest": "da1bb631b9308de829a097ce6d8f6747d1592e84475a729b0dda72b169f8fc9c"
+    }
+  ],
+  "published": {
+    "toolName": "submit_threat_judgement",
+    "title": "提交威胁研判",
+    "description": "接收精简研判及冻结编号，由编排还原原始证据、渲染报告并按原研判号回写 SOC。",
+    "connectionId": "platform-compositions",
+    "readonly": false,
+    "implementation": "da1bb631b9308de829a097ce6d8f6747d1592e84475a729b0dda72b169f8fc9c",
+    "workflow": "threat-judgement-submit",
+    "connections": {
+      "correlate": "ai-soc-correlate",
+      "detect": "ai-soc-detect",
+      "event": "ai-soc-event",
+      "master": "ai-soc-master",
+      "ingest": "ai-soc-ingest",
+      "graph": "ai-soc-graph"
+    },
+    "provider": {
+      "namespace": "security-operations",
+      "id": "security-operations-compositions",
+      "version": "sha256:ff9ca7d7f761e0a09d5729285d8def72071658a8594ec6db0e08ba03e365c836",
+      "sourceDigest": "ff9ca7d7f761e0a09d5729285d8def72071658a8594ec6db0e08ba03e365c836"
+    },
+    "kind": "workflow",
+    "engine": "lfx",
+    "flowDigest": "7ee49486d88ed24b30eda65a5a967d7de7048a98d66a33c6a467df0ec3943b22",
+    "publishedAt": "2026-12-25T02:43:38.739Z"
+  },
+  "publishedVersionId": "d79a9696d0bdfb31e9125818eb76c3b9cb1c9a1ec2233c6bc8dd339a57cc67c0"
+}

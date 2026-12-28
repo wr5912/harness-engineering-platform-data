@@ -44,7 +44,7 @@
       "serverId": "platform-compositions",
       "operationId": "diagnose_business_access",
       "kind": "read",
-      "target": "http://172.16.138.228:18121/hep/mcp/groups/troubleshooting-compositions/v2",
+      "target": "/mcp/groups/troubleshooting-compositions/v2",
       "method": "TOOLS/CALL"
     },
     {
@@ -101,144 +101,10 @@
     }
   ],
   "gateway": {
-    "proxyOrigin": "https://172.16.138.232:18060",
-    "host": "0.0.0.0",
-    "port": 53106,
-    "publicOrigin": "http://172.16.138.228:53106",
-    "sharedSecretFile": ".local/business-control-mock/gateway-secret.bin",
-    "instances": [
-      {
-        "agentId": "test01",
-        "instanceId": "test01-1",
-        "sourceId": "business:test01@a6b58225b7a68117a309f2eba345c4b429f0f6b3",
-        "sourceDigest": "sha256:ea76f7afe1389277e94925633f677835372ccac1dc48877b44af9851e02ce9ca",
-        "accessMode": "anonymous",
-        "identityMode": "development"
-      },
-      {
-        "agentId": "security-operations-expert",
-        "instanceId": "security-operations-expert-22",
-        "sourceId": "business:security-operations-expert",
-        "sourceDigest": "sha256:2e8507a923f5fe199904be94b034d7924e15c86583698699bcf691c45070b347",
-        "accessMode": "anonymous",
-        "identityMode": "development"
-      },
-      {
-        "agentId": "security-operations-expert",
-        "instanceId": "security-operations-expert-fault-alignment-1221",
-        "sourceId": "business:security-operations-expert@b90cbbc2dd76ba1759fc0d81f9c6ac4550d0cace",
-        "sourceDigest": "sha256:dae978de0f9ee0a59f0744223815ad5920391b363f1e5909977559b6aec0a44c",
-        "accessMode": "anonymous",
-        "identityMode": "development"
-      },
-      {
-        "agentId": "security-operations-expert",
-        "instanceId": "security-operations-expert-fault-bounded-1222",
-        "sourceId": "business:security-operations-expert@dd8296bb850523f6c8f4b553288d89df2d5f59ec",
-        "sourceDigest": "sha256:e50869470a3a69c2cec5b16a6240a3f0c2c1b6fec6377b4d4240b617ae652749",
-        "accessMode": "anonymous",
-        "identityMode": "development"
-      },
-      {
-        "agentId": "security-operations-expert",
-        "instanceId": "security-operations-expert-fault-delivery-1222",
-        "sourceId": "business:security-operations-expert@73b5c639b57a24196c554d1e80a94974df4400ec",
-        "sourceDigest": "sha256:3e2f55e3633f20654f2d044c174b3d2437e8a24bb48c52c770887d47d414fc7d",
-        "accessMode": "anonymous",
-        "identityMode": "development"
-      },
-      {
-        "agentId": "security-operations-expert",
-        "instanceId": "security-operations-expert-fault-report-1222",
-        "sourceId": "business:security-operations-expert@cb82fc4646d8e45be241a0bf321e7175eb210c8f",
-        "sourceDigest": "sha256:472a6c908be81ca85c7a4cf2a5d39be19c2d3d75aa35012226189dff12c1039a",
-        "accessMode": "anonymous",
-        "identityMode": "development"
-      },
-      {
-        "agentId": "security-operations-expert",
-        "instanceId": "security-operations-expert-fault-matrix-1222",
-        "sourceId": "business:security-operations-expert@db75a99e6066a4101cf2ab518e0a77b44728f406",
-        "sourceDigest": "sha256:66a2bd5ff6a2868216479bc04b69934910c0d65098bd218571211890ed142cb0",
-        "accessMode": "anonymous",
-        "identityMode": "development"
-      },
-      {
-        "agentId": "security-operations-expert",
-        "instanceId": "security-operations-expert-workbench-1222",
-        "sourceId": "business:security-operations-expert@229951172b0ccb5e0de77e059b41a7a9cc63512d",
-        "sourceDigest": "sha256:1611a4e139f7c223d226f5add924a5670a78f69b7e471c4472900dae983ea976",
-        "accessMode": "anonymous",
-        "identityMode": "development"
-      },
-      {
-        "agentId": "security-operations-expert",
-        "instanceId": "security-operations-expert-fault-review-1222",
-        "sourceId": "business:security-operations-expert@d8065039f8eab1535d79c150c8ecb07aaccc0ff2",
-        "sourceDigest": "sha256:cd60d31d83810181b467946c3ae155826fb1933b0b302587ddcce450b7469ab1",
-        "accessMode": "anonymous",
-        "identityMode": "development"
-      },
-      {
-        "agentId": "security-operations-expert",
-        "instanceId": "secops-workbench-1222-preview",
-        "sourceId": "business:security-operations-expert@8130c28a5c9a7325ddad753ab1d74279a07c4cd3",
-        "sourceDigest": "sha256:68aa94c9923b81a7eb1cb7b88987b30cb3230308d20016377a3524772b8581ea",
-        "accessMode": "anonymous",
-        "identityMode": "development"
-      },
-      {
-        "agentId": "security-operations-expert",
-        "instanceId": "secops-workbench-1222-r2",
-        "sourceId": "business:security-operations-expert@8e56d3b8561c25b5522ee4197343508c75b77e4a",
-        "sourceDigest": "sha256:4a072dad3b0e5481912a7e6b12106e98ed0b340ad30bba7f51d95ad27ccdf6e6",
-        "accessMode": "anonymous",
-        "identityMode": "development"
-      },
-      {
-        "agentId": "security-operations-expert",
-        "instanceId": "security-operations-expert-fault-route-1222",
-        "sourceId": "business:security-operations-expert@d1ab2e70e7100b8d2b360291dc55466d92efeb74",
-        "sourceDigest": "sha256:f8db4dcef524c5facbe26687f641233f99bd43d6b74b87c14595f515c221ec97",
-        "accessMode": "anonymous",
-        "identityMode": "development"
-      },
-      {
-        "agentId": "security-operations-expert",
-        "instanceId": "security-operations-expert-fault-proof-1222",
-        "sourceId": "business:security-operations-expert@7d1e3a9bf88ce2577fec0a8dfe8b7906fff5b827",
-        "sourceDigest": "sha256:d2e862ac5d5c1ec6740f0349d856120bf4edec70ec7f6baec0cf74ce6d3ecb18",
-        "accessMode": "anonymous",
-        "identityMode": "development"
-      },
-      {
-        "agentId": "security-operations-expert",
-        "instanceId": "security-operations-expert-workbench-1223",
-        "sourceId": "business:security-operations-expert@0df77d7bfaadff3eab5c8c0f545628c25ed1039c",
-        "sourceDigest": "sha256:4e380c32247e736313ad7a3a6db1edcd71f112bb38e303abb709f15b9ab22ad8",
-        "accessMode": "anonymous",
-        "identityMode": "development"
-      },
-      {
-        "agentId": "security-operations-expert",
-        "instanceId": "security-operations-expert-main-1223",
-        "sourceId": "business:security-operations-expert@a02915eac0d26e3fd5ce3a4900fd06dcaa7fb040",
-        "sourceDigest": "sha256:e150f05987a185baabb504e064bda9e76faf7a8636a3b261cdc8dcdaf62f2576",
-        "accessMode": "anonymous",
-        "identityMode": "development"
-      },
-      {
-        "agentId": "security-operations-expert",
-        "instanceId": "secops-workbench-1223-verify",
-        "sourceId": "business:security-operations-expert@0df77d7bfaadff3eab5c8c0f545628c25ed1039c",
-        "sourceDigest": "sha256:4e380c32247e736313ad7a3a6db1edcd71f112bb38e303abb709f15b9ab22ad8",
-        "accessMode": "anonymous",
-        "identityMode": "development"
-      }
-    ],
-    "managementUrl": "http://172.16.138.228:18121/hep/",
-    "publicOriginMode": "auto",
-    "managementUrlMode": "auto"
+    "port": 53105,
+    "sharedSecretFile": ".hep/state/credentials/business-gateway-mock.bin",
+    "instances": [],
+    "publicOriginMode": "auto"
   },
   "detection": {
     "inputMarkers": [],
