@@ -84,15 +84,120 @@
         "flowDigest": "16008c05b3978f46b9fa5b22283d8aca52be2be732bae33c9a5c598d498222d3"
       },
       "implementationDigest": "f4e1d90d91fda96b068080a6d9fcea737d2dc08eb2253c242b25b53a88d47ec8"
+    },
+    {
+      "versionId": "b8d8e877ec261a968036c59b1099ece77a73dfd7c1cfcf87ce0b80e5447c1546",
+      "publishedAt": "2026-12-22T03:25:25.754Z",
+      "config": {
+        "toolName": "emergency_action",
+        "title": "应急动作",
+        "description": "应急动作固定流程：发现动作与执行点，归一化用户目标和参数；EDR或多设备候选返回选择并等待用户选择；按授权真实预览、仅创建任务或执行，并查询原请求",
+        "connectionId": "platform-compositions",
+        "readonly": false,
+        "implementation": "1b2c26ed131c1be9c48567cb22c0cfa4c9d6c31ceab2065368343f90d0b5a247",
+        "workflow": "emergency-action",
+        "connections": {
+          "ingest": "ai-soc-ingest",
+          "response": "ai-soc-response"
+        },
+        "kind": "workflow",
+        "engine": "lfx",
+        "flowDigest": "f508649c335c4065052c65f3f45dc9b4b445f1e045c607276f02afdfa4573630"
+      },
+      "implementationDigest": "1b2c26ed131c1be9c48567cb22c0cfa4c9d6c31ceab2065368343f90d0b5a247"
+    },
+    {
+      "versionId": "d66ce5b5d29f290cf8692f7d44c53fa5c37dd98506c8c36a3bafbff26f6e9244",
+      "publishedAt": "2026-12-23T06:13:17.413Z",
+      "config": {
+        "toolName": "emergency_action",
+        "title": "应急动作",
+        "description": "应急动作固定流程：发现动作与执行点，归一化用户目标和参数；EDR或多设备候选返回选择并等待用户选择；按授权真实预览、仅创建任务或执行，并查询原请求。执行和查询异常分别保留；结果未知仅查原请求，不重发。",
+        "connectionId": "platform-compositions",
+        "readonly": false,
+        "implementation": "406904392f281ec26fbe175d1dcdf4d38e68816094188104083d4233b569784f",
+        "workflow": "emergency-action",
+        "connections": {
+          "ingest": "ai-soc-ingest",
+          "response": "ai-soc-response"
+        },
+        "kind": "workflow",
+        "engine": "lfx",
+        "flowDigest": "7693c9a2a8ab5f9ee48d63acadefa799884a433046a98335165acc68b9aafa9c"
+      },
+      "implementationDigest": "406904392f281ec26fbe175d1dcdf4d38e68816094188104083d4233b569784f"
+    },
+    {
+      "versionId": "555cef527ea7d6945a250863654c79b36d3062cc9f9ef0d994d93d46770cf7ae",
+      "publishedAt": "2026-12-23T09:27:13.665Z",
+      "config": {
+        "toolName": "emergency_action",
+        "title": "应急动作",
+        "description": "应急动作固定流程：发现动作与执行点，归一化用户目标和参数；EDR或多设备候选返回选择并等待用户选择；按授权真实预览、仅创建任务或执行，并查询原请求。执行和查询异常分别保留；结果未知仅查原请求，不重发。",
+        "connectionId": "platform-compositions",
+        "readonly": false,
+        "implementation": "1c537daa26eed9211ebf73275f988e5eeda2c23ff6227f96aa7fcfeba69aad5a",
+        "workflow": "emergency-action",
+        "connections": {
+          "ingest": "ai-soc-ingest",
+          "response": "ai-soc-response"
+        },
+        "kind": "workflow",
+        "engine": "lfx",
+        "flowDigest": "114c5e53b62b7e6757a78612e1189982ac1ba385893c6cec9ec82133401e7e2d"
+      },
+      "implementationDigest": "1c537daa26eed9211ebf73275f988e5eeda2c23ff6227f96aa7fcfeba69aad5a"
+    },
+    {
+      "versionId": "619f4a9ff8e762ec365c7f91bec1e85d52c14e72838008296249baf8210459cd",
+      "publishedAt": "2026-12-24T02:42:20.084Z",
+      "config": {
+        "toolName": "emergency_action",
+        "title": "应急动作",
+        "description": "应急动作固定流程：发现动作与执行点，归一化用户目标和参数；EDR或多设备候选返回选择并等待用户选择；按授权真实预览、仅创建任务或执行，并查询原请求。执行和查询异常分别保留；结果未知仅查原请求，不重发。",
+        "connectionId": "platform-compositions",
+        "readonly": false,
+        "implementation": "760f98c1ef9c2aa3493cc3bedb3ed64cabfc8dd3559a0b43692cf23fe6286654",
+        "workflow": "emergency-action",
+        "connections": {
+          "ingest": "ai-soc-ingest",
+          "response": "ai-soc-response"
+        },
+        "kind": "workflow",
+        "engine": "lfx",
+        "flowDigest": "9209bf193a5ff1c903d97c8e4af1c103ed6d31caae87c3bdabee6cdc59afd1d9"
+      },
+      "implementationDigest": "760f98c1ef9c2aa3493cc3bedb3ed64cabfc8dd3559a0b43692cf23fe6286654"
+    },
+    {
+      "versionId": "17d30f63d5f724513819950371fcf234bbdebafd790fded5302e6754048591f6",
+      "publishedAt": "2026-12-24T03:06:01.582Z",
+      "config": {
+        "toolName": "emergency_action",
+        "title": "应急动作",
+        "description": "应急动作固定流程：发现动作与执行点，归一化用户目标和参数；EDR或多设备候选返回选择并等待用户选择；按授权真实预览、仅创建任务或执行，并查询原请求。执行和查询异常分别保留；结果未知仅查原请求，不重发。",
+        "connectionId": "platform-compositions",
+        "readonly": false,
+        "implementation": "7c8e755061b64a124430ac3782dca4e8d4096423593ebd23306633b43d6361db",
+        "workflow": "emergency-action",
+        "connections": {
+          "ingest": "ai-soc-ingest",
+          "response": "ai-soc-response"
+        },
+        "kind": "workflow",
+        "engine": "lfx",
+        "flowDigest": "346d218149c8a45f25e29167b2da33fbf289e17683852202e2679e47e9e35a41"
+      },
+      "implementationDigest": "7c8e755061b64a124430ac3782dca4e8d4096423593ebd23306633b43d6361db"
     }
   ],
   "published": {
     "toolName": "emergency_action",
     "title": "应急动作",
-    "description": "应急动作固定流程：发现动作与执行点，归一化用户目标和参数；EDR或多设备候选返回选择并等待用户选择；按授权真实预览、仅创建任务或执行，并查询原请求",
+    "description": "应急动作固定流程：发现动作与执行点，归一化用户目标和参数；EDR或多设备候选返回选择并等待用户选择；按授权真实预览、仅创建任务或执行，并查询原请求。执行和查询异常分别保留；结果未知仅查原请求，不重发。",
     "connectionId": "platform-compositions",
     "readonly": false,
-    "implementation": "f4e1d90d91fda96b068080a6d9fcea737d2dc08eb2253c242b25b53a88d47ec8",
+    "implementation": "7c8e755061b64a124430ac3782dca4e8d4096423593ebd23306633b43d6361db",
     "workflow": "emergency-action",
     "connections": {
       "ingest": "ai-soc-ingest",
@@ -100,8 +205,8 @@
     },
     "kind": "workflow",
     "engine": "lfx",
-    "flowDigest": "16008c05b3978f46b9fa5b22283d8aca52be2be732bae33c9a5c598d498222d3",
-    "publishedAt": "2026-11-11T01:58:16.875Z"
+    "flowDigest": "346d218149c8a45f25e29167b2da33fbf289e17683852202e2679e47e9e35a41",
+    "publishedAt": "2026-12-24T03:06:01.582Z"
   },
-  "publishedVersionId": "cfec7bb0e085588582800101a7e157e3a3781fcfbdb11c99cf83b17df699ee95"
+  "publishedVersionId": "17d30f63d5f724513819950371fcf234bbdebafd790fded5302e6754048591f6"
 }

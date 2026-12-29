@@ -1,0 +1,111 @@
+{
+  "id": "incident-disposition-prepare",
+  "versions": [
+    {
+      "versionId": "144163c7cb966d138424d789597f12f7a1003b3ff1a2b628380016c5765ee9fc",
+      "publishedAt": "2026-12-22T07:57:33.077Z",
+      "config": {
+        "toolName": "incident_disposition_prepare",
+        "title": "事件处置准备",
+        "description": "只读核对事件的正式研判和原建议；有有效建议时查询 SOC 推荐动作和阻断原因。不研判、不预览、不执行。",
+        "connectionId": "platform-compositions",
+        "readonly": true,
+        "implementation": "b6ea59420aef1e102f2779a3cff0affe80b46503d65ebf5c5495f7e266033569",
+        "workflow": "incident-disposition-prepare",
+        "connections": {
+          "correlate": "ai-soc-correlate",
+          "response": "ai-soc-response"
+        },
+        "kind": "workflow",
+        "engine": "lfx",
+        "flowDigest": "3e02e8227003df3400c3f5cc5d9a2fe3de1227c0a4be30622a330e42df1bb674"
+      },
+      "implementationDigest": "b6ea59420aef1e102f2779a3cff0affe80b46503d65ebf5c5495f7e266033569"
+    },
+    {
+      "versionId": "01a95a9ffb243ba68543de970f76a9afd840ed1ebf84ebb554be7d878195b7fc",
+      "publishedAt": "2026-12-23T08:23:06.090Z",
+      "config": {
+        "toolName": "incident_disposition_prepare",
+        "title": "事件处置准备",
+        "description": "只读核对事件正式研判、原建议与 SOC 推荐，为已绑定主机动作核对台账和来源身份。不研判、不预览、不执行。",
+        "connectionId": "platform-compositions",
+        "readonly": true,
+        "implementation": "41921a29e32def4cc9dbc6c142127730056c3db11a61fe11f3c1ef5533436754",
+        "workflow": "incident-disposition-prepare",
+        "connections": {
+          "correlate": "ai-soc-correlate",
+          "response": "ai-soc-response",
+          "master": "ai-soc-master"
+        },
+        "kind": "workflow",
+        "engine": "lfx",
+        "flowDigest": "52582f0eeef3560a6c366a0ec3bf0d36c6381721afc8b8c5369ee08806f9060d"
+      },
+      "implementationDigest": "41921a29e32def4cc9dbc6c142127730056c3db11a61fe11f3c1ef5533436754"
+    },
+    {
+      "versionId": "466d946b0fe2e83252b0a86de2156059f7442dd10d5b2dacd7baba41e244391c",
+      "publishedAt": "2026-12-23T08:28:25.823Z",
+      "config": {
+        "toolName": "incident_disposition_prepare",
+        "title": "事件处置准备",
+        "description": "只读核对事件正式研判、原建议与 SOC 推荐，为已绑定主机动作核对台账和来源身份。不研判、不预览、不执行。",
+        "connectionId": "platform-compositions",
+        "readonly": true,
+        "implementation": "d5b592b0aaf614fdf862f761fcca5bcadfddedfb5ae9d4880812a78956512bcd",
+        "workflow": "incident-disposition-prepare",
+        "connections": {
+          "correlate": "ai-soc-correlate",
+          "response": "ai-soc-response",
+          "master": "ai-soc-master"
+        },
+        "kind": "workflow",
+        "engine": "lfx",
+        "flowDigest": "b8df010602e853aa69af572b58a120a95b4982d228cb443a81c7895205ae0641"
+      },
+      "implementationDigest": "d5b592b0aaf614fdf862f761fcca5bcadfddedfb5ae9d4880812a78956512bcd"
+    },
+    {
+      "versionId": "75c0325434792364dbc12b1094e915be2a6caf719edd433b3124a16b3911156f",
+      "publishedAt": "2026-12-29T02:22:50.184Z",
+      "config": {
+        "toolName": "incident_disposition_prepare",
+        "title": "事件处置准备",
+        "description": "只读核对正式研判和 SOC 推荐，逐条核实建议对象、被管终端或实际执行设备的台账来源和身份。业务参数地址不代替执行对象。不研判、不预览、不执行。",
+        "connectionId": "platform-compositions",
+        "readonly": true,
+        "implementation": "367824f55a45cf0ea70b454c6b17f20fed46907b90015548b1d3f9b7273a8306",
+        "workflow": "incident-disposition-prepare",
+        "connections": {
+          "correlate": "ai-soc-correlate",
+          "response": "ai-soc-response",
+          "master": "ai-soc-master"
+        },
+        "kind": "workflow",
+        "engine": "lfx",
+        "flowDigest": "18231897d779ca5310a434aad0ebc9a01f4008571892c072f6f059442f18dfc2"
+      },
+      "implementationDigest": "367824f55a45cf0ea70b454c6b17f20fed46907b90015548b1d3f9b7273a8306"
+    }
+  ],
+  "published": {
+    "toolName": "incident_disposition_prepare",
+    "title": "事件处置准备",
+    "description": "只读核对正式研判和 SOC 推荐，逐条核实建议对象、被管终端或实际执行设备的台账来源和身份。业务参数地址不代替执行对象。不研判、不预览、不执行。",
+    "connectionId": "platform-compositions",
+    "readonly": true,
+    "implementation": "367824f55a45cf0ea70b454c6b17f20fed46907b90015548b1d3f9b7273a8306",
+    "workflow": "incident-disposition-prepare",
+    "connections": {
+      "correlate": "ai-soc-correlate",
+      "response": "ai-soc-response",
+      "master": "ai-soc-master"
+    },
+    "kind": "workflow",
+    "engine": "lfx",
+    "flowDigest": "18231897d779ca5310a434aad0ebc9a01f4008571892c072f6f059442f18dfc2",
+    "publishedAt": "2026-12-29T02:22:50.184Z"
+  },
+  "publishedVersionId": "75c0325434792364dbc12b1094e915be2a6caf719edd433b3124a16b3911156f"
+}

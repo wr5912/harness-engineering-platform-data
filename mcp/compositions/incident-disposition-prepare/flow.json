@@ -1,0 +1,555 @@
+{
+  "name": "incident-disposition-prepare",
+  "metadata": {
+    "hep": {
+      "typescript": "src/index.ts"
+    }
+  },
+  "data": {
+    "nodes": [
+      {
+        "id": "input",
+        "position": {
+          "x": 0,
+          "y": 0
+        },
+        "data": {
+          "id": "input",
+          "type": "HepInput",
+          "node": {
+            "template": {
+              "_type": "Component",
+              "code": {
+                "name": "code",
+                "type": "code",
+                "value": "from hep_lfx import HepInput as BaseComponent\nclass HepInput(BaseComponent):\n    pass\n",
+                "required": true,
+                "show": true,
+                "multiline": true,
+                "dynamic": true,
+                "list": false
+              }
+            },
+            "base_classes": [
+              "JSON"
+            ],
+            "display_name": "事件编号与可选版本校验",
+            "outputs": [
+              {
+                "name": "result",
+                "display_name": "结果",
+                "method": "build",
+                "types": [
+                  "JSON"
+                ],
+                "selected": "JSON",
+                "value": "__UNDEFINED__",
+                "cache": true,
+                "allows_loop": false,
+                "group_outputs": false,
+                "tool_mode": true
+              }
+            ],
+            "field_order": [],
+            "metadata": {},
+            "is_output": false,
+            "tool_mode": false,
+            "output_types": [],
+            "conditional_paths": [],
+            "custom_fields": {},
+            "minimized": false,
+            "pinned": false,
+            "frozen": false,
+            "documentation": ""
+          }
+        }
+      },
+      {
+        "id": "incident",
+        "position": {
+          "x": 340,
+          "y": 0
+        },
+        "data": {
+          "id": "incident",
+          "type": "DispositionComponent",
+          "node": {
+            "template": {
+              "_type": "Component",
+              "code": {
+                "name": "code",
+                "type": "code",
+                "value": "from hep_lfx import HepComponent, payload\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\nclass DispositionComponent(HepComponent):\n    inputs = [DataInput(name=\"value\", is_list=False, required=True)]\n    outputs = [Output(name=\"result\", method=\"build\")]\n    async def build(self) -> Data:\n        from hep_lfx import component\n        return Data(data=await component(\"incident\", payload(self.value), self._id))\n",
+                "required": true,
+                "show": true,
+                "multiline": true,
+                "dynamic": true,
+                "list": false
+              },
+              "value": {
+                "name": "value",
+                "value": "",
+                "type": "other",
+                "_input_type": "JSONInput",
+                "input_types": [
+                  "Data",
+                  "JSON"
+                ],
+                "required": true,
+                "show": true,
+                "list": false
+              }
+            },
+            "base_classes": [
+              "JSON"
+            ],
+            "display_name": "核实事件状态与版本",
+            "outputs": [
+              {
+                "name": "result",
+                "display_name": "结果",
+                "method": "build",
+                "types": [
+                  "JSON"
+                ],
+                "selected": "JSON",
+                "value": "__UNDEFINED__",
+                "cache": true,
+                "allows_loop": false,
+                "group_outputs": false,
+                "tool_mode": true
+              }
+            ],
+            "field_order": [],
+            "metadata": {
+              "kind": "action"
+            },
+            "is_output": false,
+            "tool_mode": false,
+            "output_types": [],
+            "conditional_paths": [],
+            "custom_fields": {},
+            "minimized": false,
+            "pinned": false,
+            "frozen": false,
+            "documentation": ""
+          }
+        }
+      },
+      {
+        "id": "judgement",
+        "position": {
+          "x": 680,
+          "y": 0
+        },
+        "data": {
+          "id": "judgement",
+          "type": "DispositionComponent",
+          "node": {
+            "template": {
+              "_type": "Component",
+              "code": {
+                "name": "code",
+                "type": "code",
+                "value": "from hep_lfx import HepComponent, payload\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\nclass DispositionComponent(HepComponent):\n    inputs = [DataInput(name=\"value\", is_list=False, required=True)]\n    outputs = [Output(name=\"result\", method=\"build\")]\n    async def build(self) -> Data:\n        from hep_lfx import component\n        return Data(data=await component(\"judgement\", payload(self.value), self._id))\n",
+                "required": true,
+                "show": true,
+                "multiline": true,
+                "dynamic": true,
+                "list": false
+              },
+              "value": {
+                "name": "value",
+                "value": "",
+                "type": "other",
+                "_input_type": "JSONInput",
+                "input_types": [
+                  "Data",
+                  "JSON"
+                ],
+                "required": true,
+                "show": true,
+                "list": false
+              }
+            },
+            "base_classes": [
+              "JSON"
+            ],
+            "display_name": "核对正式记录与建议",
+            "outputs": [
+              {
+                "name": "result",
+                "display_name": "结果",
+                "method": "build",
+                "types": [
+                  "JSON"
+                ],
+                "selected": "JSON",
+                "value": "__UNDEFINED__",
+                "cache": true,
+                "allows_loop": false,
+                "group_outputs": false,
+                "tool_mode": true
+              }
+            ],
+            "field_order": [],
+            "metadata": {
+              "kind": "action"
+            },
+            "is_output": false,
+            "tool_mode": false,
+            "output_types": [],
+            "conditional_paths": [],
+            "custom_fields": {},
+            "minimized": false,
+            "pinned": false,
+            "frozen": false,
+            "documentation": ""
+          }
+        }
+      },
+      {
+        "id": "recommend",
+        "position": {
+          "x": 1360,
+          "y": -175
+        },
+        "data": {
+          "id": "recommend",
+          "type": "DispositionComponent",
+          "node": {
+            "template": {
+              "_type": "Component",
+              "code": {
+                "name": "code",
+                "type": "code",
+                "value": "from hep_lfx import HepComponent, payload\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\nclass DispositionComponent(HepComponent):\n    inputs = [DataInput(name=\"value\", is_list=False, required=True)]\n    outputs = [Output(name=\"result\", method=\"build\")]\n    async def build(self) -> Data:\n        from hep_lfx import component\n        return Data(data=await component(\"recommend\", payload(self.value), self._id))\n",
+                "required": true,
+                "show": true,
+                "multiline": true,
+                "dynamic": true,
+                "list": false
+              },
+              "value": {
+                "name": "value",
+                "value": "",
+                "type": "other",
+                "_input_type": "JSONInput",
+                "input_types": [
+                  "Data",
+                  "JSON"
+                ],
+                "required": true,
+                "show": true,
+                "list": false
+              }
+            },
+            "base_classes": [
+              "JSON"
+            ],
+            "display_name": "查询事件推荐与阻断原因，分别核实受管主机和执行设备来源，补充终端身份依据",
+            "outputs": [
+              {
+                "name": "result",
+                "display_name": "结果",
+                "method": "build",
+                "types": [
+                  "JSON"
+                ],
+                "selected": "JSON",
+                "value": "__UNDEFINED__",
+                "cache": true,
+                "allows_loop": false,
+                "group_outputs": false,
+                "tool_mode": true
+              }
+            ],
+            "field_order": [],
+            "metadata": {
+              "kind": "action"
+            },
+            "is_output": true,
+            "tool_mode": false,
+            "output_types": [],
+            "conditional_paths": [],
+            "custom_fields": {},
+            "minimized": false,
+            "pinned": false,
+            "frozen": false,
+            "documentation": ""
+          }
+        }
+      },
+      {
+        "id": "result",
+        "position": {
+          "x": 1360,
+          "y": 175
+        },
+        "data": {
+          "id": "result",
+          "type": "DispositionComponent",
+          "node": {
+            "template": {
+              "_type": "Component",
+              "code": {
+                "name": "code",
+                "type": "code",
+                "value": "from hep_lfx import HepComponent, payload\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\nclass DispositionComponent(HepComponent):\n    inputs = [DataInput(name=\"value\", is_list=False, required=True)]\n    outputs = [Output(name=\"result\", method=\"build\")]\n    async def build(self) -> Data:\n        return self.value\n",
+                "required": true,
+                "show": true,
+                "multiline": true,
+                "dynamic": true,
+                "list": false
+              },
+              "value": {
+                "name": "value",
+                "value": "",
+                "type": "other",
+                "_input_type": "JSONInput",
+                "input_types": [
+                  "Data",
+                  "JSON"
+                ],
+                "required": true,
+                "show": true,
+                "list": false
+              }
+            },
+            "base_classes": [
+              "JSON"
+            ],
+            "display_name": "返回状态和信息缺口",
+            "outputs": [
+              {
+                "name": "result",
+                "display_name": "结果",
+                "method": "build",
+                "types": [
+                  "JSON"
+                ],
+                "selected": "JSON",
+                "value": "__UNDEFINED__",
+                "cache": true,
+                "allows_loop": false,
+                "group_outputs": false,
+                "tool_mode": true
+              }
+            ],
+            "field_order": [],
+            "metadata": {
+              "kind": "action"
+            },
+            "is_output": true,
+            "tool_mode": false,
+            "output_types": [],
+            "conditional_paths": [],
+            "custom_fields": {},
+            "minimized": false,
+            "pinned": false,
+            "frozen": false,
+            "documentation": ""
+          }
+        }
+      },
+      {
+        "id": "ready",
+        "position": {
+          "x": 1020,
+          "y": 0
+        },
+        "data": {
+          "id": "ready",
+          "type": "DispositionComponent",
+          "node": {
+            "template": {
+              "_type": "Component",
+              "code": {
+                "name": "code",
+                "type": "code",
+                "value": "from hep_lfx import HepComponent, payload\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\nclass DispositionComponent(HepComponent):\n    inputs = [DataInput(name=\"value\", is_list=False, required=True)]\n    outputs = [Output(name=\"query\", method=\"route_query\", group_outputs=True), Output(name=\"stop\", method=\"route_stop\", group_outputs=True)]\n    def route(self):\n        excluded = \"stop\" if payload(self.value).get(\"state\") == \"ready\" else \"query\"\n        self.stop(excluded)\n        self.graph.exclude_branches_conditionally(self._id, [excluded])\n        return self.value\n    async def route_query(self) -> Data:\n        return self.route()\n    async def route_stop(self) -> Data:\n        return self.route()\n",
+                "required": true,
+                "show": true,
+                "multiline": true,
+                "dynamic": true,
+                "list": false
+              },
+              "value": {
+                "name": "value",
+                "value": "",
+                "type": "other",
+                "_input_type": "JSONInput",
+                "input_types": [
+                  "Data",
+                  "JSON"
+                ],
+                "required": true,
+                "show": true,
+                "list": false
+              }
+            },
+            "base_classes": [
+              "JSON"
+            ],
+            "display_name": "有有效处置建议？",
+            "outputs": [
+              {
+                "name": "query",
+                "display_name": "查询推荐",
+                "method": "route_query",
+                "types": [
+                  "JSON"
+                ],
+                "selected": "JSON",
+                "value": "__UNDEFINED__",
+                "cache": true,
+                "allows_loop": false,
+                "group_outputs": true,
+                "tool_mode": true
+              },
+              {
+                "name": "stop",
+                "display_name": "直接返回",
+                "method": "route_stop",
+                "types": [
+                  "JSON"
+                ],
+                "selected": "JSON",
+                "value": "__UNDEFINED__",
+                "cache": true,
+                "allows_loop": false,
+                "group_outputs": true,
+                "tool_mode": true
+              }
+            ],
+            "field_order": [],
+            "metadata": {
+              "kind": "condition"
+            },
+            "is_output": false,
+            "tool_mode": false,
+            "output_types": [],
+            "conditional_paths": [],
+            "custom_fields": {},
+            "minimized": false,
+            "pinned": false,
+            "frozen": false,
+            "documentation": ""
+          }
+        }
+      }
+    ],
+    "edges": [
+      {
+        "source": "input",
+        "target": "incident",
+        "data": {
+          "sourceHandle": {
+            "id": "input",
+            "name": "result",
+            "dataType": "Data",
+            "output_types": [
+              "Data"
+            ]
+          },
+          "targetHandle": {
+            "id": "incident",
+            "fieldName": "value",
+            "inputTypes": [
+              "Data"
+            ],
+            "type": "DataInput"
+          }
+        }
+      },
+      {
+        "source": "incident",
+        "target": "judgement",
+        "data": {
+          "sourceHandle": {
+            "id": "incident",
+            "name": "result",
+            "dataType": "Data",
+            "output_types": [
+              "Data"
+            ]
+          },
+          "targetHandle": {
+            "id": "judgement",
+            "fieldName": "value",
+            "inputTypes": [
+              "Data"
+            ],
+            "type": "DataInput"
+          }
+        }
+      },
+      {
+        "source": "judgement",
+        "target": "ready",
+        "data": {
+          "sourceHandle": {
+            "id": "judgement",
+            "name": "result",
+            "dataType": "Data",
+            "output_types": [
+              "Data"
+            ]
+          },
+          "targetHandle": {
+            "id": "ready",
+            "fieldName": "value",
+            "inputTypes": [
+              "Data"
+            ],
+            "type": "DataInput"
+          }
+        }
+      },
+      {
+        "source": "ready",
+        "target": "recommend",
+        "data": {
+          "sourceHandle": {
+            "id": "ready",
+            "name": "query",
+            "dataType": "Data",
+            "output_types": [
+              "Data"
+            ]
+          },
+          "targetHandle": {
+            "id": "recommend",
+            "fieldName": "value",
+            "inputTypes": [
+              "Data"
+            ],
+            "type": "DataInput"
+          }
+        }
+      },
+      {
+        "source": "ready",
+        "target": "result",
+        "data": {
+          "sourceHandle": {
+            "id": "ready",
+            "name": "stop",
+            "dataType": "Data",
+            "output_types": [
+              "Data"
+            ]
+          },
+          "targetHandle": {
+            "id": "result",
+            "fieldName": "value",
+            "inputTypes": [
+              "Data"
+            ],
+            "type": "DataInput"
+          }
+        }
+      }
+    ]
+  }
+}

@@ -195,6 +195,31 @@
         "flowDigest": "2b412cfe8bb8169d04d5ece5725082f3735159cb68fe36b6154023522382f2b3"
       },
       "implementationDigest": "c44515aa01cc2657b70640c09e8a4645a1fd7fc6e9d2450d8f1344388a0a8dd1"
+    },
+    {
+      "versionId": "8b313b75871e46a55d2ad9094b98117588a8d849e1d391dd66571bbbef0e8323",
+      "publishedAt": "2026-12-24T07:55:56.910Z",
+      "config": {
+        "toolName": "policy_change",
+        "title": "策略变更",
+        "description": "策略变更：支持只读预览和保存草稿；在原生面板确认后，按同一预览送审、批准原待办、单次下发和回读。单条全局 IPv4 ACL 新增的 changes 业务对象支持两端非空地址数组（IPv4 或 CIDR），也兼容完整的旧单 IP 字段对，不能混传；复杂或批量使用完整变更数组。aclAdd 仅供旧调用兼容，原草稿用 taskId。",
+        "connectionId": "platform-compositions",
+        "readonly": false,
+        "implementation": "b0d97e0b32791f2fb3b9c02462effc17632a631e03c6133ae9cfa8a5abecb2f6",
+        "workflow": "policy-change",
+        "connections": {
+          "ingest": "ai-soc-ingest",
+          "workflow": "ai-soc-framework"
+        },
+        "options": {
+          "autoApproveAndDispatch": true,
+          "workflowServiceAccount": "svc_mcp_ro"
+        },
+        "kind": "workflow",
+        "engine": "lfx",
+        "flowDigest": "946494e7fe040be6160ab5ae8ffe57558861ec406a8a1dbeb672cd72e6828d44"
+      },
+      "implementationDigest": "b0d97e0b32791f2fb3b9c02462effc17632a631e03c6133ae9cfa8a5abecb2f6"
     }
   ],
   "published": {
@@ -203,7 +228,7 @@
     "description": "策略变更：支持只读预览和保存草稿；在原生面板确认后，按同一预览送审、批准原待办、单次下发和回读。单条全局 IPv4 ACL 新增的 changes 业务对象支持两端非空地址数组（IPv4 或 CIDR），也兼容完整的旧单 IP 字段对，不能混传；复杂或批量使用完整变更数组。aclAdd 仅供旧调用兼容，原草稿用 taskId。",
     "connectionId": "platform-compositions",
     "readonly": false,
-    "implementation": "c44515aa01cc2657b70640c09e8a4645a1fd7fc6e9d2450d8f1344388a0a8dd1",
+    "implementation": "b0d97e0b32791f2fb3b9c02462effc17632a631e03c6133ae9cfa8a5abecb2f6",
     "workflow": "policy-change",
     "connections": {
       "ingest": "ai-soc-ingest",
@@ -215,8 +240,8 @@
     },
     "kind": "workflow",
     "engine": "lfx",
-    "flowDigest": "2b412cfe8bb8169d04d5ece5725082f3735159cb68fe36b6154023522382f2b3",
-    "publishedAt": "2026-12-03T05:58:57.649Z"
+    "flowDigest": "946494e7fe040be6160ab5ae8ffe57558861ec406a8a1dbeb672cd72e6828d44",
+    "publishedAt": "2026-12-24T07:55:56.910Z"
   },
-  "publishedVersionId": "6ce7aa06b312168f53a5480fac63a64dafee6e7d1f73d2ee8ffebeda67fe1829"
+  "publishedVersionId": "8b313b75871e46a55d2ad9094b98117588a8d849e1d391dd66571bbbef0e8323"
 }

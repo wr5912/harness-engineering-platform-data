@@ -21,33 +21,23 @@
       "managementMode": "externally-managed",
       "usageMode": "shared",
       "state": "registered",
-      "revision": 6,
+      "revision": 7,
       "bindingDigest": "6066907b744e3f2e2ef58c05690c2799089285dd6577a673a2a7899040fc9e87",
-      "entryState": "enabled",
+      "entryState": "pending",
       "createdAt": "2026-11-03T00:53:18.384Z",
-      "updatedAt": "2026-11-03T00:55:44.568Z",
+      "updatedAt": "2026-12-22T02:49:18.793Z",
       "verification": {
-        "ok": true,
+        "ok": false,
         "bindingDigest": "6066907b744e3f2e2ef58c05690c2799089285dd6577a673a2a7899040fc9e87",
         "adapterVersion": "1.0.0",
-        "observedAt": "2026-11-03T00:55:36.479Z",
+        "observedAt": "2026-12-22T02:49:18.779Z",
         "checks": [
           {
             "name": "native-api",
-            "ok": true,
-            "detail": "DSH 原生 Session 接口可访问；业务结果仍需真实调用验证"
-          },
-          {
-            "name": "scope",
-            "ok": true,
-            "detail": "共享使用；已适配 API 入口，不代表内部工具、任务取消或原生 Web 已受控"
+            "ok": false,
+            "detail": "上游接口返回 HTTP 401"
           }
         ]
-      },
-      "activation": {
-        "bindingDigest": "6066907b744e3f2e2ef58c05690c2799089285dd6577a673a2a7899040fc9e87",
-        "policyDigest": "033ac0500f83dc6c80dbbe25efc6e930ad1ba8ce75814935afb2606248884035",
-        "activatedAt": "2026-11-03T00:55:44.568Z"
       }
     }
   ],
@@ -80,6 +70,11 @@
     {
       "id": "ui-1793667341688-43fz3yecg9h",
       "digest": "47df03c7ab453d57c79643b8d1384c7974b8e4246225758e337f2f492f97c904",
+      "instanceId": "external-c6f43edd-b8b5-4160-a07c-5a743bfdf0b2"
+    },
+    {
+      "id": "ui-1797907796146-ewdaw80lwf",
+      "digest": "38921b55043f6fd1d42b13433827780df108b5cd2d24996828ac0e18ebd96f96",
       "instanceId": "external-c6f43edd-b8b5-4160-a07c-5a743bfdf0b2"
     }
   ]
