@@ -2399,6 +2399,30 @@
         "flowDigest": "4f1c196d3d068cb517b23200ef8d27f15c0c0e0594729ccc2a764ccf9fdc2d50"
       },
       "implementationDigest": "0897feb926adb5cb56c0c7675b99061e1dd9376cbb587ab5ee38be26c4949fb4"
+    },
+    {
+      "versionId": "9af4f88a7e226fbce8228b45df2898e2bc0b663fe37aa5b174dfb1f6b9e7319b",
+      "publishedAt": "2026-12-29T10:09:22.511Z",
+      "config": {
+        "toolName": "diagnose_device_offline",
+        "title": "设备不在线排查",
+        "description": "核实设备身份，分开核对电源、管理访问、网络、采集和状态更新时间。按故障时段查询设备告警和通信事件，路径查询只使用已核实的观察点。只读，不直接发包或修改设备。",
+        "connectionId": "platform-compositions",
+        "readonly": true,
+        "implementation": "8137439fbfd68acd24d3f6db722c10f13a2a0f043e9085822c86214178063336",
+        "workflow": "troubleshooting-device-offline",
+        "connections": {
+          "detect": "ai-soc-detect",
+          "graph": "ai-soc-graph",
+          "ingest": "ai-soc-ingest",
+          "master": "ai-soc-master",
+          "event": "ai-soc-event"
+        },
+        "kind": "workflow",
+        "engine": "lfx",
+        "flowDigest": "674863a5a6efa182dfed531d929d7295017919d567139bbf23326b353aa027f1"
+      },
+      "implementationDigest": "8137439fbfd68acd24d3f6db722c10f13a2a0f043e9085822c86214178063336"
     }
   ],
   "published": {
@@ -2407,7 +2431,7 @@
     "description": "核实设备身份，分开核对电源、管理访问、网络、采集和状态更新时间。按故障时段查询设备告警和通信事件，路径查询只使用已核实的观察点。只读，不直接发包或修改设备。",
     "connectionId": "platform-compositions",
     "readonly": true,
-    "implementation": "0897feb926adb5cb56c0c7675b99061e1dd9376cbb587ab5ee38be26c4949fb4",
+    "implementation": "8137439fbfd68acd24d3f6db722c10f13a2a0f043e9085822c86214178063336",
     "workflow": "troubleshooting-device-offline",
     "connections": {
       "detect": "ai-soc-detect",
@@ -2418,8 +2442,8 @@
     },
     "kind": "workflow",
     "engine": "lfx",
-    "flowDigest": "4f1c196d3d068cb517b23200ef8d27f15c0c0e0594729ccc2a764ccf9fdc2d50",
-    "publishedAt": "2026-12-29T08:46:04.150Z"
+    "flowDigest": "674863a5a6efa182dfed531d929d7295017919d567139bbf23326b353aa027f1",
+    "publishedAt": "2026-12-29T10:09:22.511Z"
   },
-  "publishedVersionId": "9be345b6bc26f98a7863f44ac589d4414f9900ace5115d32b454da53a583803c"
+  "publishedVersionId": "9af4f88a7e226fbce8228b45df2898e2bc0b663fe37aa5b174dfb1f6b9e7319b"
 }
