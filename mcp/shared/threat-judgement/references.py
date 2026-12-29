@@ -109,6 +109,14 @@ def select_activities(candidates, ranked):
                 seen.add(row[key])
 
     cover("kind")
+    cover_timeline(chronological, value, selected, add)
+    cover("subject")
+    cover("signature")
+    add(*ranked)
+    return sorted(selected)
+
+
+def cover_timeline(chronological, value, selected, add):
     parents = {}
     for row in chronological:
         fields = row["fields"]
@@ -134,50 +142,50 @@ def select_activities(candidates, ranked):
             if row["action"] in selected and start["time"] != end["time"]:
                 add(start["action"], end["action"])
                 break
-    cover("subject")
-    cover("signature")
-    add(*ranked)
-    return sorted(selected)
+
+
+def reference_candidates(source_value, terminal):
+    budget = 8192 if terminal else 4096
+    candidates, visited = [], 0
+
+    def collect(value, path, depth, record=None):
+        nonlocal visited
+        visited += 1
+        if visited > budget or depth > 12 or len(path) > 240:
+            return
+        if path and (type(value) in (bool, int, float) or isinstance(value, str) and value.strip()):
+            name = path.rsplit(".", 1)[-1]
+            rank = EDR_RANK.get(name, 0) if terminal else int(RANK.search(path) is not None)
+            if terminal and name == "operation" and record.get("contributing_alert_id") and record.get("event_type") == value:
+                rank = 0
+            candidates.append((path, value, rank))
+        elif isinstance(value, dict):
+            for key, item in value.items():
+                if visited >= budget:
+                    break
+                if key and not re.search(r"[.\[\]]", key) and not NON_EVIDENCE.fullmatch(key):
+                    collect(item, f"{path}.{key}" if path else key, depth + 1, value)
+        elif isinstance(value, list) and path:
+            seen = set()
+            for index, item in enumerate(value):
+                if visited >= budget:
+                    break
+                if terminal and isinstance(item, dict) and item.get("source_record_id") is not None:
+                    key = json.dumps(item, sort_keys=True, ensure_ascii=False)
+                    if key in seen:
+                        continue
+                    seen.add(key)
+                collect(item, f"{path}[{index}]", depth + 1)
+
+    collect(source_value, "", 0)
+    return candidates
 
 
 def references(evidence):
     result = []
     for source in business("validation").SOURCES:
         terminal = source == "edr_detail"
-        budget = 8192 if terminal else 4096
-        candidates, visited = [], 0
-
-        def collect(value, path, depth, record=None):
-            nonlocal visited
-            visited += 1
-            if visited > budget or depth > 12 or len(path) > 240:
-                return
-            if type(value) in (bool, int, float) or isinstance(value, str) and value.strip():
-                if path:
-                    name = path.rsplit(".", 1)[-1]
-                    rank = EDR_RANK.get(name, 0) if terminal else int(RANK.search(path) is not None)
-                    if terminal and name == "operation" and record.get("contributing_alert_id") and record.get("event_type") == value:
-                        rank = 0
-                    candidates.append((path, value, rank))
-            elif isinstance(value, dict):
-                for key, item in value.items():
-                    if visited >= budget:
-                        break
-                    if key and not re.search(r"[.\[\]]", key) and not NON_EVIDENCE.fullmatch(key):
-                        collect(item, f"{path}.{key}" if path else key, depth + 1, value)
-            elif isinstance(value, list) and path:
-                seen = set()
-                for index, item in enumerate(value):
-                    if visited >= budget:
-                        break
-                    if terminal and isinstance(item, dict) and item.get("source_record_id") is not None:
-                        key = json.dumps(item, sort_keys=True, ensure_ascii=False)
-                        if key in seen:
-                            continue
-                        seen.add(key)
-                    collect(item, f"{path}[{index}]", depth + 1)
-
-        collect(evidence.get(source), "", 0)
+        candidates = reference_candidates(evidence.get(source), terminal)
         ranked = sorted(range(len(candidates)), key=lambda index: -candidates[index][2])
         selected = (select_activities(candidates, ranked) if terminal and len(ranked) > REFERENCE_LIMIT
                     else sorted(ranked[:REFERENCE_LIMIT]))
