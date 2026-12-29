@@ -9,7 +9,7 @@ if (!repository || !['--write', '--check'].includes(mode) || !/^[a-f0-9]{40}$/u.
 }
 const resolved = execFileSync('git', ['-C', repository, 'rev-parse', '--verify', `${commit}^{commit}`], { encoding: 'utf8' }).trim()
 if (resolved !== commit) throw new Error('业务来源必须是固定 Git 提交')
-const path = 'agents/security-operations-expert/dsh/workspace/.agents/skills/fault-analysis/assets/fault-diagnosis.html'
+const path = 'agents/security-operations-expert/dsh-home/skills/fault-analysis/assets/fault-diagnosis.html'
 const bytes = execFileSync('git', ['-C', repository, 'show', `${commit}:${path}`])
 const template = new TextDecoder('utf-8', { fatal: true }).decode(bytes)
 const renderer = template.match(/<script data-fault-renderer>([\s\S]*?)<\/script>/u)?.[1]

@@ -117,6 +117,41 @@ class ValidationTests(unittest.TestCase):
         self.assertTrue(all(len(entry["preview"]) <= 121 and entry["preview"].endswith("…") for entry in refs))
         self.assertEqual(rows[0], "离线样例" * 200)
 
+    def test_terminal_references_cover_late_activity_and_resolve_after_sampling(self):
+        start = {"source_record_id": "first", "observed_at": "2026-12-27T12:00:00.000Z",
+                 "command_line": "inventory --all", "process_guid": "parent", "account": "operator"}
+        repeat = {**start, "source_record_id": "last", "observed_at": "2026-12-27T12:10:00.000Z"}
+        child = {"source_record_id": "child", "observed_at": "2026-12-27T12:05:00.000Z",
+                 "command_line": "inventory --devices", "process_guid": "child", "parent_process_guid": "parent"}
+        segment = {"process_activities": [repeat, *[dict(start) for _ in range(80)], child],
+                   "file_operations": [{"path": "/fixture/observation", "operation": "create"}],
+                   "authentication_activities": [{"account": "operator", "result": False}],
+                   "network_details": [{"destination_ip": "192.0.2.14", "action": "blocked"}],
+                   "other_activities": [{"result": 0}]}
+        frozen, _, _ = evidence_fixture()
+        scopes = frozen["enriched_context"]
+        scopes["edr_detail"] = {"assets": [{"segments": [segment]}]}
+        scopes["graph"]["samples"] = ["观测数据" * 320] * 100
+        original = copy.deepcopy(frozen)
+        refs = self.refs.references(scopes)
+        terminal = [ref for ref in refs if ref["source"] == "edr_detail"]
+        self.assertLessEqual(len(terminal), 10)
+        fields = {ref["field"].removeprefix("assets[0].segments[0].") for ref in terminal}
+        self.assertTrue({
+            "process_activities[0].command_line", "process_activities[1].command_line", "process_activities[1].process_guid",
+            "process_activities[81].command_line", "process_activities[81].parent_process_guid", "file_operations[0].operation",
+            "authentication_activities[0].result", "network_details[0].action", "other_activities[0].result",
+        }.issubset(fields), fields)
+        self.assertTrue(fields.isdisjoint(f"process_activities[{index}].command_line" for index in range(2, 81)))
+        response = self.refs.limit({"evidence": frozen, "evidence_references": refs, "target_references": []})
+        self.assertTrue(response["evidence_sampled"])
+        self.assertLessEqual(len(json.dumps(response, ensure_ascii=False, indent=2).encode()), 38_000)
+        self.assertEqual(response["evidence_references"], refs)
+        for ref in terminal:
+            source = response["evidence"]["enriched_context"][ref["source"]]
+            self.assertEqual(self.validation.resolve_evidence(source, ref["field"]), ref["preview"])
+        self.assertEqual(frozen, original)
+
 
 class BoundaryTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
