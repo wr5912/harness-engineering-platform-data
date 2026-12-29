@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { runtime } from '../../shared/diagnostic/tests/runtime-fixture.mjs'
+import { runtime, verifyFaultDelivery } from '../../shared/diagnostic/tests/runtime-fixture.mjs'
 
 const ip = '192.0.2.9', assetId = 9
 const source = { asset: { ip, assetId }, from: '2025-01-01T00:00:00Z', to: '2025-01-01T00:10:00Z' }
@@ -28,15 +28,10 @@ test('Python 设备离线按同一快照读告警，重复原事件保留部分�
   assert.equal(result.active_probes_executed, false)
   assert.equal(record.snapshot.request_count, 5)
   assert.deepEqual(record.artifacts.map(item => item.id), ['report', 'details', 'chat'])
-  const details = JSON.parse(fixture.store.artifact(record.run_id, 'details').body)
-  assert.equal(details.report_template.sha256, '966cb9a203da8996d9f2318343287cb4598337f15f4f171f0a4ef209920af3fe')
-  assert.equal(details.run_id, record.run_id)
+  verifyFaultDelivery(fixture.store, record.run_id)
   for (const name of ['report', 'chat']) {
     const html = fixture.store.artifact(record.run_id, name).body
-    assert.match(html, /<section\b[^>]*\bid="overview-section"/)
     assert.doesNotMatch(html, /fixture-hidden|<script>fixture<\/script>/)
-    const model = JSON.parse(html.match(/<script id="fault-presentation-data" type="application\/json">(.*?)<\/script>/s)[1])
-    assert.equal(model.report.run_id, record.run_id)
   }
 })
 

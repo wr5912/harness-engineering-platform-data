@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { runtime } from '../../shared/diagnostic/tests/runtime-fixture.mjs'
+import { runtime, verifyFaultDelivery } from '../../shared/diagnostic/tests/runtime-fixture.mjs'
 import sample, { pathReply } from './target-connection-fixture.mjs'
 
 const zeroAlerts = { code: 200, data: { snapshotId: 'fixture-empty', totalGroups: 0, totalAlerts: 0, groups: [], truncated: false, nextCursor: null } }
@@ -41,6 +41,7 @@ test('Python 业务访问保留固定子版本、同源入站证据及不可确�
     get_resp_actions_target_candidates: () => ({ code: 200, data: [{ mode: 'device', ip: sample.request.source.ip, value: 'fixture-device' }] }),
   })
   const record = await fixture.open(sample.request)
+  verifyFaultDelivery(fixture.store, record.run_id)
   const result = record.result
   assert.equal(result.conclusion, 'inconclusive')
   assert.equal(result.active_probes_executed, false)
