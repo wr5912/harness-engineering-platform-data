@@ -193,6 +193,9 @@ async def prepare(value, config, context):
         for binding in bindings:
             name, fields = binding[2], binding[4]
             rows = [entry for entry in spec if object_value(entry).get("name") == name]
+            if name == PENDING:
+                # OpenAPI 将带查询参数的 GET 同时发布为工具和资源模板，执行优先使用工具。
+                rows = [entry for entry in rows if not (entry.get("uri") or entry.get("uriTemplate"))]
             if not rows or (fields and len(rows) != 1) or not all(permitted(entry, binding) for entry in rows):
                 raise ValueError(f"不可核实当前研判操作：{name}；未认领事件")
             allow.append(name)
