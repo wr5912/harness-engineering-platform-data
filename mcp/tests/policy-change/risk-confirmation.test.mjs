@@ -63,7 +63,7 @@ const h3cFields = [
 
 const mcpReceipt = value => ({ content: [{ type: 'text', text: JSON.stringify(value) }] })
 
-function fixture({ risky = true, hard = false, altered = false, noFingerprint = false, previewBlocked = false, previewError, initialStatus = 'DRAFT', fields = [], render = '规则预览', configs = [{ value: 'ACL', inputMode: 'PARAMETERS' }], devices = [{ deviceId: change.deviceId }], controlled = false, missingWorkflow = false, lostApproval = false, approvalBody = { code: 200, success: true }, lostExecute = false, wrongReadbackId = false, changedDraftAtSubmit = false, wrapReceipt = mcpReceipt } = {}) {
+function fixture({ risky = true, hard = false, altered = false, noFingerprint = false, previewBlocked = false, previewError, initialStatus = 'DRAFT', fields = [], render = '规则预览', configs = [{ value: 'ACL', inputMode: 'PARAMETERS' }], devices = [{ deviceId: change.deviceId }], controlled = false, missingWorkflow = false, lostCreateRead = false, lostApproval = false, approvalBody = { code: 200, success: true }, lostExecute = false, wrongReadbackId = false, changedDraftAtSubmit = false, wrapReceipt = mcpReceipt } = {}) {
   const account = 'svc_mcp_ro', taskNo = 'PDTEST-0123', instanceId = 'workflow-test', approvalId = 'approval-test'
   const runConfig = controlled ? { ...config, options: { autoApproveAndDispatch: true, workflowServiceAccount: account }, connections: { ...config.connections, ...(!missingWorkflow ? { workflow: 'workflow' } : {}) } } : config
   let approvalUsed = false
@@ -96,7 +96,10 @@ function fixture({ risky = true, hard = false, altered = false, noFingerprint = 
       if (previewError) return previewError
     }
     if (name === 'get_admin_dispatch_task_by_id' || name === 'precheck_admin_dispatch_task') taskReads.push(args.id)
-    if (name === 'get_admin_dispatch_task_by_id' && status === 'DRAFT') draftReads++
+    if (name === 'get_admin_dispatch_task_by_id' && status === 'DRAFT') {
+      draftReads++
+      if (lostCreateRead && draftReads === 1) throw new Error('建单后查询超时')
+    }
     if (/^(create|submit|execute)_/.test(name)) writes.push({ name, args })
     if (name === 'execute_admin_dispatch_task' && lostExecute) {
       status = 'EXECUTING'
@@ -686,14 +689,17 @@ test('实际预检变更只保留原草稿，另一次预览及审批可续办�
   assert.equal(f.writes.filter(x => x.name === 'create_admin_dispatch_task').length, 1)
 })
 
-test('原任务硬阻断、SOC 指纹缺失或已完成审批时均无可执行的预览', async () => {
-  for (const flags of [{ hard: true }, { noFingerprint: true }, { initialStatus: 'APPROVED' }]) {
+test('原任务硬阻断、SOC 指纹缺失、待审批或已审批时均无可执行的预览', async () => {
+  for (const flags of [{ hard: true }, { noFingerprint: true }, { initialStatus: 'PENDING_APPROVAL' }, { initialStatus: 'APPROVED' }]) {
     const f = fixture({ controlled: true, ...flags })
     const preview = await f.run(draftPreviewInput)
     assert.equal(preview.approvalPreview, undefined)
     assert.equal((await f.run(confirmedApply(preview))).stage, 'preview-confirmation-required')
     assert.deepEqual(f.writes, [])
   }
+  const f = fixture({ controlled: true, initialStatus: 'PENDING_APPROVAL' })
+  assert.equal((await f.run({ stop: 'draft', taskId: '123' })).detail.task.id, 123)
+  assert.deepEqual(f.writes, [])
 })
 
 test('引用执行拒绝另传名称、理由与规则，提交仅使用原结构化草案', async () => {
@@ -802,6 +808,15 @@ test('确认后到送审前原草稿规则被修改，不送审或审批', async
   assert.deepEqual(f.writes.map(write => write.name), ['create_admin_dispatch_task'])
   assert.deepEqual(f.taskReads, ['123', '123'])
   assert.ok(!f.calls.includes('precheck_admin_dispatch_task'))
+})
+
+test('建单回读超时保留原任务号，停止后续写入', async () => {
+  const f = fixture({ controlled: true, risky: false, lostCreateRead: true })
+  const result = await f.run(confirmedApply(await f.run(previewInput)))
+  assert.equal(result.stage, 'create-unknown')
+  assert.equal(result.taskId, '123')
+  assert.deepEqual(f.taskReads, ['123'])
+  assert.deepEqual(f.writes.map(write => write.name), ['create_admin_dispatch_task'])
 })
 
 test('审批回执丢失仅查原任务，即使读到批准也不下发或重发审批', async () => {

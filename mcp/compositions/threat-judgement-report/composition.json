@@ -1,39 +1,16 @@
 {
   "id": "threat-judgement-report",
-  "published": {
-    "toolName": "get_threat_judgement_report",
-    "title": "历史事件研判报告",
-    "description": "核对事件可见的研判记录，按同一研判标识读取原 HTML，不生成新报告。",
-    "connectionId": "platform-compositions",
-    "readonly": true,
-    "implementation": "fdb0fff0888af235ace8f64f6c2f2ac7f9e2429daa6a5abdf4e1764aebf18b83",
-    "workflow": "threat-judgement-report",
-    "connections": {
-      "correlate": "ai-soc-correlate"
-    },
-    "provider": {
-      "namespace": "security-operations",
-      "id": "security-operations-compositions",
-      "version": "sha256:ff9ca7d7f761e0a09d5729285d8def72071658a8594ec6db0e08ba03e365c836",
-      "sourceDigest": "ff9ca7d7f761e0a09d5729285d8def72071658a8594ec6db0e08ba03e365c836"
-    },
-    "kind": "workflow",
-    "engine": "lfx",
-    "flowDigest": "64dd45a23ed66c8dd72a8ac55c2dcfeb2c3116587ca4d630d5d4775628a1156b",
-    "publishedAt": "2026-12-16T21:53:15.792Z"
-  },
-  "publishedVersionId": "2ae7037192a77a35d89986446bf5421cee2fe9409ea4ca3e80ef239230518910",
   "versions": [
     {
-      "versionId": "2ae7037192a77a35d89986446bf5421cee2fe9409ea4ca3e80ef239230518910",
-      "publishedAt": "2026-12-16T21:53:15.792Z",
+      "versionId": "dfbbe731091bd3aba36e120fb7d6581b22de44b681d2c465d934dc1ffdeab7d8",
+      "publishedAt": "2026-12-29T20:43:41.114Z",
       "config": {
         "toolName": "get_threat_judgement_report",
         "title": "历史事件研判报告",
         "description": "核对事件可见的研判记录，按同一研判标识读取原 HTML，不生成新报告。",
         "connectionId": "platform-compositions",
         "readonly": true,
-        "implementation": "fdb0fff0888af235ace8f64f6c2f2ac7f9e2429daa6a5abdf4e1764aebf18b83",
+        "implementation": "5a0ab0f21aa87d1146722de7dd12da2887e661c2cb84baf24c73ee9204e9a006",
         "workflow": "threat-judgement-report",
         "connections": {
           "correlate": "ai-soc-correlate"
@@ -41,14 +18,37 @@
         "provider": {
           "namespace": "security-operations",
           "id": "security-operations-compositions",
-          "version": "sha256:ff9ca7d7f761e0a09d5729285d8def72071658a8594ec6db0e08ba03e365c836",
-          "sourceDigest": "ff9ca7d7f761e0a09d5729285d8def72071658a8594ec6db0e08ba03e365c836"
+          "version": "sha256:9c6c585ff640f92a05e364db805e1d9a73d42a8669688277e392ca18a7d82b39",
+          "sourceDigest": "9c6c585ff640f92a05e364db805e1d9a73d42a8669688277e392ca18a7d82b39"
         },
         "kind": "workflow",
         "engine": "lfx",
         "flowDigest": "64dd45a23ed66c8dd72a8ac55c2dcfeb2c3116587ca4d630d5d4775628a1156b"
       },
-      "implementationDigest": "fdb0fff0888af235ace8f64f6c2f2ac7f9e2429daa6a5abdf4e1764aebf18b83"
+      "implementationDigest": "5a0ab0f21aa87d1146722de7dd12da2887e661c2cb84baf24c73ee9204e9a006"
     }
-  ]
+  ],
+  "published": {
+    "toolName": "get_threat_judgement_report",
+    "title": "历史事件研判报告",
+    "description": "核对事件可见的研判记录，按同一研判标识读取原 HTML，不生成新报告。",
+    "connectionId": "platform-compositions",
+    "readonly": true,
+    "implementation": "5a0ab0f21aa87d1146722de7dd12da2887e661c2cb84baf24c73ee9204e9a006",
+    "workflow": "threat-judgement-report",
+    "connections": {
+      "correlate": "ai-soc-correlate"
+    },
+    "provider": {
+      "namespace": "security-operations",
+      "id": "security-operations-compositions",
+      "version": "sha256:9c6c585ff640f92a05e364db805e1d9a73d42a8669688277e392ca18a7d82b39",
+      "sourceDigest": "9c6c585ff640f92a05e364db805e1d9a73d42a8669688277e392ca18a7d82b39"
+    },
+    "kind": "workflow",
+    "engine": "lfx",
+    "flowDigest": "64dd45a23ed66c8dd72a8ac55c2dcfeb2c3116587ca4d630d5d4775628a1156b",
+    "publishedAt": "2026-12-29T20:43:41.114Z"
+  },
+  "publishedVersionId": "dfbbe731091bd3aba36e120fb7d6581b22de44b681d2c465d934dc1ffdeab7d8"
 }

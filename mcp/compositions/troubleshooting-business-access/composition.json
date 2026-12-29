@@ -1,52 +1,16 @@
 {
   "id": "troubleshooting-business-access",
-  "published": {
-    "toolName": "diagnose_business_access",
-    "title": "业务访问故障排查",
-    "description": "按冻结连接逐项读取 SOC 状态、端口和策略证据；台账零匹配时继续适用的 IP 查询，分别保存独立实测的能力资格与证据缺口。",
-    "connectionId": "platform-compositions",
-    "readonly": true,
-    "implementation": "42ed873d117d45cda6a70bd782671027b655ea953c9101d11a4f7536799b6e05",
-    "workflow": "troubleshooting-business-access",
-    "connections": {
-      "detect": "ai-soc-detect",
-      "graph": "ai-soc-graph",
-      "master": "ai-soc-master",
-      "event": "ai-soc-event",
-      "response": "ai-soc-response"
-    },
-    "options": {
-      "lookupRecent": true,
-      "fixedDependencies": [
-        {
-          "compositionId": "troubleshooting-device-offline",
-          "versionId": "a4bea3c85a2400437d46c0c923b527f1a5e354aa641a67139400ddeb788ff4df"
-        }
-      ]
-    },
-    "provider": {
-      "namespace": "security-operations",
-      "id": "security-operations-compositions",
-      "version": "sha256:4c4655a943c1537b6bb66ae3aab3c54abe7dc9814eb9c5688c0e4049386d95ac",
-      "sourceDigest": "4c4655a943c1537b6bb66ae3aab3c54abe7dc9814eb9c5688c0e4049386d95ac"
-    },
-    "kind": "workflow",
-    "engine": "lfx",
-    "flowDigest": "a26f4f75f34b831f45b4c4758a5f00614987199afff56d4c414d857a833cc91c",
-    "publishedAt": "2026-12-29T01:39:10.767Z"
-  },
-  "publishedVersionId": "aa1b5fbb9cf9ab881c49f394bc8ef812c5ec138a04cfbc43003eda907511309d",
   "versions": [
     {
-      "versionId": "aa1b5fbb9cf9ab881c49f394bc8ef812c5ec138a04cfbc43003eda907511309d",
-      "publishedAt": "2026-12-29T01:39:10.767Z",
+      "versionId": "7715bda3b0b052b20c15d2af497a705ff9354fad1e09d15ec5e0054d02ba695b",
+      "publishedAt": "2026-12-29T20:43:44.958Z",
       "config": {
         "toolName": "diagnose_business_access",
         "title": "业务访问故障排查",
         "description": "按冻结连接逐项读取 SOC 状态、端口和策略证据；台账零匹配时继续适用的 IP 查询，分别保存独立实测的能力资格与证据缺口。",
         "connectionId": "platform-compositions",
         "readonly": true,
-        "implementation": "42ed873d117d45cda6a70bd782671027b655ea953c9101d11a4f7536799b6e05",
+        "implementation": "1eadc9c527c68ddd0acf896c410301a1ede945841d429261e7893b386f72880e",
         "workflow": "troubleshooting-business-access",
         "connections": {
           "detect": "ai-soc-detect",
@@ -60,21 +24,57 @@
           "fixedDependencies": [
             {
               "compositionId": "troubleshooting-device-offline",
-              "versionId": "a4bea3c85a2400437d46c0c923b527f1a5e354aa641a67139400ddeb788ff4df"
+              "versionId": "927f66279869d2f7d352c3374b4fa9d78f39dc0615f8dba64e193a3749e79aec"
             }
           ]
         },
         "provider": {
           "namespace": "security-operations",
           "id": "security-operations-compositions",
-          "version": "sha256:4c4655a943c1537b6bb66ae3aab3c54abe7dc9814eb9c5688c0e4049386d95ac",
-          "sourceDigest": "4c4655a943c1537b6bb66ae3aab3c54abe7dc9814eb9c5688c0e4049386d95ac"
+          "version": "sha256:9c6c585ff640f92a05e364db805e1d9a73d42a8669688277e392ca18a7d82b39",
+          "sourceDigest": "9c6c585ff640f92a05e364db805e1d9a73d42a8669688277e392ca18a7d82b39"
         },
         "kind": "workflow",
         "engine": "lfx",
         "flowDigest": "a26f4f75f34b831f45b4c4758a5f00614987199afff56d4c414d857a833cc91c"
       },
-      "implementationDigest": "42ed873d117d45cda6a70bd782671027b655ea953c9101d11a4f7536799b6e05"
+      "implementationDigest": "1eadc9c527c68ddd0acf896c410301a1ede945841d429261e7893b386f72880e"
     }
-  ]
+  ],
+  "published": {
+    "toolName": "diagnose_business_access",
+    "title": "业务访问故障排查",
+    "description": "按冻结连接逐项读取 SOC 状态、端口和策略证据；台账零匹配时继续适用的 IP 查询，分别保存独立实测的能力资格与证据缺口。",
+    "connectionId": "platform-compositions",
+    "readonly": true,
+    "implementation": "1eadc9c527c68ddd0acf896c410301a1ede945841d429261e7893b386f72880e",
+    "workflow": "troubleshooting-business-access",
+    "connections": {
+      "detect": "ai-soc-detect",
+      "graph": "ai-soc-graph",
+      "master": "ai-soc-master",
+      "event": "ai-soc-event",
+      "response": "ai-soc-response"
+    },
+    "options": {
+      "lookupRecent": true,
+      "fixedDependencies": [
+        {
+          "compositionId": "troubleshooting-device-offline",
+          "versionId": "927f66279869d2f7d352c3374b4fa9d78f39dc0615f8dba64e193a3749e79aec"
+        }
+      ]
+    },
+    "provider": {
+      "namespace": "security-operations",
+      "id": "security-operations-compositions",
+      "version": "sha256:9c6c585ff640f92a05e364db805e1d9a73d42a8669688277e392ca18a7d82b39",
+      "sourceDigest": "9c6c585ff640f92a05e364db805e1d9a73d42a8669688277e392ca18a7d82b39"
+    },
+    "kind": "workflow",
+    "engine": "lfx",
+    "flowDigest": "a26f4f75f34b831f45b4c4758a5f00614987199afff56d4c414d857a833cc91c",
+    "publishedAt": "2026-12-29T20:43:44.958Z"
+  },
+  "publishedVersionId": "7715bda3b0b052b20c15d2af497a705ff9354fad1e09d15ec5e0054d02ba695b"
 }

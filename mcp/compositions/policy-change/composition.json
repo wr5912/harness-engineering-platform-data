@@ -1,44 +1,16 @@
 {
   "id": "policy-change",
-  "published": {
-    "toolName": "policy_change",
-    "title": "策略变更",
-    "description": "策略变更。使用 stop=preview 查看真实规则和风险。仅保存草稿使用 stop=draft。执行只传 stop=apply 与本轮预览 run_id，由 DSH 原生审批后继续。单条全局 IPv4 ACL 使用 changes 对象，其他完整变更用数组。原草稿按 taskId 预览。",
-    "connectionId": "platform-compositions",
-    "readonly": false,
-    "implementation": "be75f538d7c6330b50d1e7bb2b561ffd7f7aa4a4d8628741ece01b469a0c61ac",
-    "workflow": "policy-change",
-    "connections": {
-      "ingest": "ai-soc-ingest",
-      "workflow": "ai-soc-framework"
-    },
-    "options": {
-      "autoApproveAndDispatch": true,
-      "workflowServiceAccount": "svc_mcp_ro"
-    },
-    "provider": {
-      "namespace": "security-operations",
-      "id": "security-operations-compositions",
-      "version": "sha256:ff9ca7d7f761e0a09d5729285d8def72071658a8594ec6db0e08ba03e365c836",
-      "sourceDigest": "ff9ca7d7f761e0a09d5729285d8def72071658a8594ec6db0e08ba03e365c836"
-    },
-    "kind": "workflow",
-    "engine": "lfx",
-    "flowDigest": "4001b014f3012f0a0d5aa968edc6ca5f43072285a0b6f7e0a3016481da977543",
-    "publishedAt": "2026-12-20T15:13:26.670Z"
-  },
-  "publishedVersionId": "def66c7b30d25db022056b2d7906346b7188a0f30e98c672c64de9b665d0492b",
   "versions": [
     {
-      "versionId": "def66c7b30d25db022056b2d7906346b7188a0f30e98c672c64de9b665d0492b",
-      "publishedAt": "2026-12-20T15:13:26.670Z",
+      "versionId": "839f02032122e1e7bf01c3be63e9b11225f4331f5d42a2af3c97eeb23f528fb4",
+      "publishedAt": "2026-12-29T20:43:39.025Z",
       "config": {
         "toolName": "policy_change",
         "title": "策略变更",
         "description": "策略变更。使用 stop=preview 查看真实规则和风险。仅保存草稿使用 stop=draft。执行只传 stop=apply 与本轮预览 run_id，由 DSH 原生审批后继续。单条全局 IPv4 ACL 使用 changes 对象，其他完整变更用数组。原草稿按 taskId 预览。",
         "connectionId": "platform-compositions",
         "readonly": false,
-        "implementation": "be75f538d7c6330b50d1e7bb2b561ffd7f7aa4a4d8628741ece01b469a0c61ac",
+        "implementation": "63e406011fbbd450c618a2ffd09b2e6259ec1458395aaca94061921e840a4165",
         "workflow": "policy-change",
         "connections": {
           "ingest": "ai-soc-ingest",
@@ -51,14 +23,42 @@
         "provider": {
           "namespace": "security-operations",
           "id": "security-operations-compositions",
-          "version": "sha256:ff9ca7d7f761e0a09d5729285d8def72071658a8594ec6db0e08ba03e365c836",
-          "sourceDigest": "ff9ca7d7f761e0a09d5729285d8def72071658a8594ec6db0e08ba03e365c836"
+          "version": "sha256:9c6c585ff640f92a05e364db805e1d9a73d42a8669688277e392ca18a7d82b39",
+          "sourceDigest": "9c6c585ff640f92a05e364db805e1d9a73d42a8669688277e392ca18a7d82b39"
         },
         "kind": "workflow",
         "engine": "lfx",
         "flowDigest": "4001b014f3012f0a0d5aa968edc6ca5f43072285a0b6f7e0a3016481da977543"
       },
-      "implementationDigest": "be75f538d7c6330b50d1e7bb2b561ffd7f7aa4a4d8628741ece01b469a0c61ac"
+      "implementationDigest": "63e406011fbbd450c618a2ffd09b2e6259ec1458395aaca94061921e840a4165"
     }
-  ]
+  ],
+  "published": {
+    "toolName": "policy_change",
+    "title": "策略变更",
+    "description": "策略变更。使用 stop=preview 查看真实规则和风险。仅保存草稿使用 stop=draft。执行只传 stop=apply 与本轮预览 run_id，由 DSH 原生审批后继续。单条全局 IPv4 ACL 使用 changes 对象，其他完整变更用数组。原草稿按 taskId 预览。",
+    "connectionId": "platform-compositions",
+    "readonly": false,
+    "implementation": "63e406011fbbd450c618a2ffd09b2e6259ec1458395aaca94061921e840a4165",
+    "workflow": "policy-change",
+    "connections": {
+      "ingest": "ai-soc-ingest",
+      "workflow": "ai-soc-framework"
+    },
+    "options": {
+      "autoApproveAndDispatch": true,
+      "workflowServiceAccount": "svc_mcp_ro"
+    },
+    "provider": {
+      "namespace": "security-operations",
+      "id": "security-operations-compositions",
+      "version": "sha256:9c6c585ff640f92a05e364db805e1d9a73d42a8669688277e392ca18a7d82b39",
+      "sourceDigest": "9c6c585ff640f92a05e364db805e1d9a73d42a8669688277e392ca18a7d82b39"
+    },
+    "kind": "workflow",
+    "engine": "lfx",
+    "flowDigest": "4001b014f3012f0a0d5aa968edc6ca5f43072285a0b6f7e0a3016481da977543",
+    "publishedAt": "2026-12-29T20:43:39.025Z"
+  },
+  "publishedVersionId": "839f02032122e1e7bf01c3be63e9b11225f4331f5d42a2af3c97eeb23f528fb4"
 }
