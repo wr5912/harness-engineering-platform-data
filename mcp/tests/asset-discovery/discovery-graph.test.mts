@@ -5,13 +5,15 @@ import { readFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { join } from 'node:path'
 import test, { type TestContext } from 'node:test'
-import { fileURLToPath } from 'node:url'
-import { loadDraftLfxBundle } from '../../../../../harness-engineering-platform/packages/host/hep-mcp/src/lfx-authoring.ts'
-import { lfxRuntimeDirectory } from '../../../../../harness-engineering-platform/packages/host/hep-mcp/contracts/lfx-runtime-layout.ts'
-import { lfxFixtureApiKey, lfxFixtureRequest, startLfxFixture } from '../../../../../harness-engineering-platform/packages/host/hep-mcp/tests/lfx/native-http.mts'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+import { loadDraftLfxBundle } from '@harness-engineering-platform/hep-mcp/lfx-authoring'
+import { lfxRuntimeDirectory } from '@harness-engineering-platform/hep-mcp/lfx-runtime-layout'
 
 const root = fileURLToPath(new URL('../../../', import.meta.url))
-const program = fileURLToPath(new URL('../../../../../harness-engineering-platform/', import.meta.url))
+const program = process.env.HARNESS_PROGRAM_ROOT
+assert.ok(program, '请从工作区环境入口运行编排测试')
+const { lfxFixtureApiKey, lfxFixtureRequest, startLfxFixture } = await import(
+  pathToFileURL(join(program, 'packages/host/hep-mcp/tests/lfx/native-http.mts')).href)
 const apiHeaders = { 'content-type': 'application/json', 'x-api-key': lfxFixtureApiKey }
 const callbackToken = 'asset-discovery-graph-fixture'
 const terminals = ['single-result', 'range-result']
