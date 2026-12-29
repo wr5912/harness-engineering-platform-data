@@ -3,6 +3,7 @@
 import hashlib
 import json
 import re
+from collections import Counter
 
 from hep_lfx import business, current_run, progress
 
@@ -30,6 +31,15 @@ INCIDENT = re.compile(r"INC-[0-9]{8}-[0-9]{6}")
 RANK = re.compile(r"(?:^|\.)(?:cmdline|command_line|commandLine|image|src_ip|dst_ip|dst_ports?|srcPort|dstPort|pass_count|denied_count|"
                   r"session_id|process_guid|parent_guid|observed_at|action|outcome|result|status)(?:\[[0-9]+\])?$", re.IGNORECASE)
 NON_EVIDENCE = re.compile(r"(?:ref|entity_ref|node_id|activity_id|segment_id|parent_ref|event_type|rule_id|rule_name)", re.IGNORECASE)
+ACTIVITY_FIELD = re.compile(r"(?:(.*)\.)?(process_activities|file_operations|authentication_activities|network_details|other_activities)\[\d+\]\.([^.\[\]]+)")
+EDR_RANK = {
+    **dict.fromkeys(("result", "outcome", "status", "operation", "action"), 5),
+    **dict.fromkeys(("command_line", "path"), 4),
+    **dict.fromkeys(("process_image", "destination_ip", "destination_port"), 3),
+    **dict.fromkeys(("source_ip", "authentication_session_id", "network_session_id"), 2),
+    **dict.fromkeys(("process_guid", "parent_process_guid", "observed_at", "account"), 1),
+}
+REFERENCE_LIMIT = 10
 
 
 def case_store(incident=None, **values):
@@ -56,50 +66,148 @@ def artifact(identity, filename, content, body, *, internal=False):
 
 
 def clip(value, length):
-    return value[:length] + "…" if len(value.encode("utf-16-le", errors="surrogatepass")) // 2 > length else value
+    return value[:length] + "…" if len(value) > length else value
+
+
+def select_activities(candidates, ranked):
+    records = {}
+    for index in ranked:
+        path = candidates[index][0]
+        match = ACTIVITY_FIELD.fullmatch(path)
+        if match:
+            scope, kind, field = match.groups()
+            records.setdefault((scope, kind, path.rsplit(".", 1)[0]), {})[field] = index
+
+    def value(fields, name):
+        index = fields.get(name)
+        return candidates[index][1] if index is not None else None
+
+    rows = []
+    for (scope, kind, _path), fields in records.items():
+        action = next(iter(fields.values()))
+        if candidates[action][2] >= 3:
+            subject = (scope, value(fields, "account"))
+            signature = (kind, subject, candidates[action][1], value(fields, "destination_ip"))
+            rows.append({"kind": kind, "scope": scope, "subject": subject, "signature": signature,
+                         "action": action, "fields": fields, "time": value(fields, "observed_at")})
+    chronological = sorted((row for row in rows if row["time"]),
+                           key=lambda row: (row["time"], str(row["signature"]), str(value(row["fields"], "source_record_id"))))
+    counts = Counter(row["signature"] for row in rows)
+    rows.sort(key=lambda row: (-candidates[row["action"]][2], counts[row["signature"]], row["time"] or ""))
+    selected = set()
+
+    def add(*indexes):
+        for index in indexes:
+            if len(selected) < REFERENCE_LIMIT:
+                selected.add(index)
+
+    def cover(key):
+        seen = {row[key] for row in rows if row["action"] in selected}
+        for row in rows:
+            if row[key] not in seen:
+                add(row["action"])
+                seen.add(row[key])
+
+    cover("kind")
+    parents = {}
+    for row in chronological:
+        fields = row["fields"]
+        if "process_guid" in fields:
+            parents.setdefault((row["scope"], value(fields, "process_guid")), row)
+    for child in chronological:
+        fields = child["fields"]
+        parent = parents.get((child["scope"], value(fields, "parent_process_guid")))
+        if parent and parent is not child and parent["time"] <= child["time"]:
+            pair = (parent["action"], child["action"], parent["fields"]["process_guid"], fields["parent_process_guid"])
+            if len(selected.union(pair)) <= REFERENCE_LIMIT:
+                add(*pair)
+                break
+    if chronological:
+        first, last = chronological[0], chronological[-1]
+        add(first["action"], last["action"])
+        starts, ends = {}, {}
+        for row in chronological:
+            starts.setdefault(row["signature"], row)
+            ends[row["signature"]] = row
+        for row in (first, last, *chronological):
+            start, end = starts[row["signature"]], ends[row["signature"]]
+            if row["action"] in selected and start["time"] != end["time"]:
+                add(start["action"], end["action"])
+                break
+    cover("subject")
+    cover("signature")
+    add(*ranked)
+    return sorted(selected)
 
 
 def references(evidence):
     result = []
     for source in business("validation").SOURCES:
+        terminal = source == "edr_detail"
+        budget = 8192 if terminal else 4096
         candidates, visited = [], 0
 
-        def collect(value, path, depth):
+        def collect(value, path, depth, record=None):
             nonlocal visited
             visited += 1
-            if visited > 4096 or depth > 12 or len(path) > 240:
+            if visited > budget or depth > 12 or len(path) > 240:
                 return
             if type(value) in (bool, int, float) or isinstance(value, str) and value.strip():
                 if path:
-                    preview = clip(value, 120) if isinstance(value, str) else value
-                    candidates.append((path, preview, RANK.search(path) is not None))
+                    name = path.rsplit(".", 1)[-1]
+                    rank = EDR_RANK.get(name, 0) if terminal else int(RANK.search(path) is not None)
+                    if terminal and name == "operation" and record.get("contributing_alert_id") and record.get("event_type") == value:
+                        rank = 0
+                    candidates.append((path, value, rank))
             elif isinstance(value, dict):
                 for key, item in value.items():
-                    if visited >= 4096:
+                    if visited >= budget:
                         break
                     if key and not re.search(r"[.\[\]]", key) and not NON_EVIDENCE.fullmatch(key):
-                        collect(item, f"{path}.{key}" if path else key, depth + 1)
+                        collect(item, f"{path}.{key}" if path else key, depth + 1, value)
             elif isinstance(value, list) and path:
+                seen = set()
                 for index, item in enumerate(value):
-                    if visited >= 4096:
+                    if visited >= budget:
                         break
+                    if terminal and isinstance(item, dict) and item.get("source_record_id") is not None:
+                        key = json.dumps(item, sort_keys=True, ensure_ascii=False)
+                        if key in seen:
+                            continue
+                        seen.add(key)
                     collect(item, f"{path}[{index}]", depth + 1)
 
         collect(evidence.get(source), "", 0)
-        selected = sorted(sorted(range(len(candidates)), key=lambda index: not candidates[index][2])[:10])
+        ranked = sorted(range(len(candidates)), key=lambda index: -candidates[index][2])
+        selected = (select_activities(candidates, ranked) if terminal and len(ranked) > REFERENCE_LIMIT
+                    else sorted(ranked[:REFERENCE_LIMIT]))
         for index in selected:
-            path, preview, _rank = candidates[index]
+            path, value, _rank = candidates[index]
+            preview = clip(value, 120) if isinstance(value, str) else value
             result.append({"ref": f"R{len(result) + 1:03}", "source": source, "field": path, "preview": preview})
     return result
 
 
-def sample(value, items, chars):
+def referenced_rows(refs):
+    pins = {}
+    for ref in refs:
+        path = f"enriched_context.{ref['source']}.{ref['field']}"
+        for match in re.finditer(r"\[(\d+)\]", path):
+            pins.setdefault(path[:match.start()], set()).add(int(match[1]))
+    return pins
+
+
+def sample(value, items, chars, pins, path=""):
     if isinstance(value, str):
         return clip(value, chars)
     if isinstance(value, list):
-        return [sample(item, items, chars) for item in value[:items]]
+        keep = pins.get(path, set())
+        end = max(items, max(keep, default=-1) + 1)
+        # 引用沿用冻结数据的原始位置。
+        return [sample(item, items, chars, pins, f"{path}[{index}]") if index < items or index in keep else None
+                for index, item in enumerate(value[:end])]
     if isinstance(value, dict):
-        return {key: sample(item, items, chars) for key, item in value.items()}
+        return {key: sample(item, items, chars, pins, f"{path}.{key}" if path else key) for key, item in value.items()}
     return value
 
 
@@ -111,12 +219,13 @@ def limit(result):
         return result
     evidence = result["evidence"]
     compact = {**result, "evidence_sampled": True}
+    refs = result["evidence_references"]
+    pins = referenced_rows(refs)
     for items, chars in ((16, 384), (12, 384), (8, 256), (4, 192), (2, 128), (1, 96)):
-        candidate = {**compact, "evidence": sample(evidence, items, chars)}
+        candidate = {**compact, "evidence": sample(evidence, items, chars, pins)}
         if fits(candidate):
             return candidate
-    refs = [{**row, "preview": clip(row["preview"], 48) if isinstance(row["preview"], str) else row["preview"]}
-            for row in result["evidence_references"]]
+    refs = [{**row, "preview": clip(row["preview"], 48) if isinstance(row["preview"], str) else row["preview"]} for row in refs]
     targets = [item for item in result["target_references"] if len(business("records").compact(item).encode()) <= 320]
     sources = business("validation").SOURCES
     scopes = evidence["enriched_context"]
@@ -125,16 +234,17 @@ def limit(result):
     minimum = {"unified_event_id": evidence["unified_event_id"], "data_completeness": evidence["data_completeness"],
                "event_snapshot": {"judgement_target": {"claim_type": clip(claim, 192)}},
                "enriched_context": dict.fromkeys(sources)}
-    for count in (50, 25, 10, 0):
-        candidate = {**compact, "evidence": {**sample(metadata, 8, 160), "enriched_context":
-                                             {source: sample(scopes.get(source), 1, 64) for source in sources}},
-                     "evidence_references": refs[:count], "target_references": targets[:min(count, 20)]}
+    for count in (10, 5, 2, 1, 0):
+        kept_ids = {ref["ref"] for source in sources for ref in [row for row in refs if row["source"] == source][:count]}
+        kept = [ref for ref in refs if ref["ref"] in kept_ids]
+        pins = referenced_rows(kept)
+        sampled = {source: sample(scopes.get(source), 1, 64, pins, f"enriched_context.{source}") for source in sources}
+        candidate = {**compact, "evidence": {**sample(metadata, 8, 160, {}), "enriched_context": sampled},
+                     "evidence_references": kept, "target_references": targets[:min(count * len(sources), 20)]}
         if fits(candidate):
             return candidate
-        candidate["evidence"] = minimum
-        if fits(candidate):
-            return candidate
-    return {**compact, "soc_read_failures": [], "evidence": minimum, "evidence_references": [], "target_references": []}
+    candidate = {**compact, "evidence": minimum, "evidence_references": [], "target_references": []}
+    return candidate if fits(candidate) else {**candidate, "soc_read_failures": []}
 
 
 def restore(snapshot, outcome, frozen):
