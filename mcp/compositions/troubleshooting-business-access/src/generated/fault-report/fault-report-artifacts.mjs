@@ -13,6 +13,7 @@ const hash = (value, encoding = 'hex') => createHash('sha256').update(value).dig
 const secretKey = /password|passwd|token|api.?key|secret|private.?key|credential|authorization|cookie/i
 // 保留现有排故报告投影字段，使迁移后的报告仍读取相同的业务和来源信息。
 const fields = new Set(`
+  observation_window source_query_window outside_window undated_count asset_sources firstSeen lastSeen updateTime
   kind status executionStatus execution_status completeness result_status conclusion business_conclusion
   business_status businessStatus run_id runId id node_id nodeId path check title name label description
   message reason error summary recommendation recommendations next_check recovery terminal
@@ -50,7 +51,7 @@ const fields = new Set(`
   conjunction logic field field_name fieldName operator expected actual expected_value actual_value value
   value_type valueType expected_type actual_type outcome explanation matched supported contradicted
   conflict cause status_label business_path businessPath business_paths path_nodes pathNodes nodes edges
-  links candidate_path sections steps fromPort toPort chains fault_chains faultChains correlations common_causes commonCauses topology dispositions
+  links path_scope receipt_ids collection_direction observer candidate_path sections steps fromPort toPort chains fault_chains faultChains correlations common_causes commonCauses topology dispositions
   disposition recovery_records recoveryRecords verifications verification actions action action_status
   advice suggestions records environment details_count normalized_status executionPoint code sourceTime
   source_time sourceTimeZone response_time observed_time execution_time report_generated_at blocked
@@ -96,9 +97,14 @@ function shortenNarrative(value, limit, key) {
 
 // Keep the downloadable report independent of the transport budget for the chat card.
 export function renderFaultChat(model, render) {
+  // Leave space for observations appended after the initial SOC report.
+  // Fall back to the hard cap before dropping any diagnostic fields.
+  let fitsHardLimit
   const withinBudget = value => {
     const html = render(value)
-    return Buffer.byteLength(html) <= chatLimit ? html : undefined
+    const bytes = Buffer.byteLength(html)
+    if (bytes <= chatLimit) fitsHardLimit ??= html
+    return bytes <= chatLimit - 8192 ? html : undefined
   }
   const full = withinBudget(model)
   if (full) return full
@@ -117,6 +123,7 @@ export function renderFaultChat(model, render) {
     if (html) return html
   }
 
+  if (fitsHardLimit) return fitsHardLimit
   const omitted = withExcerpts(0)
   const { evidenceRefs, recommendationLifecycle, partialFailures, ...conclusion } = omitted.report.unified_conclusion ?? {}
   const compact = { ...omitted, report: { ...omitted.report, unified_conclusion: conclusion } }
@@ -127,6 +134,7 @@ export function renderFaultChat(model, render) {
   const visible = { ...compact, report: { ...compact.report,
     items: compact.report.items.map(({ execution_point, source, source_timezone, source_observations, business_result, recorded_at, node_id, candidate_path, gaps, ...item }) => ({
       ...item,
+      ...(item.path_scope && { source }),
       ...(candidate_path && { candidate_path: { candidates: candidate_path.candidates } }),
       ...(Array.isArray(gaps) && { gaps: [...new Set(gaps.map(gap => typeof gap === 'string' ? gap : gap?.reason).filter(Boolean))] }),
     })),
@@ -175,10 +183,12 @@ export function renderFaultChat(model, render) {
   }
   const accepted = withinBudget(compactTools)
   if (accepted) return accepted
+  if (fitsHardLimit) return fitsHardLimit
   for (const limit of [768, 256, 96]) {
     const html = withinBudget(shortenNarrative(compactTools, limit))
     if (html) return html
   }
+  return fitsHardLimit
 }
 
 function safeText(value) {
@@ -251,6 +261,18 @@ function receiptContext(receipt) {
   }
 }
 
+// A later policy failure does not invalidate the path read. Require the
+// referenced graph calls themselves to have succeeded in this run.
+export function scopedPathReturned(item) {
+  const ids = item.path_scope?.receipt_ids
+  return item.check === 'configuration-path' && Array.isArray(ids) && ids.length > 0
+    && ids.every(id => typeof id === 'string' && id && records(item.raw_receipt_refs)
+      .some(ref => ref.run_id === item.run_id && ref.receipt_id === id)
+      && records(item.request_attempts).some(attempt => attempt.id === id
+        && ['get_graph_path_query', 'get_reachability_path_by_ip'].includes(attempt.name)
+        && attempt.status === 'completed' && attempt.response_received === true))
+}
+
 // HTML 只使用同次 Run 的展示字段和已引用回执，完整结构化证据保留在 details。
 function presentation(result) {
   const projected = safeProjection(result)
@@ -258,6 +280,8 @@ function presentation(result) {
   const facts = records(result.items).filter(sameRun)
   const receiptRefs = refs => records(refs).filter(ref => sameRun(ref) && typeof ref.receipt_id === 'string' && ref.receipt_id.trim())
   const completed = new Set(facts.filter(item => item.execution_status === 'completed' && item.id).map(item => item.id))
+  const partialPaths = new Set(facts.filter(item => item.execution_status === 'failed'
+    && item.status === 'partial' && item.id && scopedPathReturned(item)).map(item => item.id))
   const supported = row => (row.run_id === undefined || sameRun(row)) && Array.isArray(row.evidence_ids)
     && row.evidence_ids.length && row.evidence_ids.every(id => completed.has(id))
   const traffic = rows => records(rows).filter(row => row.match === 'EXACT').map(row =>
@@ -266,6 +290,8 @@ function presentation(result) {
       protocol: row.protocol, eventTimeMs: row.eventTimeMs }))
   const items = facts.map(item => ({ ...safeProjection(item),
     raw_receipt_refs: safeProjection(receiptRefs(item.raw_receipt_refs)),
+    ...(item.check === 'configuration-path' && item.execution_status === 'failed' && item.path_scope
+      && { path_read_verified: scopedPathReturned(item) }),
     ...(item.path_traffic && { path_traffic: Object.fromEntries(['observations', 'returnObservations']
       .filter(key => Array.isArray(item.path_traffic[key])).map(key => [key, traffic(item.path_traffic[key])])) }),
     ...(item.check === 'unique-endpoints' ? { endpoint_identities: Object.fromEntries(['source', 'target']
@@ -288,6 +314,7 @@ function presentation(result) {
     request_attempts: records(item.request_attempts).filter(attempt => attempt.status === 'failed'
       || item.check === 'configuration-path' && attempt.status === 'completed').map(attempt => ({
       id: typeof attempt.id === 'string' ? scrub(attempt.id) : undefined,
+      ...(attempt.response_received === true && { response_received: true }),
       status: attempt.status, name: typeof attempt.name === 'string' ? scrub(attempt.name) : undefined,
       error: typeof attempt.error === 'string' ? scrub(attempt.error) : undefined,
       http_status: Number.isInteger(attempt.http_status) ? attempt.http_status : undefined,
@@ -358,7 +385,9 @@ function presentation(result) {
   }
   const conclusion = projected.unified_conclusion, savedConclusion = result.unified_conclusion
   const rootCauses = records(result.root_causes).filter(supported)
-  const localized = records(result.localized_findings).filter(supported)
+  const localized = records(result.localized_findings).filter(row => supported(row)
+    || row.scope === 'interface' && (row.run_id === undefined || sameRun(row)) && Array.isArray(row.evidence_ids)
+      && row.evidence_ids.length && row.evidence_ids.every(id => completed.has(id) || partialPaths.has(id)))
   // 聊天会精简原始报文。先按当次资产查询、IP 和资产 ID 固定名称，让聊天和预览共用。
   const names = {}
   for (const key of result.kind === 'business-access' ? ['source', 'target'] : ['asset']) {
@@ -446,4 +475,43 @@ export function createFaultReportArtifacts(template, templateSource) {
     if (chat) artifacts.push({ id: 'chat', filename: `${stem}-report-chat.html`, contentType: 'text/html; charset=utf-8', body: chat })
     return artifacts
   }
+}
+
+// Progress pages may be reordered while a workflow appends facts. Deliver the
+// two bound receipts together. Keep raw evidence in the full report only.
+export function routeProgress(runId, facts) {
+  const all = Object.values(facts ?? {})
+  const ids = all.filter(r => ['unique-endpoints','resolve'].includes(r?.check))
+  const paths = all.filter(r => r?.check === 'configuration-path')
+  if (!runId || ids.length !== 1 || paths.length !== 1) return {}
+  const [identity] = ids, [path] = paths
+  if (!path.path_scope || path.translated || path.access_no_probe || path.access_read_only
+    || [identity,path].some(r => r.execution_status !== 'completed' || r.conflicts?.length || !r.id)
+    || Object.values(identity.endpoint_identities ?? {}).some(r => r?.secondary_address_conflicts?.length)
+    || all.some(r => r?.run_id !== runId || r.authentication_blocker || r.identity_blocker ||
+      records(r.request_attempts).some(a => /\b40[13]\b|forbidden|unauthorized|权限拒绝/iu.test(
+        [a.http_status,a.error,a.error_code].join(' '))))) return {}
+  const fields = (r, keys) => Object.fromEntries(keys.filter(k => ['string','number','boolean'].includes(typeof r?.[k])).map(k => [k,r[k]]))
+  const end = r => fields(r,['id','assetId','ip'])
+  const common = r => fields(r,['check','id','run_id','execution_status','protocol','port'])
+  const link = r => ({from:end(r?.from),to:end(r?.to),evidence:!!r?.evidence,
+    ...fields(r,['direction','scope']),binding_conflict:!!r?.binding_conflict,observation_conflict:!!r?.observation_conflict,
+    candidate:!!r?.candidate,non_forwarding:!!r?.non_forwarding})
+  const list = value => Array.isArray(value) ? value : []
+  const scope = path.path_scope
+  if (!Array.isArray(scope.receipt_ids) || !scope.receipt_ids.every(id => typeof id === 'string')) return {}
+  const resolved = identity.check === 'resolve'
+    ? {ready:identity.ready === true,exact_matches:fields(identity.exact_matches,['asset']),
+        candidates:{asset:list(identity.candidates?.asset).map(end)}}
+    : {identity:fields(identity.identity,['source','target']),source:end(identity.source),target:end(identity.target)}
+  const route = [{...common(identity),...resolved},{...common(path),...fields(path,['collection_direction']),
+    source:end(path.source),target:end(path.target),observer:end(path.observer),translation_unresolved:!!path.translation_unresolved,
+    path_scope:{source:end(scope.source),target:end(scope.target),receipt_ids:scope.receipt_ids},
+    request_attempts:records(path.request_attempts).filter(a => scope.receipt_ids.includes(a.id))
+      .map(a => fields(a,['id','status','response_received','name','http_status'])),
+    business_path:{...fields(path.business_path,['complete']),nodes:list(path.business_path?.nodes).map(end)},
+    link_checks:list(path.link_checks).map(link),
+    ...(path.candidate_path && {candidate_path:{candidates:records(path.candidate_path.candidates).map(c => ({
+      sections:records(c.sections).map(s => ({steps:list(s.steps).map(link)}))}))}})}]
+  return Buffer.byteLength(JSON.stringify(route)) <= 16384 ? {route} : {}
 }
