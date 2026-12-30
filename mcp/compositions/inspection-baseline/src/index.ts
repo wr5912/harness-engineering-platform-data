@@ -1,3 +1,4 @@
+import { withDelivery } from './delivery.ts'
 import { base, assetItem, scopeComponent, summary, tools, type Soc } from '@harness-platform/security-operations/inspection/index.ts'
 
 export function classify(assetId: number, report: any, ready: any) {
@@ -34,6 +35,9 @@ export function classify(assetId: number, report: any, ready: any) {
   return unknown('BASELINE_CONCLUSION_UNKNOWN', 'SOC 未给出可判定的基线结论')
 }
 export function create(soc: Soc) {
+  return withDelivery(createWorkflow(soc))
+}
+function createWorkflow(soc: Soc) {
   const api = tools(soc)
   return { ...base(soc), components: {
     scope: scopeComponent(soc),

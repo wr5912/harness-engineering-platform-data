@@ -323,6 +323,27 @@
         "flowDigest": "e97a43ca44ef8d547838c9b4305ae89bc0c6a81dc96a8780ee01287f18ee33f9"
       },
       "implementationDigest": "fc80aa8f4ed84b66f780448dd759032e8d9df06e3715f9bb2ec486446b213e9c"
+    },
+    {
+      "versionId": "822bbff5e3fd7c86e598fec9b4ca09034bcfd6c3596357c5c36e1735045e302d",
+      "publishedAt": "2026-12-30T03:53:18.912Z",
+      "config": {
+        "toolName": "inspection_deep",
+        "title": "全面巡检",
+        "description": "固定复用常规与已有漏洞检查，按原子业务结论区分未采集、未绑定、异常与实际未完成；无适用检查对不挂A4。",
+        "connectionId": "platform-compositions",
+        "implementation": "c75fc3edde49ccc042c5458a6abccdb0fb70395bf10e98bb0b88b6a5148626c7",
+        "workflow": "inspection-deep",
+        "connections": {
+          "graph": "ai-soc-graph",
+          "ingest": "ai-soc-ingest",
+          "master": "ai-soc-master"
+        },
+        "kind": "workflow",
+        "engine": "lfx",
+        "flowDigest": "e4dc4a02342db3d9f421f0cd149926e7f6322ab0a986ce0493b19cb82ad827e8"
+      },
+      "implementationDigest": "c75fc3edde49ccc042c5458a6abccdb0fb70395bf10e98bb0b88b6a5148626c7"
     }
   ],
   "published": {
@@ -330,7 +351,7 @@
     "title": "全面巡检",
     "description": "固定复用常规与已有漏洞检查，按原子业务结论区分未采集、未绑定、异常与实际未完成；无适用检查对不挂A4。",
     "connectionId": "platform-compositions",
-    "implementation": "fc80aa8f4ed84b66f780448dd759032e8d9df06e3715f9bb2ec486446b213e9c",
+    "implementation": "c75fc3edde49ccc042c5458a6abccdb0fb70395bf10e98bb0b88b6a5148626c7",
     "workflow": "inspection-deep",
     "connections": {
       "graph": "ai-soc-graph",
@@ -339,8 +360,8 @@
     },
     "kind": "workflow",
     "engine": "lfx",
-    "flowDigest": "e97a43ca44ef8d547838c9b4305ae89bc0c6a81dc96a8780ee01287f18ee33f9",
-    "publishedAt": "2026-11-12T00:54:25.831Z"
+    "flowDigest": "e4dc4a02342db3d9f421f0cd149926e7f6322ab0a986ce0493b19cb82ad827e8",
+    "publishedAt": "2026-12-30T03:53:18.912Z"
   },
-  "publishedVersionId": "165c57cf45efa2f494e8f6b749d55e56a01e0247d349afe0b50d1a6117b26866"
+  "publishedVersionId": "822bbff5e3fd7c86e598fec9b4ca09034bcfd6c3596357c5c36e1735045e302d"
 }

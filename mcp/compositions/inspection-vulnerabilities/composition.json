@@ -144,6 +144,25 @@
         "flowDigest": "6310be4fa7fac73855ed04fed4b0d76ee8855cf254946e9220056942fbd95236"
       },
       "implementationDigest": "28a52494705a1a63cc0a3d6790a4ce0552f47b63f30a62a34ac3420fb5db7a39"
+    },
+    {
+      "versionId": "05de7292eb15e449142311bedbba7782db96cf3717c1ca27da7a4dcea2ce7050",
+      "publishedAt": "2026-12-30T03:53:08.263Z",
+      "config": {
+        "toolName": "inspection_vulnerabilities",
+        "title": "漏洞检查",
+        "description": "读取SOC已有漏洞，完整成功空结果为没有漏洞；失败和未完成独立保留，不发扫描。",
+        "connectionId": "platform-compositions",
+        "implementation": "892ee1151264da65226dcd88ae5e3574581007a32f0f9f2d310f303f3ad4cb8e",
+        "workflow": "inspection-vulnerabilities",
+        "connections": {
+          "master": "ai-soc-master"
+        },
+        "kind": "workflow",
+        "engine": "lfx",
+        "flowDigest": "36c1d6d0b4e699c8ee187e22bd08e034d8f4e7f8b8f93ce4e80430c8fde41929"
+      },
+      "implementationDigest": "892ee1151264da65226dcd88ae5e3574581007a32f0f9f2d310f303f3ad4cb8e"
     }
   ],
   "published": {
@@ -151,15 +170,15 @@
     "title": "漏洞检查",
     "description": "读取SOC已有漏洞，完整成功空结果为没有漏洞；失败和未完成独立保留，不发扫描。",
     "connectionId": "platform-compositions",
-    "implementation": "28a52494705a1a63cc0a3d6790a4ce0552f47b63f30a62a34ac3420fb5db7a39",
+    "implementation": "892ee1151264da65226dcd88ae5e3574581007a32f0f9f2d310f303f3ad4cb8e",
     "workflow": "inspection-vulnerabilities",
     "connections": {
       "master": "ai-soc-master"
     },
     "kind": "workflow",
     "engine": "lfx",
-    "flowDigest": "6310be4fa7fac73855ed04fed4b0d76ee8855cf254946e9220056942fbd95236",
-    "publishedAt": "2026-11-10T11:59:38.649Z"
+    "flowDigest": "36c1d6d0b4e699c8ee187e22bd08e034d8f4e7f8b8f93ce4e80430c8fde41929",
+    "publishedAt": "2026-12-30T03:53:08.263Z"
   },
-  "publishedVersionId": "b50fc27c711b4ea910da3bf043fb874422662e787c25b89f976096ca7cd28ed7"
+  "publishedVersionId": "05de7292eb15e449142311bedbba7782db96cf3717c1ca27da7a4dcea2ce7050"
 }

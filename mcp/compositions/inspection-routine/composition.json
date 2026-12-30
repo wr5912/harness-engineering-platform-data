@@ -368,6 +368,27 @@
         "flowDigest": "bb89a7a0fa77121394c2f4d1f67220642fc79f072bc3e86480e671138ba87a5b"
       },
       "implementationDigest": "4281fa8deb7c9ce9f19866a1bec1f2959598dd648d6c6cd45a52f6b56004000f"
+    },
+    {
+      "versionId": "d73b59c9006d1154f47d7bbd0ba05e02394ba705b10a5694fc04af9e410e83fe",
+      "publishedAt": "2026-12-30T03:53:15.052Z",
+      "config": {
+        "toolName": "inspection_routine",
+        "title": "常规巡检",
+        "description": "常规巡检汇总SOC状态、基线与启用规则互联结果；明确状态独立呈现，失败保留，聊天与HTML同源。",
+        "connectionId": "platform-compositions",
+        "implementation": "1b440dfcd273c944b130b922d4ed473a9d8daa2bf409964ef2c541f700dc85c9",
+        "workflow": "inspection-routine",
+        "connections": {
+          "graph": "ai-soc-graph",
+          "ingest": "ai-soc-ingest",
+          "master": "ai-soc-master"
+        },
+        "kind": "workflow",
+        "engine": "lfx",
+        "flowDigest": "806cddd4d1b636c1d1bbbd475c97ce69474ec45b8f195fede65830815c6a8f2b"
+      },
+      "implementationDigest": "1b440dfcd273c944b130b922d4ed473a9d8daa2bf409964ef2c541f700dc85c9"
     }
   ],
   "published": {
@@ -375,7 +396,7 @@
     "title": "常规巡检",
     "description": "常规巡检汇总SOC状态、基线与启用规则互联结果；明确状态独立呈现，失败保留，聊天与HTML同源。",
     "connectionId": "platform-compositions",
-    "implementation": "4281fa8deb7c9ce9f19866a1bec1f2959598dd648d6c6cd45a52f6b56004000f",
+    "implementation": "1b440dfcd273c944b130b922d4ed473a9d8daa2bf409964ef2c541f700dc85c9",
     "workflow": "inspection-routine",
     "connections": {
       "graph": "ai-soc-graph",
@@ -384,8 +405,8 @@
     },
     "kind": "workflow",
     "engine": "lfx",
-    "flowDigest": "bb89a7a0fa77121394c2f4d1f67220642fc79f072bc3e86480e671138ba87a5b",
-    "publishedAt": "2026-11-12T00:53:11.064Z"
+    "flowDigest": "806cddd4d1b636c1d1bbbd475c97ce69474ec45b8f195fede65830815c6a8f2b",
+    "publishedAt": "2026-12-30T03:53:15.052Z"
   },
-  "publishedVersionId": "e62786d46fdfc3ec44c79d6de4159d19cce093a83fa9980828a8649f26dbafb7"
+  "publishedVersionId": "d73b59c9006d1154f47d7bbd0ba05e02394ba705b10a5694fc04af9e410e83fe"
 }

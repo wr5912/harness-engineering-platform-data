@@ -1,3 +1,4 @@
+import { recordCheckFailure } from './check-failure.ts'
 import { canonical } from '@harness-platform/security-operations/diagnostic-context.ts'
 import { eligiblePathTraffic, pathTrafficRead, policyFlowRead, sourceTcpAction, targetConnectionRead, targetPortRead } from './tool-pool-v1.ts'
 import { targetConnectionCheck, targetConnectionPlan } from './target-connection.ts'
@@ -68,7 +69,7 @@ export function identityBlockedChecks(blocker: NonNullable<ReturnType<typeof ide
 }
 
 // 每个方法只完成画布对应的一步；没有隐藏调度循环或跨Run存储。
-export function evidenceLoop(components: Value, policy: Value, reassess: (context: any, fact: Value) => void) {
+export function evidenceLoop(components: Value, policy: Value, reassess: (context: any, fact: Value) => void, store: Function) {
   const state = (context: Value) => context.shared.diagnostic_loop
   const publishStage = (context: Value, stage: 'checking' | 'evaluating' | 'summarizing', check?: string) => {
     if (!['root/execute', 'root/candidates', 'root/report', 'root/stop'].includes(context.nodeId)) return
@@ -211,9 +212,12 @@ export function evidenceLoop(components: Value, policy: Value, reassess: (contex
       let result
       publishStage(context, 'checking', pending.check)
       try { result = await components[checks[pending.check].component]({ check: pending.check }, config, context) }
-      finally { loop.defer_append = false }
+      catch (error) {
+        result = recordCheckFailure(context, pending.check, error, store)
+        loop.attempts[pending.key].status = 'failed'
+      } finally { loop.defer_append = false }
       loop.last = { check: pending.check, result, fact_ids: loop.staged.map((entry: Value) => entry.fact.id) }
-      loop.attempts[pending.key].status = 'returned'
+      if (loop.attempts[pending.key].status === 'unknown') loop.attempts[pending.key].status = 'returned'
       loop.pending = null
       return snapshot(context, loop.last)
     },

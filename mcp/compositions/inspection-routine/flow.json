@@ -21,7 +21,7 @@
                 "list": false,
                 "show": true,
                 "multiline": true,
-                "value": "from hep_lfx import HepInput as BaseComponent\nclass HepInput(BaseComponent):\n pass\n",
+                "value": "from hep_lfx import HepInput as BaseComponent\nclass HepInput(BaseComponent):\n pass\n async def build_results(self):\n  from hep_lfx import business\n  return await business(\"delivery\").run(super().build_results)\n",
                 "fileTypes": [],
                 "file_path": "",
                 "password": false,
@@ -119,7 +119,7 @@
                 "list": false,
                 "show": true,
                 "multiline": true,
-                "value": "from hep_lfx import HepComponent, component, payload\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\nclass HepStatus(HepComponent):\n display_name='汇总同次资产状态证据'\n inputs=[DataInput(name='value', display_name='输入', required=True)]\n outputs=[Output(name='result',display_name='结果',method='build')]\n async def build(self)->Data:\n  return Data(data=await component('status',payload(self.value),self._id))\n",
+                "value": "from hep_lfx import HepComponent, component, payload\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\nclass HepStatus(HepComponent):\n display_name='汇总同次资产状态证据'\n inputs=[DataInput(name='value', display_name='输入', required=True)]\n outputs=[Output(name='result',display_name='结果',method='build')]\n async def build(self)->Data:\n  return Data(data=await component('status',payload(self.value),self._id))\n async def build_results(self):\n  from hep_lfx import business\n  return await business(\"delivery\").run(super().build_results)\n",
                 "fileTypes": [],
                 "file_path": "",
                 "password": false,
@@ -217,7 +217,7 @@
                 "list": false,
                 "show": true,
                 "multiline": true,
-                "value": "from hep_lfx import HepChild as BaseComponent\nclass HepChild(BaseComponent):\n pass\n",
+                "value": "from hep_lfx import HepChild as BaseComponent\nclass HepChild(BaseComponent):\n pass\n async def build_results(self):\n  from hep_lfx import business\n  return await business(\"delivery\").run(super().build_results)\n async def build(self):\n  from hep_lfx import business\n  return await business(\"delivery\").child(super().build, self._id)\n",
                 "fileTypes": [],
                 "file_path": "",
                 "password": false,
@@ -262,7 +262,7 @@
                 "placeholder": "",
                 "show": true,
                 "name": "version_id",
-                "value": "e4dd7c70914257a879a856491fbcade4deb9aa5ee1bbdcde7cc9bd517e0306d3",
+                "value": "788b3dff12df097b22b6a59d35e92201b48e75383c99517452f9e41a840f00cd",
                 "display_name": "固定版本",
                 "advanced": false,
                 "api_editable": false,
@@ -359,7 +359,7 @@
                 "list": false,
                 "show": true,
                 "multiline": true,
-                "value": "from hep_lfx import HepChild as BaseComponent\nclass HepChild(BaseComponent):\n pass\n",
+                "value": "from hep_lfx import HepChild as BaseComponent\nclass HepChild(BaseComponent):\n pass\n async def build_results(self):\n  from hep_lfx import business\n  return await business(\"delivery\").run(super().build_results)\n async def build(self):\n  from hep_lfx import business\n  return await business(\"delivery\").child(super().build, self._id)\n",
                 "fileTypes": [],
                 "file_path": "",
                 "password": false,
@@ -404,7 +404,7 @@
                 "placeholder": "",
                 "show": true,
                 "name": "version_id",
-                "value": "f01d952b24d7125d801379765f06a0cb34ee88243fbea4ed184a241575161886",
+                "value": "989a086c9e9f63d325990325df42511b91d702c04d24bf12fad6e2e44744f4fb",
                 "display_name": "固定版本",
                 "advanced": false,
                 "api_editable": false,
@@ -553,7 +553,7 @@
                 "list": false,
                 "show": true,
                 "multiline": true,
-                "value": "from hep_lfx import HepComponent, component, payload\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\nclass HepSummary(HepComponent):\n display_name='汇总常规巡检结果'\n inputs=[DataInput(name='check_status', display_name='check_status', required=True),DataInput(name='check_baseline', display_name='check_baseline', required=True),DataInput(name='check_reachability', display_name='check_reachability', required=True)]\n outputs=[Output(name=\"result\",display_name=\"结果\",method=\"build\")]\n async def build(self)->Data:\n  return Data(data=await component(\"summary\",{'status':payload(self.check_status),'baseline':payload(self.check_baseline),'reachability':payload(self.check_reachability)},self._id))\n",
+                "value": "from hep_lfx import HepComponent, component, payload\nfrom lfx.io import DataInput, Output\nfrom lfx.schema import Data\nclass HepSummary(HepComponent):\n display_name='汇总常规巡检结果'\n inputs=[DataInput(name='check_status', display_name='check_status', required=True),DataInput(name='check_baseline', display_name='check_baseline', required=True),DataInput(name='check_reachability', display_name='check_reachability', required=True)]\n outputs=[Output(name=\"result\",display_name=\"结果\",method=\"build\")]\n async def build(self)->Data:\n  return Data(data=await component(\"summary\",{'status':payload(self.check_status),'baseline':payload(self.check_baseline),'reachability':payload(self.check_reachability)},self._id))\n async def build_results(self):\n  from hep_lfx import business\n  return await business(\"delivery\").run(super().build_results)\n",
                 "fileTypes": [],
                 "file_path": "",
                 "password": false,
@@ -762,7 +762,10 @@
   "name": "巡检组件流程",
   "metadata": {
     "hep": {
-      "typescript": "src/index.ts"
+      "typescript": "src/index.ts",
+      "modules": {
+        "delivery": "compositions/inspection-routine/src/delivery.py"
+      }
     }
   }
 }

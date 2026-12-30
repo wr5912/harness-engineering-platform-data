@@ -1,3 +1,4 @@
+import { withDelivery } from './delivery.ts'
 import { isIP } from 'node:net'
 import { localizedFindings, reconcilePolicyChecks } from './localized-findings.ts'
 import { addressOnlyEvidence, alertWindow, availabilitySide, endpointIdentities, endpointVerificationNeeded, evidenceLoop, identityBlocker, identityBlockedChecks } from './evidence-loop.ts'
@@ -130,7 +131,7 @@ function store(context: Context, check: string, status: string, facts: Value, re
   const fact = { ...redact(facts), id, node_id: context.nodeId, check, status, run_id: context.runId, recorded_at: new Date().toISOString(),
     observed_at: times.length === 1 ? times[0] : null, source_timezone: times.length === 1 ? times[0].match(/(?:Z|[+-]\d{2}:\d{2})$/i)?.[0] : usesSocClock ? 'DATABASE_LOCAL' : 'unknown',
     executed: compositionExecution === 'completed' || receivedReceipts.length > 0 ? true : requestStarted || compositionExecution ? null : false,
-    execution_status: compositionExecution ?? (!requestStarted ? 'not_executed' : requestFailed ? 'failed' : receivedReceipts.length ? 'completed' : 'unknown'),
+    execution_status: facts.check_failure ? 'failed' : compositionExecution ?? (!requestStarted ? 'not_executed' : requestFailed ? 'failed' : receivedReceipts.length ? 'completed' : 'unknown'),
     business_result: 'inconclusive', protocol: context.shared.input.protocol, port: context.shared.input.port,
     execution_point: { kind: attemptedReceipts.length ? 'SOC_READONLY' : 'PLATFORM_ANALYSIS', services: [...new Set(attemptedReceipts.map(receipt => receipt.serverId))], message: 'SOC查询服务不是业务源终端执行点' },
     applicability: facts.applicability ?? { status: attemptedReceipts.length ? 'applicable' : 'unknown', reason: '只对冻结对象读取既有SOC记录；不推定终端动作可用' },
@@ -263,6 +264,9 @@ function report(input: Value, context: Context, terminal: string) {
 const artifacts = faultReportArtifacts
 
 export function create(soc: Soc) {
+  return withDelivery(createWorkflow(soc))
+}
+function createWorkflow(soc: Soc) {
   async function read(alias: string, operation: string, args: Value, config: Value, context: Context, receipts: Value[], receiptOffset = 0) {
     const serverId = config.connections[alias], started_at = new Date().toISOString()
     const id = `${context.nodeId}:round:${context.shared.diagnostic_loop?.round ?? 0}:receipt:${receiptOffset + receipts.length + 1}`
@@ -910,6 +914,6 @@ export function create(soc: Soc) {
       },
     },
   }
-  Object.assign(workflow.components, evidenceLoop(workflow.components, policy, reassess))
+  Object.assign(workflow.components, evidenceLoop(workflow.components, policy, reassess, store))
   return workflow
 }

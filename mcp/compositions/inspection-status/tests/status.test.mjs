@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
-import { classifyStatus } from '../../../src/inspection/status.ts'
+import { classifyStatus } from '@harness-platform/security-operations/inspection/status.ts'
 import { classifyStatus as routineStatus } from '../../inspection-routine/src/index.ts'
 import { create } from '../src/index.ts'
 

@@ -1,9 +1,13 @@
+import { withDelivery } from './delivery.ts'
 import { base, assetItem, summary, type Soc } from '@harness-platform/security-operations/inspection/index.ts'
 import { classifyStatus } from '@harness-platform/security-operations/inspection/status.ts'
 import { checkComplete } from '@harness-platform/security-operations/inspection/completion.ts'
 export { classifyStatus } from '@harness-platform/security-operations/inspection/status.ts'
 
 export function create(soc: Soc) {
+  return withDelivery(createWorkflow(soc))
+}
+function createWorkflow(soc: Soc) {
   return { ...base(soc, true), components: {
     status: (_value: any, _config: any, context: any) => summary('status', context.shared.assets.map((asset: any) => assetItem(asset, classifyStatus(asset))), context, 'completed'),
     summary: (steps: Record<string, any>, _config: any, context: any) => {

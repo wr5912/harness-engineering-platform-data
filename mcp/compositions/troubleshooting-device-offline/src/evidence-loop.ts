@@ -1,9 +1,10 @@
+import { recordCheckFailure } from './check-failure.ts'
 import { unregisteredEventIp } from './device-evidence.ts'
 import { canonical } from '@harness-platform/security-operations/diagnostic-context.ts'
 type V=Record<string,any>
 
 /** 每个方法对应一个原生画布节点，调度回边仅由LFX执行。 */
-export function offlineEvidenceLoop(components:V,reassess:(context:any,fact:V)=>void){
+export function offlineEvidenceLoop(components:V,reassess:(context:any,fact:V)=>void,store:Function){
  const loop=(c:V)=>c.shared.diagnostic_loop
  const publishStage=(c:V,stage:'checking'|'evaluating'|'summarizing',check?:string)=>{
   if(!['root/execute','root/candidates','root/report','root/stop'].includes(c.nodeId))return
@@ -71,10 +72,14 @@ export function offlineEvidenceLoop(components:V,reassess:(context:any,fact:V)=>
    c.progress({status:'completed',result:{kind:'diagnostic-attempt',diagnostic_loop:structuredClone(s)}})
    let result
    publishStage(c,'checking',p.check)
-   try{result=await components[checks[p.check].component](p.check==='bindings'||p.check==='capability'?s.management??{}:['runState','configState','heartbeat','synchronization'].includes(p.check)?s.binding??{}:{},config,c)}finally{s.defer_append=false}
+   try{result=await components[checks[p.check].component](p.check==='bindings'||p.check==='capability'?s.management??{}:['runState','configState','heartbeat','synchronization'].includes(p.check)?s.binding??{}:{},config,c)}
+   catch(error){result=recordCheckFailure(c,p.check,error,store);s.attempts[p.key].status='failed'}
+   finally{s.defer_append=false}
    if(p.check==='management')s.management=result
    if(p.check==='bindings')s.binding=result
-   s.last={check:p.check,result,fact_ids:s.staged.map((x:V)=>x.fact.id)};s.attempts[p.key].status='returned';s.pending=null
+   s.last={check:p.check,result,fact_ids:s.staged.map((x:V)=>x.fact.id)}
+   if(s.attempts[p.key].status==='unknown')s.attempts[p.key].status='returned'
+   s.pending=null
    return out(c,s.last)
   },
   loopAppend:(_v:V,_cfg:V,c:V)=>{for(const {fact,receipts} of loop(c).staged??[]){c.shared.facts[fact.id]=fact;for(const r of receipts)c.shared.receipts[r.id]=r}return out(c,{facts:Object.values(c.shared.facts)})},

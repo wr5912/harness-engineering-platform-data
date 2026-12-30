@@ -1,7 +1,11 @@
+import { withDelivery } from './delivery.ts'
 import { isIP } from 'node:net'
 import { applicableRule, base, matches, reachabilityGap, scopeComponent, summary, tools, type Soc } from '@harness-platform/security-operations/inspection/index.ts'
 export { matches } from '@harness-platform/security-operations/inspection/index.ts'
 export function create(soc: Soc) {
+  return withDelivery(createWorkflow(soc))
+}
+function createWorkflow(soc: Soc) {
   const api = tools(soc)
   function pairResult(pair: any, facts: any, status: string, message: string) {
     const { rule: _rule, ...target } = pair

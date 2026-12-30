@@ -1,3 +1,4 @@
+import { withDelivery } from './delivery.ts'
 import { isIP } from 'node:net'
 import { offlineEvidenceLoop } from './evidence-loop.ts'
 import { controlledDiagnosticProposal } from '@harness-platform/security-operations/controlled-diagnostic-proposal.ts'
@@ -68,7 +69,7 @@ function store(context: Context, check: string, status: string, facts: Value, re
     source_timezone: times.length === 1 ? times[0].match(/(?:Z|[+-]\d{2}:\d{2})$/i)?.[0] ?? 'unknown' : 'unknown',
     atoms: Array.isArray(facts.atoms) ? facts.atoms : [],
     executed: receipts.some(receipt => receipt.response_received) ? true : receipts.some(receipt => receipt.attempted) ? null : false,
-    execution_status: receipts.some(receipt => receipt.error) ? 'failed' : receipts.some(receipt => receipt.response_received) ? 'completed' : 'not_executed',
+    execution_status: facts.check_failure ? 'failed' : receipts.some(receipt => receipt.error) ? 'failed' : receipts.some(receipt => receipt.response_received) ? 'completed' : 'not_executed',
     execution_point: { kind: receipts.some(receipt => receipt.attempted) ? 'SOC_READONLY' : 'PLATFORM_ANALYSIS', services: [...new Set(receipts.filter(receipt => receipt.attempted).map(receipt => receipt.serverId))] },
     request_attempts: receipts.filter(receipt => receipt.attempted).map(receipt => ({ id: receipt.id, source_id: receipt.serverId, name: receipt.operation, response_received: receipt.response_received, status: receipt.error ? 'failed' : 'completed',
       ...(receipt.error ? { error: receipt.error, error_code: receipt.error_code, http_status: receipt.http_status } : {}) })),
@@ -297,6 +298,9 @@ function recordMemberIds(items: Value[], seen: Set<string>) {
   }
 }
 export function create(soc: Soc) {
+  return withDelivery(createWorkflow(soc))
+}
+function createWorkflow(soc: Soc) {
   const gap = (check: string, message: string) => (_value: Value, _config: Value, context: Context) => store(context, check, 'unavailable', { executed: false, gaps: [message] })
   const queryCollection = (operation: string, check: string) => async (value: Value, config: Value, context: Context) => {
     const receipts: Value[] = [], call = reader(soc, config, context, receipts)
@@ -576,6 +580,6 @@ export function create(soc: Soc) {
     },
     artifacts: faultReportArtifacts,
   }
-  Object.assign(workflow.components, offlineEvidenceLoop(workflow.components,reassess))
+  Object.assign(workflow.components, offlineEvidenceLoop(workflow.components,reassess,store))
   return workflow
 }

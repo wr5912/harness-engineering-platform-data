@@ -132,6 +132,26 @@
         "flowDigest": "141a9957c48ee236aecb458a5bc08280380fade815c0a61ed173a99fb7cfe75d"
       },
       "implementationDigest": "e2b1c33845b22909d64776f54f8118b0cadb82a717ca4b06fa9ae9ea50ae77b8"
+    },
+    {
+      "versionId": "989a086c9e9f63d325990325df42511b91d702c04d24bf12fad6e2e44744f4fb",
+      "publishedAt": "2026-12-30T03:53:11.581Z",
+      "config": {
+        "toolName": "inspection_reachability",
+        "title": "可达性检查",
+        "description": "按SOC启用规则、实际分层与冻结资产匹配互联对象并读取路径ACL；完整无匹配为无适用检查对，真实失败和证据缺失独立保留。",
+        "connectionId": "platform-compositions",
+        "implementation": "5f54015616fea5c6542a70c601a9cb3de3106db479ffadff41762dbd5240a603",
+        "workflow": "inspection-reachability",
+        "connections": {
+          "master": "ai-soc-master",
+          "graph": "ai-soc-graph"
+        },
+        "kind": "workflow",
+        "engine": "lfx",
+        "flowDigest": "38a794e02d083a7d6b231fa4a7a1228f5d07b3fba54b7de349873cf36d20b807"
+      },
+      "implementationDigest": "5f54015616fea5c6542a70c601a9cb3de3106db479ffadff41762dbd5240a603"
     }
   ],
   "published": {
@@ -139,7 +159,7 @@
     "title": "可达性检查",
     "description": "按SOC启用规则、实际分层与冻结资产匹配互联对象并读取路径ACL；完整无匹配为无适用检查对，真实失败和证据缺失独立保留。",
     "connectionId": "platform-compositions",
-    "implementation": "e2b1c33845b22909d64776f54f8118b0cadb82a717ca4b06fa9ae9ea50ae77b8",
+    "implementation": "5f54015616fea5c6542a70c601a9cb3de3106db479ffadff41762dbd5240a603",
     "workflow": "inspection-reachability",
     "connections": {
       "master": "ai-soc-master",
@@ -147,8 +167,8 @@
     },
     "kind": "workflow",
     "engine": "lfx",
-    "flowDigest": "141a9957c48ee236aecb458a5bc08280380fade815c0a61ed173a99fb7cfe75d",
-    "publishedAt": "2026-11-10T11:49:26.688Z"
+    "flowDigest": "38a794e02d083a7d6b231fa4a7a1228f5d07b3fba54b7de349873cf36d20b807",
+    "publishedAt": "2026-12-30T03:53:11.581Z"
   },
-  "publishedVersionId": "f01d952b24d7125d801379765f06a0cb34ee88243fbea4ed184a241575161886"
+  "publishedVersionId": "989a086c9e9f63d325990325df42511b91d702c04d24bf12fad6e2e44744f4fb"
 }

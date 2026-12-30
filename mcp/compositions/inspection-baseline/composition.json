@@ -152,6 +152,26 @@
         "flowDigest": "2b2fc0fc3ac1779167cc1e693ffe099533d9ce7b4ad312896f438bfe6af8f3bd"
       },
       "implementationDigest": "0cd2620edc7abfcd2f7552f2e0f09fce618ba5e1393261c6f8a4611081828011"
+    },
+    {
+      "versionId": "788b3dff12df097b22b6a59d35e92201b48e75383c99517452f9e41a840f00cd",
+      "publishedAt": "2026-12-30T03:53:05.185Z",
+      "config": {
+        "toolName": "inspection_baseline",
+        "title": "基线检查",
+        "description": "按SOC原子状态检查：未绑定模板和未采集数据为明确业务结论，不作为通过，也不单凭unknown认定未完成；失败独立保留。",
+        "connectionId": "platform-compositions",
+        "implementation": "aa37daa4391a65f1fc5cd213b609298f1e4283a3aa412aeb92c9211434f1087b",
+        "workflow": "inspection-baseline",
+        "connections": {
+          "master": "ai-soc-master",
+          "ingest": "ai-soc-ingest"
+        },
+        "kind": "workflow",
+        "engine": "lfx",
+        "flowDigest": "929de367774743a67c45052f6a7b228be93c058331609375252bcb429fd3768e"
+      },
+      "implementationDigest": "aa37daa4391a65f1fc5cd213b609298f1e4283a3aa412aeb92c9211434f1087b"
     }
   ],
   "published": {
@@ -159,7 +179,7 @@
     "title": "基线检查",
     "description": "按SOC原子状态检查：未绑定模板和未采集数据为明确业务结论，不作为通过，也不单凭unknown认定未完成；失败独立保留。",
     "connectionId": "platform-compositions",
-    "implementation": "0cd2620edc7abfcd2f7552f2e0f09fce618ba5e1393261c6f8a4611081828011",
+    "implementation": "aa37daa4391a65f1fc5cd213b609298f1e4283a3aa412aeb92c9211434f1087b",
     "workflow": "inspection-baseline",
     "connections": {
       "master": "ai-soc-master",
@@ -167,8 +187,8 @@
     },
     "kind": "workflow",
     "engine": "lfx",
-    "flowDigest": "2b2fc0fc3ac1779167cc1e693ffe099533d9ce7b4ad312896f438bfe6af8f3bd",
-    "publishedAt": "2026-11-10T11:50:29.096Z"
+    "flowDigest": "929de367774743a67c45052f6a7b228be93c058331609375252bcb429fd3768e",
+    "publishedAt": "2026-12-30T03:53:05.185Z"
   },
-  "publishedVersionId": "e4dd7c70914257a879a856491fbcade4deb9aa5ee1bbdcde7cc9bd517e0306d3"
+  "publishedVersionId": "788b3dff12df097b22b6a59d35e92201b48e75383c99517452f9e41a840f00cd"
 }
