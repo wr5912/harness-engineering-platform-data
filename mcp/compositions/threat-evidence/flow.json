@@ -58,6 +58,37 @@
         "validation": "@mcp/shared/threat-judgement/validation.py",
         "references": "@mcp/shared/threat-judgement/references.py"
       },
+      "operations": {
+        "correlate": [
+          "create_incident_judgement_claim",
+          "get_correlate_incident_judge_pending",
+          "get_correlate_incident_by_incident_id",
+          "get_correlate_reasoning_rules_by_rule_id",
+          "get_correlate_threat_intel",
+          "get_correlate_intel_check"
+        ],
+        "detect": [
+          "get_detect_alert_by_alert_id",
+          "list_detect_whitelist"
+        ],
+        "event": [
+          "search_event"
+        ],
+        "master": [
+          "get_soc_asset_by_asset_id",
+          "get_soc_asset_importance",
+          "get_soc_asset_biz_systems"
+        ],
+        "ingest": [
+          "get_ingest_devices_by_asset_by_asset_id"
+        ],
+        "graph": [
+          "get_graph_enrich_topology_by_asset_id",
+          "get_graph_identity_asset_accounts",
+          "get_graph_lm_login_sequence",
+          "get_graph_flow_host_pair_ports"
+        ]
+      },
       "hooks": {
         "prepare": "soc.prepare"
       }

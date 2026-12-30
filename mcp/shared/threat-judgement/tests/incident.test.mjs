@@ -184,7 +184,11 @@ test('LFX 按同案快照提交失败状态，业务 Worker 不可用时仍只�
   })
   process.env.HEP_PYTHON = '/nonexistent/threat-worker'
   for (const lostWrite of [false, true]) {
-    const { soc, calls } = fixture({ lostWrite })
+    const { soc, calls } = fixture({ lostWrite, catalog(entries, source) {
+      assert.equal(source, 'ai-soc-correlate')
+      for (const entry of entries) if (entry.name === FAIL) entry.inputSchema.properties.traceId = { type: 'string' }
+      return entries
+    } })
     const execute = publishedRunner(soc)
     const run_id = `run-${randomUUID()}`
     const algorithm = lostWrite ? '44ed0143ab6cd2259e966426c19a1823b76efa5ff787f342b9ee49ed13a9e26e' : nativeEvidenceAlgorithm

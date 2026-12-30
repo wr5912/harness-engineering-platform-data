@@ -1900,6 +1900,12 @@
       "resources": {
         "report_style": "@mcp/shared/threat-judgement/report.css"
       },
+      "operations": {
+        "correlate": [
+          "update_incident_judgement_result",
+          "create_correlate_incident_judgement_fail"
+        ]
+      },
       "hooks": {
         "prepare": "soc.prepare"
       }

@@ -175,6 +175,13 @@ def permitted(entry, binding):
         return False
     if name == PENDING:
         return True
+    if name in (UPDATE, FAIL):
+        provided = ({"runId", "route", "llmInvoked", "verdict", "validationStatus", "summary", "reportHtml",
+                     "resultJson", "schemaVersion", "agentName"} if name == UPDATE
+                    else {"runId", "errorType", "error", "resultJson", "agentName"})
+        needed = properties["body"].get("required", [])
+        return (not entry.get("uri") and not entry.get("uriTemplate") and isinstance(needed, list)
+                and all(isinstance(key, str) and key in provided for key in needed))
     return (not entry.get("uri") and not entry.get("uriTemplate") and set(properties) == set(fields)
             and len(required) == len(fields) and set(required) == set(fields))
 
@@ -182,14 +189,18 @@ def permitted(entry, binding):
 async def prepare(value, config, context):
     allow, fingerprints = [], {}
     expected = context["connection_fingerprints"]
+    submit = "outcome" in value
     for alias in ALIASES:
         source = connection(config, alias)
         if not expected.get(source):
             raise ValueError(f"缺少已登记的研判来源指纹：{alias}")
         bindings = [binding for binding in BINDINGS
-                    if binding[0] == alias and (binding[2] != PENDING or value.get("next_pending") is True)]
-        spec = await source_catalog(source, [binding[2] for binding in bindings])
+                    if binding[0] == alias and (binding[2] in (UPDATE, FAIL)) == submit
+                    and (binding[2] != PENDING or value.get("next_pending") is True)]
         fingerprints[source] = expected[source]
+        if not bindings:
+            continue
+        spec = await source_catalog(source, [binding[2] for binding in bindings])
         for binding in bindings:
             name, fields = binding[2], binding[4]
             rows = [entry for entry in spec if object_value(entry).get("name") == name]
