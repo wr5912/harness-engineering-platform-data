@@ -1,6 +1,5 @@
-import { createHash } from 'node:crypto'
 import { realpathSync } from 'node:fs'
-import { access, mkdir, readFile, readdir, symlink, writeFile } from 'node:fs/promises'
+import { access, mkdir, readFile, symlink, writeFile } from 'node:fs/promises'
 import { createRequire, isBuiltin } from 'node:module'
 import { dirname, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -52,25 +51,6 @@ const sourceRoots = { program: programRoot, 'data/mcp/extensions/security-operat
 const sourceTreeDigestFile = programModuleFile('hep-context', '@harness-engineering-platform/hep-context/source-tree-digest')
 const { sourceTreeDigest } = await import(pathToFileURL(sourceTreeDigestFile).href)
 const { readCompositions } = await import(join(programRoot, 'packages/host/hep-mcp/contracts/composition-catalog.ts'))
-async function digest(paths) {
-  const hash = createHash('sha256')
-  async function visit(path, name) {
-    const entries = await readdir(path, { withFileTypes: true }).catch(error => error.code === 'ENOTDIR' ? null : Promise.reject(error))
-    if (!entries) { hash.update(name).update('\0').update(await readFile(path)); return }
-    for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name))) await visit(join(path, entry.name), `${name}/${entry.name}`)
-  }
-  for (const path of paths) {
-    const fixed = fixedSources.get(path)
-    if (fixed) {
-      await visit(path, fixed)
-      continue
-    }
-    const origin = Object.entries(sourceRoots).find(([, root]) => path.startsWith(root + sep))
-    if (!origin) throw new Error('扩展实现来源不在登记的程序或数据目录中')
-    await visit(path, `${origin[0]}/${relative(origin[1], path)}`)
-  }
-  return hash.digest('hex')
-}
 const { catalog } = readCompositions(join(data, 'compositions.json'))
 const { compositionProvider } = JSON.parse(await readFile(join(directory, 'package.json'), 'utf8'))
 const socSource = join(directory, 'src/soc.ts')
@@ -102,26 +82,12 @@ const frameworkInputs = ['packages/tooling/hep-deploy/platform-support/plugin/pn
 const compositionContracts = ['composition-catalog.ts', 'composition-config.ts', 'composition-contract.ts',
   'composition-definition.ts', 'composition-queries.ts', 'composition-runtime.ts', 'connections.ts', 'json-canonical.ts']
   .map(file => join(programRoot, 'packages/host/hep-mcp/contracts', file))
-const sourceDigest = await digest([
-  ...fixedSources.keys(),
-  businessModuleFile,
-  join(directory, 'src'),
-  ...ids.map(id => join(data, `compositions/${id}/src`)),
-  fileURLToPath(import.meta.url),
-  ...workflowCompilerInputs,
-  join(directory, 'package.json'),
-  ...frameworkInputs.map(path => join(programRoot, path)),
-  ...compositionContracts,
-  join(programRoot, 'packages/host/hep-evaluation/contracts/model-attempt.ts'),
-])
-const output = join(assetRoot, '.hep/state/mcp/build-cache', sourceDigest)
-const pluginFile = join(output, 'plugin.js')
-const define = { __MCP_BUILD_DIGEST__: JSON.stringify(sourceDigest), __WORKFLOW_DIGESTS__: JSON.stringify(workflowDigests),
+const define = { __WORKFLOW_DIGESTS__: JSON.stringify(workflowDigests),
   __COMPOSITION_PROVIDER__: JSON.stringify(compositionProvider) }
-const compiled = await build({ absWorkingDir: programRoot, entryPoints: [join(directory, 'src/index.ts')], outfile: pluginFile,
+const compiled = await build({ absWorkingDir: programRoot, entryPoints: [join(directory, 'src/index.ts')], outfile: 'plugin.js',
   bundle: true, write: false, metafile: true, platform: 'node', target: 'node24', format: 'esm', packages: 'external', logLevel: 'silent',
   alias: { ...aliases, ...Object.fromEntries(extensionLeaves.map(({ specifier, file }) => [specifier, file])) },
-  define,
+  define, external: [...unresolved.keys()],
   plugins: [{ name: 'mcp-contract', setup(builder) {
     builder.onResolve({ filter: /^@mcp\/workflows$/ }, () => ({ path: 'workflows', namespace: 'registered-workflows' }))
     builder.onLoad({ filter: /.*/, namespace: 'registered-workflows' }, () => ({ contents:
@@ -129,6 +95,7 @@ const compiled = await build({ absWorkingDir: programRoot, entryPoints: [join(di
       + `\nexport default {${ids.map((id, index) => `${JSON.stringify(id)}:workflow${index}`).join(',')}}`, resolveDir: directory }))
   } }],
 })
+assertReportModuleImports(compiled.metafile, unresolved)
 const compiledInputs = new Map(Object.entries(compiled.metafile.inputs).map(([path, input]) => [resolve(programRoot, path), input]))
 const platformManifest = programRequire('./package.json')
 const platformDependencies = new Set(['dependencies', 'optionalDependencies', 'peerDependencies', 'devDependencies']
@@ -145,8 +112,21 @@ for (const { file, label } of extensionLeaves) {
     throw new Error(`${label}业务模块必须为无依赖的固定导出`)
   }
 }
+const sourceDigest = sourceTreeDigest({ ...sourceRoots, ...fixedRoots }, [
+  ...[...fixedSources.keys()].filter(path => compiledInputs.has(path)),
+  businessModuleFile,
+  join(directory, 'src'),
+  ...ids.map(id => join(data, `compositions/${id}/src`)),
+  fileURLToPath(import.meta.url),
+  ...workflowCompilerInputs,
+  join(directory, 'package.json'),
+  ...frameworkInputs.map(path => join(programRoot, path)),
+  ...compositionContracts,
+  join(programRoot, 'packages/host/hep-evaluation/contracts/model-attempt.ts'),
+])
+const output = join(assetRoot, '.hep/state/mcp/build-cache', sourceDigest)
 await mkdir(output, { recursive: true })
-await writeFile(pluginFile, compiled.outputFiles[0].contents)
+await writeFile(join(output, 'plugin.js'), `const __MCP_BUILD_DIGEST__ = ${JSON.stringify(sourceDigest)};\n${compiled.outputFiles[0].text}`)
 const { name, version } = JSON.parse(await readFile(join(directory, 'package.json'), 'utf8'))
 await writeFile(join(output, 'package.json'), JSON.stringify({ type: 'module', name, version }))
 try { await symlink(join(programRoot, 'packages/tooling/hep-deploy/platform-support/plugin/node_modules'), join(output, 'node_modules'), 'dir') } catch (error) { if (error.code !== 'EEXIST') throw error }

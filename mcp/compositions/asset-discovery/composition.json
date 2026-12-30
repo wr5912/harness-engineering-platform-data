@@ -1,40 +1,12 @@
 {
   "id": "asset-discovery",
-  "versions": [
-    {
-      "versionId": "e74ec9da4a6fd9c92d8f8667755f8467c5f2628457e620ae10f8a79b771a14c0",
-      "publishedAt": "2026-12-18T11:07:14.353Z",
-      "config": {
-        "toolName": "discover_assets",
-        "title": "资产发现",
-        "description": "按给定范围编排 SOC 资产发现，生成原生 Run 和发现产物。",
-        "connectionId": "platform-compositions",
-        "readonly": false,
-        "implementation": "db0924693c369d93159dac1de7a9b53ac1d9a269ad76051a65f0174200be63e1",
-        "workflow": "asset-discovery",
-        "connections": {
-          "master": "ai-soc-master"
-        },
-        "provider": {
-          "namespace": "security-operations",
-          "id": "security-operations-compositions",
-          "version": "sha256:fdf471cecb4566dba700ac2b7d8f5bcf1515afd20240296594ad0b6aee7477c4",
-          "sourceDigest": "fdf471cecb4566dba700ac2b7d8f5bcf1515afd20240296594ad0b6aee7477c4"
-        },
-        "kind": "workflow",
-        "engine": "lfx",
-        "flowDigest": "ac57e617ade3ac786868fd8a8aa70de782b25c4be98a15fd9bf89e3db6943cb9"
-      },
-      "implementationDigest": "db0924693c369d93159dac1de7a9b53ac1d9a269ad76051a65f0174200be63e1"
-    }
-  ],
   "published": {
     "toolName": "discover_assets",
     "title": "资产发现",
     "description": "按给定范围编排 SOC 资产发现，生成原生 Run 和发现产物。",
     "connectionId": "platform-compositions",
     "readonly": false,
-    "implementation": "db0924693c369d93159dac1de7a9b53ac1d9a269ad76051a65f0174200be63e1",
+    "implementation": "e4f543b07eda9a1a6aff053f2d2f30cb86ee42f468045e2f0534943587f9214a",
     "workflow": "asset-discovery",
     "connections": {
       "master": "ai-soc-master"
@@ -42,13 +14,41 @@
     "provider": {
       "namespace": "security-operations",
       "id": "security-operations-compositions",
-      "version": "sha256:fdf471cecb4566dba700ac2b7d8f5bcf1515afd20240296594ad0b6aee7477c4",
-      "sourceDigest": "fdf471cecb4566dba700ac2b7d8f5bcf1515afd20240296594ad0b6aee7477c4"
+      "version": "sha256:9c6c585ff640f92a05e364db805e1d9a73d42a8669688277e392ca18a7d82b39",
+      "sourceDigest": "9c6c585ff640f92a05e364db805e1d9a73d42a8669688277e392ca18a7d82b39"
     },
     "kind": "workflow",
     "engine": "lfx",
     "flowDigest": "ac57e617ade3ac786868fd8a8aa70de782b25c4be98a15fd9bf89e3db6943cb9",
-    "publishedAt": "2026-12-18T11:07:14.353Z"
+    "publishedAt": "2026-12-30T00:22:23.773Z"
   },
-  "publishedVersionId": "e74ec9da4a6fd9c92d8f8667755f8467c5f2628457e620ae10f8a79b771a14c0"
+  "publishedVersionId": "5d4ad5a1383e59b16a7cd1a0a3117e43cf62d5e12069970e3b472384cf03c3a5",
+  "versions": [
+    {
+      "versionId": "5d4ad5a1383e59b16a7cd1a0a3117e43cf62d5e12069970e3b472384cf03c3a5",
+      "publishedAt": "2026-12-30T00:22:23.773Z",
+      "config": {
+        "toolName": "discover_assets",
+        "title": "资产发现",
+        "description": "按给定范围编排 SOC 资产发现，生成原生 Run 和发现产物。",
+        "connectionId": "platform-compositions",
+        "readonly": false,
+        "implementation": "e4f543b07eda9a1a6aff053f2d2f30cb86ee42f468045e2f0534943587f9214a",
+        "workflow": "asset-discovery",
+        "connections": {
+          "master": "ai-soc-master"
+        },
+        "provider": {
+          "namespace": "security-operations",
+          "id": "security-operations-compositions",
+          "version": "sha256:9c6c585ff640f92a05e364db805e1d9a73d42a8669688277e392ca18a7d82b39",
+          "sourceDigest": "9c6c585ff640f92a05e364db805e1d9a73d42a8669688277e392ca18a7d82b39"
+        },
+        "kind": "workflow",
+        "engine": "lfx",
+        "flowDigest": "ac57e617ade3ac786868fd8a8aa70de782b25c4be98a15fd9bf89e3db6943cb9"
+      },
+      "implementationDigest": "e4f543b07eda9a1a6aff053f2d2f30cb86ee42f468045e2f0534943587f9214a"
+    }
+  ]
 }

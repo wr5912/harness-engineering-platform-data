@@ -3,7 +3,7 @@
 测试入口覆盖扩展、编排与业务报告。组合专属用例见[公共测试](../../../tests/README.md)。
 
 - [构建与巡检回归](test.mjs)
-- [策略与应急流程及恢复回归](policy-response.test.mjs)
+- [应急流程及恢复回归](emergency-response.test.mjs)
 - [巡检运维报告模型](https://github.com/wr5912/business-agents/blob/main/agents/security-operations-expert/dsh-home/profiles/web/harness-bundle/plugins/inspection-report-card/test/inspection-operations.offline.test.mjs)
 - [同源聊天与HTML产物合同](https://github.com/wr5912/business-agents/blob/main/agents/security-operations-expert/dsh-home/profiles/web/harness-bundle/plugins/inspection-report-card/test/inspection-chat-artifact.offline.test.mjs)
 

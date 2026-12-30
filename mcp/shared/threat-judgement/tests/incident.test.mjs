@@ -123,7 +123,12 @@ test('LFX 待研判选案仅跳过已明确冲突的认领，歧义回执停止�
   const row = incidentId => ({ incidentId, queueMode: 'ENFORCE', queueState: 'ELIGIBLE' })
   const queue = resource({ rows: [row(FIRST), row(SECOND)], total: 2 })
   let reads = 0
-  const confirmed = fixture({ queue: () => ++reads === 1 ? queue : resource({ rows: [row(THIRD), row(SECOND)], total: 2 }), conflict: FIRST })
+  const confirmed = fixture({
+    queue: () => ++reads === 1 ? queue : resource({ rows: [row(THIRD), row(SECOND)], total: 2 }),
+    conflict: FIRST,
+    catalog: entries => [...entries, ...entries.filter(entry => entry.name === PENDING)
+      .map(entry => ({ ...entry, uriTemplate: entry.httpOperation.path + '{?pageNum,pageSize,previewPriority}' }))],
+  })
   const completed = await publishedRunner(confirmed.soc)('threat-evidence', { next_pending: true })
   assert.equal(completed.result.incident_id, THIRD)
   assert.equal(completed.result.status, 'fast')
