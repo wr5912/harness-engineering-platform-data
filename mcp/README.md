@@ -1,7 +1,7 @@
 # MCP 管理
 
 - [当前编排与发布合同](compositions/README.md) · [设计及接口](docs/README.md) · [离线校验](tests/README.md)
-- [排故模板](shared/fault-report-v3/README.md) · [巡检与排故报告](shared/security-report-acceptance/README.md)
+- [巡检与排故模板](shared/fault-report-v3/README.md)
 - [安全运营扩展](extensions/security-operations/workflow-imports.json) · [扩展回归](extensions/security-operations/tests/README.md)
 
 ## 登记与授权

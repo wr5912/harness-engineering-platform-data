@@ -2,10 +2,11 @@ import assert from 'node:assert/strict'
 import { execFileSync, spawnSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import test from 'node:test'
 import { validate } from '../validate-sources.mts'
+import { syncReportTemplates } from '../sync-report-templates.mjs'
 
 const entry = fileURLToPath(new URL('../validate-sources.mts', import.meta.url))
 const put = (path, value) => writeFileSync(path, JSON.stringify(value))
@@ -79,4 +80,27 @@ test('实际 CLI 保留通过和失败回执，核对固定业务来源和工作
   const malformed = run(data, business)
   assert.equal(malformed.status, 1, malformed.stderr)
   assert.deepEqual(JSON.parse(malformed.stdout), { valid: false, errors: ['business manifest YAML 无效'] })
+})
+
+test('模板字节相同时也按当前交付的业务提交核对报告来源', t => {
+  const { data, business, git } = fixture(t)
+  for (const [asset, html] of [
+    ['security-inspection/assets/security-inspection.html', '<script id="inspection-data" type="application/json">__SECURITY_INSPECTION_DATA__</script>'],
+    ['fault-analysis/assets/fault-diagnosis.html', '<script data-fault-renderer>1</script><script data-fault-runtime>2</script>'],
+  ]) {
+    const path = join(business, 'agents/security-operations-expert/dsh-home/skills', asset)
+    mkdirSync(dirname(path), { recursive: true })
+    writeFileSync(path, html)
+  }
+  for (const domain of ['inspection', 'diagnostic']) mkdirSync(join(data, 'mcp/shared', domain), { recursive: true })
+  git('add', '.')
+  git('commit', '-m', '原生报告模板')
+  const original = git('rev-parse', 'HEAD')
+  const before = syncReportTemplates(data, business, original, '--write')
+  git('commit', '--allow-empty', '-m', '模板不变的业务提交')
+  const current = git('rev-parse', 'HEAD')
+  assert.throws(() => syncReportTemplates(data, business, current), /报告模板投影与同批业务提交不一致/u)
+  assert.deepEqual(syncReportTemplates(data, business, original), before)
+  assert.deepEqual(syncReportTemplates(data, business, current, '--write'), { ...before, commit: current })
+  assert.equal(syncReportTemplates(data, business, current).commit, current)
 })

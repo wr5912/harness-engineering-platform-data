@@ -30,10 +30,7 @@ const nativeRoot = join(directory, 'native'), catalog = { schema_version: '1.0',
 await mkdir(join(nativeRoot, 'mcp/compositions'), { recursive: true })
 await cp(join(assets, 'workspace.json'), join(nativeRoot, 'workspace.json'))
 const sharedRoot = 'mcp/shared'
-await mkdir(join(nativeRoot, sharedRoot, 'security-report-acceptance'), { recursive: true })
 await cp(join(assets, sharedRoot, 'inspection'), join(nativeRoot, sharedRoot, 'inspection'), { recursive: true })
-const template = join(sharedRoot, 'security-report-acceptance', 'inspection-template.generated.json')
-await cp(join(assets, template), join(nativeRoot, template))
 for (const id of ids) {
   const identity = 'inspection-' + id, target = join(nativeRoot, 'mcp/compositions', identity)
   await cp(join(root, 'compositions', identity), target, { recursive: true, filter: path => basename(path) !== 'versions' })

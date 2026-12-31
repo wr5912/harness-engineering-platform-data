@@ -4,7 +4,6 @@ import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { faultReportScratch } from './scratch.mjs'
 
 const [mode, ...args] = process.argv.slice(2)
 const commitFlag = args.indexOf('--business-commit')
