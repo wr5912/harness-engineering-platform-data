@@ -149,18 +149,19 @@ def rule_cards(rows):
     return "".join(field("规则层级", row["rule_level"]) + field("优化建议", row["suggestion"]) + field("影响范围", row["impact_scope"]) for row in rows)
 
 
-def full_view(raw):
-    secondary = raw["secondary_findings"]
+def full_view(raw, sources):
     stage = raw["attack_chain_speculation"].get("current_stage")
     labels = (("攻击阶段", raw.get("attack_stage")), ("攻击技术", raw.get("technique")), ("技术名称", raw.get("technique_name")))
     details = "".join(field(label, value if isinstance(value, str) and value.strip() else "无") for label, value in labels)
     primary = raw["primary_claim"]
-    finding = secondary["type"] if secondary is not None else "无"
+    findings = [[row["type"], row["nature"], row["description"],
+                 "\n".join(f'{sources[ref["source"]]} · {ref["field"]}' for ref in row["evidence"])] for row in raw["findings"]]
     facts = [[row["id"], row["fact"], row["source"]] for row in raw["verified_facts"]]
     claims = [[row["claim"], row["result"], row["weight"]] for row in raw["key_claims"]]
     counter = [[row[key] for key in ("claim", "fact", "source", "field", "value")] for row in raw["counter_evidence"]]
     return (heading("核心判断") + field("原始主张", primary["type"]) + field("主张判断", primary["result"])
-            + field("其他攻击发现", finding) + details + heading("攻击链分析") + (field("当前阶段", stage) if present(stage) else "") + chain_view(raw)
+            + details + heading("攻击与异常行为发现") + table(("类型", "性质", "观察与依据", "证据"), findings)
+            + heading("攻击链分析") + (field("当前阶段", stage) if present(stage) else "") + chain_view(raw)
             + heading("已观察事实") + table(("事实 ID", "事实描述", "来源"), facts, ("76px", "", "110px"))
             + heading("研判依据与缺口") + table(("主张", "判断", "权重"), claims)
             + field("反向证据", "见下表" if counter else EMPTY)
@@ -188,7 +189,7 @@ def fast_view(run, sources):
 
 def report(run, analyzed_at, sources):
     fast = run["route"] == "fast_classification"
-    content = fast_view(run, sources) if fast else hero(run, analyzed_at) + metrics(run) + full_view(run["result"])
+    content = fast_view(run, sources) if fast else hero(run, analyzed_at) + metrics(run) + full_view(run["result"], sources)
     mode = "快速" if fast else "完整"
     return ('<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">'
             '<meta name="viewport" content="width=device-width,initial-scale=1">'

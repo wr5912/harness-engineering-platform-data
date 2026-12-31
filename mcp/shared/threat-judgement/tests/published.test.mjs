@@ -27,18 +27,20 @@ test('取证和提交的纯 Python 冻结候选共同支持精简研判及单字
   const run_id = 'run-12345678-1234-4234-8234-123456789abc'
   const decision = { verdict: '可疑', primary_result: '证据不足', summary: '待核实目标连接', confidence_score: 0.5 }
   const validate = outcome => validateCompositionValue(submit.contract, 'input', { run_id, outcome })
-  assert.doesNotThrow(() => validate({ kind: 'result_v2', decision }))
-  assert.doesNotThrow(() => validate({ kind: 'repair_v2', failed_run_id: run_id, patch: { actions: [] } }))
-  assert.doesNotThrow(() => validate({ kind: 'repair_v2', failed_run_id: run_id, patch: { decision } }))
-  assert.doesNotThrow(() => validate({ kind: 'repair_v2', failed_run_id: run_id, patch: {
+  assert.doesNotThrow(() => validate({ kind: 'result_v3', decision }))
+  assert.doesNotThrow(() => validate({ kind: 'repair_v3', failed_run_id: run_id, patch: { actions: [] } }))
+  assert.doesNotThrow(() => validate({ kind: 'repair_v3', failed_run_id: run_id, patch: { decision } }))
+  assert.doesNotThrow(() => validate({ kind: 'repair_v3', failed_run_id: run_id, patch: {
     next_steps: [{ technique: 'T1078', technique_name: '有效账户', description: '核查受影响账号是否被继续使用' }],
   } }))
-  assert.throws(() => validate(JSON.stringify({ kind: 'result_v2', decision })))
-  assert.throws(() => validate({ kind: 'result', judgement: decision }))
-  assert.throws(() => validate({ kind: 'repair_v2', failed_run_id: run_id, patch: { actions: [], facts: [] } }))
-  const secondary = { type: '周期性连接', description: '本案记录中的观测', evidence_refs: ['R001'] }
-  assert.doesNotThrow(() => validate({ kind: 'result_v2', decision: { ...decision, secondary } }))
-  assert.throws(() => validate({ kind: 'result_v2', decision: { ...decision, secondary: { ...secondary, evidence_refs: ['R001', 'R001'] } } }))
+  assert.throws(() => validate(JSON.stringify({ kind: 'result_v3', decision })))
+  assert.throws(() => validate({ kind: 'result_v2', decision }))
+  assert.throws(() => validate({ kind: 'repair_v2', failed_run_id: run_id, patch: { actions: [] } }))
+  assert.throws(() => validate({ kind: 'repair_v3', failed_run_id: run_id, patch: { actions: [], facts: [] } }))
+  const finding = { type: '周期性连接', nature: '可疑异常', description: '本案记录中的观测', evidence_refs: ['R001'] }
+  assert.doesNotThrow(() => validate({ kind: 'result_v3', decision: { ...decision, findings: [finding] } }))
+  assert.throws(() => validate({ kind: 'result_v3', decision: { ...decision, secondary: finding } }))
+  assert.throws(() => validate({ kind: 'result_v3', decision: { ...decision, findings: [{ ...finding, evidence_refs: ['R001', 'R001'] }] } }))
 
   for (const { bundle } of [prepare, submit]) {
     assert.equal(bundle.schemaVersion, 2)

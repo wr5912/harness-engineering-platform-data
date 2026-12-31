@@ -96,9 +96,12 @@ def full(run, analyzed_at=None):
     raw = run["result"]
     chain = raw["attack_chain_speculation"]
     sections = [
-        ("主张与结论", ("研判目标", "主张结论", "置信度", "攻击阶段", "技术", "次要发现"),
+        ("主张与结论", ("研判目标", "主张结论", "置信度", "攻击阶段", "技术"),
          [[raw["primary_claim"]["type"], raw["primary_claim"]["result"], raw["confidence_score"], raw.get("attack_stage"),
-           " ".join(filter(None, (raw.get("technique"), raw.get("technique_name")))), (raw["secondary_findings"] or {}).get("type", "无")]]),
+           " ".join(filter(None, (raw.get("technique"), raw.get("technique_name"))))]]),
+        ("攻击与异常行为发现", ("类型", "性质", "观察与依据", "证据"),
+         [[row["type"], row["nature"], row["description"],
+           "、".join(f'{SOURCE_NAMES[ref["source"]]} · {ref["field"]}' for ref in row["evidence"])] for row in raw["findings"]]),
         ("已验证事实", ("编号", "事实", "来源"), [[row["id"], row["fact"], SOURCE_NAMES[row["source"]]] for row in raw["verified_facts"]]),
         ("已观察路径", ("事实编号", "描述"), [["、".join(row["fact_refs"]), row["description"]] for row in chain["observed_path"]]),
         ("可能后续行为", ("技术", "名称", "推测"), [[row[key] for key in ("technique", "technique_name", "description")] for row in chain["possible_next_steps"]]),
@@ -111,6 +114,7 @@ def full(run, analyzed_at=None):
                                                 for row in raw["rule_optimization_suggestions"]]),
     ]
     keys = ("reasoning_summary", "verified_facts", "primary_claim", "confidence_score", "attack_stage", "technique", "technique_name",
-            "secondary_findings", "uncertainty_notes", "rule_optimization_suggestions", "recommended_actions", "counter_evidence", "attack_chain_speculation")
+            "uncertainty_notes", "rule_optimization_suggestions", "recommended_actions", "counter_evidence", "attack_chain_speculation")
     summary = {**{key: raw[key] for key in keys if key in raw}, "key_claims": [{"claim": row["claim"], "result": row["result"]} for row in raw["key_claims"]]}
+    summary["findings"] = [{key: row[key] for key in ("type", "nature", "description")} for row in raw["findings"]]
     return create(run, raw["reasoning_summary"], sections, summary, analyzed_at)

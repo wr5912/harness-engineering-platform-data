@@ -27,11 +27,12 @@ async def restored_outcome(value, snapshot):
     refs = business("references")
     run = current_run.get()
     outcome = copy.deepcopy(value["outcome"])
-    if outcome["kind"] == "repair_v2":
+    if outcome["kind"] == "repair_v3":
         artifact = await input_artifact("threat-judgement-submit", refs.REPAIR_ID, outcome["failed_run_id"])
         saved = json.loads(artifact["body"])
         patch = outcome["patch"]
-        if (saved["prepare_run_id"] != value["run_id"] or saved["evidence_sha256"] != snapshot["run"]["input_sha256"]
+        if (saved.get("kind") != "result_v3" or saved["prepare_run_id"] != value["run_id"]
+                or saved["evidence_sha256"] != snapshot["run"]["input_sha256"]
                 or patch.keys() != {saved["field"]}):
             raise ValueError("修正参数必须匹配同案原提交及其校验回执")
 
@@ -59,7 +60,7 @@ async def load_snapshot(value, node):
     snapshot = json.loads(artifact["body"])
     source = records.object_value(snapshot.get("fingerprints"))
     snapshot_run = records.object_value(snapshot.get("run"))
-    if (snapshot.get("contract") != 1 or snapshot.get("algorithm") not in refs.COMPATIBLE
+    if (snapshot.get("contract") != 1 or snapshot.get("algorithm") != refs.ALGORITHM
             or snapshot_run.get("run_id") != value["run_id"] or not snapshot_run.get("judgement_id")
             or any(source.get(soc.connection(run["config"], alias)) != run["shared"]["fingerprints"].get(soc.connection(run["config"], alias))
                    for alias in soc.ALIASES)):
@@ -68,16 +69,6 @@ async def load_snapshot(value, node):
     incident = {**snapshot_run, "phase": "write", "claim_status": "claimed", "writes": set()}
     refs.case_store(incident, snapshot=snapshot, outcome=outcome)
     return await refs.receipt(node, "snapshot_loaded", incident)
-
-
-def describe_invalid(error, outcome):
-    message = str(error) or "请核对本案证据引用"
-    decision = outcome.get("decision") or {}
-    if message.startswith("secondary_findings") and outcome["kind"] == "result_v2" and decision.get("verdict") == "真实告警":
-        message += "。若同案证据能直接支持该发现，请按回执修正，不必删除发现。若证据确实不足，撤回未证实的判断、保留已观察事实，并复核摘要和定性"
-        if decision.get("primary_result") != "支持":
-            message += "；原主张未获支持时，不可仅省略该发现后仍报真实告警"
-    return message
 
 
 async def validate(_value, node):
@@ -97,8 +88,8 @@ async def validate(_value, node):
         else:
             validation = business("validation")
             frozen = validation.verify_frozen(snapshot)
-            judgement, secondary = refs.restore(snapshot, outcome, frozen)
-            result, checked = validation.validate(judgement, frozen, secondary)
+            judgement = refs.restore(snapshot, outcome, frozen)
+            result, checked = validation.validate(judgement, frozen)
             suggestions = validation.suggestions(snapshot, outcome, frozen, result)
             model = current_run.get().get("caller_model") or snapshot["run"].get("model")
             payload = {**snapshot["run"], "status": "completed", "route": "five_source", "model": model,
@@ -107,13 +98,13 @@ async def validate(_value, node):
                 payload["rule_suggestions"] = suggestions
             state["terminal"] = terminal.full(payload)
     except (ValueError, RuntimeError, TypeError, KeyError) as error:
-        return {**await refs.receipt(node, "invalid", incident), "error": describe_invalid(error, outcome)}
+        return {**await refs.receipt(node, "invalid", incident), "error": str(error) or "请核对本案证据引用"}
     return await refs.receipt(node, "write", incident)
 
 
 def repair_field(error):
     patterns = (
-        ("decision", r"^(真实告警需要支持|primary_claim 与|secondary_findings|置信度偏低或取证不全|研判摘要或不确定性)"),
+        ("decision", r"^(primary_claim 与|findings|置信度偏低或取证不全|研判摘要或不确定性)"),
         ("actions", r"^(处置目标编号|recommended_actions)"),
         ("facts", r"^(事实重复引用|verified_facts)"),
         ("path", r"^(已观察路径|observed_path|attack chain contains)"),
@@ -127,10 +118,10 @@ async def finish_invalid(value, node):
     refs = business("references")
     state = refs.case_store()
     outcome, snapshot = state["outcome"], state["snapshot"]
-    field = repair_field(value["error"]) if outcome["kind"] == "result_v2" else None
+    field = repair_field(value["error"]) if outcome["kind"] == "result_v3" else None
     result = {**info(state), "status": "validation_failed", "complete": False, "error": value["error"]}
     if field is not None:
-        saved = {"prepare_run_id": state["incident"]["run_id"], "evidence_sha256": snapshot["run"]["input_sha256"],
+        saved = {"kind": "result_v3", "prepare_run_id": state["incident"]["run_id"], "evidence_sha256": snapshot["run"]["input_sha256"],
                  "field": field, "decision": outcome["decision"]}
         if "suggestions" in outcome:
             saved["suggestions"] = outcome["suggestions"]

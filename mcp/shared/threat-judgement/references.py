@@ -12,21 +12,6 @@ EVIDENCE_SOURCE = "threat-evidence"
 SNAPSHOT_ID = "threat-evidence-snapshot"
 REPAIR_ID = "threat-judgement-repair"
 ALGORITHM = hashlib.sha256(b"threat-evidence/python-v1").hexdigest()
-COMPATIBLE = {
-    ALGORITHM,
-    hashlib.sha256(b"threat-evidence/typescript-v1").hexdigest(),
-    hashlib.sha256(b"threat-evidence/typescript-v2").hexdigest(),
-    "5fd59554f3aa33c3bdb04223ae6ce0f63cc7952e2f8adef1b09579991dfa6168",
-    "1b84c40f966994163dceb4bf8f7939ff7f133003ca5d63204da2073681fcaa32",
-    "63d0ef8adfa2911ea7dad98bbfdd650b458653f325ed075e191d2a5f3015fd38",
-    "403c3920fb3a14e1ad8ad87cf23e1862a6e690b3af28cb409b35a24beae124a6",
-    "44ed0143ab6cd2259e966426c19a1823b76efa5ff787f342b9ee49ed13a9e26e",
-    "f97da874677b89de104f98e0d7a0a35a73914f13549f7a38b2fd745e3f57f629",
-    "22bcdf4acd4c5fc69f75fc39eae60e852a7adb95f4a6cb2d653bef1d1ef3e1bf",
-    "080c16196801d44946380669d4ccc6ece5ea3ddee8dad55910536c5fe1973923",
-    "d217ea4a482a331d13816b4f383bc325c6013fd44d799cd18f9c3554cd493499",
-    "4a441f1d790397f17d503414d271086c5aa5ac4be1e88c15acce2a030d433fcc",
-}
 INCIDENT = re.compile(r"INC-[0-9]{8}-[0-9]{6}")
 RANK = re.compile(r"(?:^|\.)(?:cmdline|command_line|commandLine|image|src_ip|dst_ip|dst_ports?|srcPort|dstPort|pass_count|denied_count|"
                   r"session_id|process_guid|parent_guid|observed_at|action|outcome|result|status)(?:\[[0-9]+\])?$", re.IGNORECASE)
@@ -255,6 +240,37 @@ def limit(result):
     return candidate if fits(candidate) else {**candidate, "soc_read_failures": []}
 
 
+def restore_findings(decision, reference):
+    validation = business("validation")
+    rows = decision.get("findings", [])
+    validation.require(isinstance(rows, list) and len(rows) <= 8, "findings 必须为最多八项的行为发现数组")
+    facts = {fact["ref"] for fact in decision.get("facts", [])}
+    claims = [set(claim["refs"]) for claim in decision.get("claims", [])]
+    findings, seen = [], set()
+    for index, row in enumerate(rows):
+        label = f"findings[{index}]"
+        validation.require(validation.exact(row, ("type", "nature", "description", "evidence_refs")),
+                           f"{label} 只接受类型、性质、说明和本案证据编号")
+        refs = row["evidence_refs"]
+        validation.require(isinstance(refs, list) and 1 <= len(refs) <= 8
+                           and all(isinstance(ref, str) and re.fullmatch(r"R[0-9]{3}", ref) for ref in refs)
+                           and len(set(refs)) == len(refs),
+                           f"{label} 必须引用 1–8 个不同的冻结证据编号")
+        evidence = [reference(ref, label) for ref in refs]
+        validation.require(all(validation.nonempty(item["value"]) and validation.observation_field(item["field"]) for item in evidence),
+                           f"{label} 须引用非空观察证据")
+        validation.require(any(set(refs) <= claim for claim in claims),
+                           f"{label} 的全部证据编号须由同一条 claims[].refs 覆盖")
+        validation.require(any(ref in facts and item["source"] in ("graph", "edr_detail", "threat_intel")
+                               for ref, item in zip(refs, evidence)),
+                           f"{label} 至少一项关联图、终端明细或威胁情报编号须直接引用于 facts")
+        key = (validation.finding_text_key(row["type"]), tuple(sorted(refs)))
+        validation.require(key not in seen, f"{label} 重复引用了同一组编号描述同类行为")
+        seen.add(key)
+        findings.append({**{key: row[key] for key in ("type", "nature", "description")}, "evidence": evidence})
+    return findings
+
+
 def restore(snapshot, outcome, frozen):
     values = frozen["enriched_context"]
     decision = outcome["decision"]
@@ -301,13 +317,6 @@ def restore(snapshot, outcome, frozen):
             for item in decision.get("path", [])]
     support = ([as_fact(ref, "攻击链支持证据") for ref in decision["chain_support_refs"]] if "chain_support_refs" in decision
                else [ref for item in path for ref in item["fact_refs"]])
-    secondary = decision.get("secondary")
-    secondary_refs = secondary.get("evidence_refs", []) if secondary else []
-    if secondary and "evidence_refs" in secondary and (not isinstance(secondary_refs, list) or not 1 <= len(secondary_refs) <= 6
-            or not all(isinstance(ref, str) and re.fullmatch(r"R[0-9]{3}", ref) for ref in secondary_refs)
-            or len(set(secondary_refs)) != len(secondary_refs)):
-        raise ValueError("secondary_findings 的 evidence_refs 必须是 1–6 个不同的冻结证据编号")
-    cited_secondary = [reference(ref, "secondary_findings") for ref in secondary_refs]
     actions = []
     for item in decision.get("actions", []):
         saved = targets.get(item["target_ref"])
@@ -322,10 +331,10 @@ def restore(snapshot, outcome, frozen):
     output = {"unified_event_id": frozen["unified_event_id"], "verdict": decision["verdict"],
               "primary_claim": {"result": decision["primary_result"], "type": frozen["event_snapshot"]["judgement_target"]["claim_type"]},
               "confidence_score": decision["confidence_score"], "reasoning_summary": decision["summary"], "verified_facts": facts,
-              "uncertainty_notes": decision.get("uncertainty"), "secondary_findings": {"type": secondary["type"], "description": secondary["description"]} if secondary else None,
+              "uncertainty_notes": decision.get("uncertainty"), "findings": restore_findings(decision, reference),
               "attack_stage": decision.get("attack_stage"), "technique": decision.get("technique"), "technique_name": decision.get("technique_name"),
               "key_claims": claims, "counter_evidence": counter, "rule_optimization_suggestions": [], "recommended_actions": actions,
               "attack_chain_speculation": {"current_stage": decision.get("chain_stage", decision.get("attack_stage")), "observed_path": path,
                                            "possible_next_steps": decision.get("next_steps", []) if decision["verdict"] == "真实告警" else [],
                                            "supporting_evidence": helper.unique(support)}}
-    return output, cited_secondary
+    return output

@@ -11,7 +11,7 @@ from hep_lfx import business
 
 SOURCES = ("graph", "edr_detail", "asset", "threat_intel", "history")
 VERDICTS = ("误报", "真实告警", "可疑")
-FIELDS = ("unified_event_id verdict primary_claim secondary_findings confidence_score attack_stage technique technique_name "
+FIELDS = ("unified_event_id verdict primary_claim findings confidence_score attack_stage technique technique_name "
           "verified_facts key_claims counter_evidence uncertainty_notes attack_chain_speculation rule_optimization_suggestions "
           "recommended_actions reasoning_summary").split()
 FORBIDDEN = re.compile(r"172\.16\.138\.232|:18060|渗透攻击平台|penetration platform", re.IGNORECASE)
@@ -246,10 +246,8 @@ def normalize_entities(output, evidence):
     for key in ("reasoning_summary", "uncertainty_notes"):
         expand(output, key)
     for name, keys in {"verified_facts": ("fact",), "key_claims": ("claim",), "counter_evidence": ("claim", "fact"),
-                       "recommended_actions": ("action", "reason")}.items():
+                       "recommended_actions": ("action", "reason"), "findings": ("type", "description")}.items():
         expand_rows(output, name, keys)
-    for key in ("type", "description"):
-        expand(helper.object_value(output.get("secondary_findings")), key, f"secondary_findings.{key}")
     chain = helper.object_value(output.get("attack_chain_speculation"))
     expand(chain, "current_stage")
     expand_rows(chain, "observed_path", ("description",))
@@ -298,21 +296,38 @@ def observation_field(path):
     return isinstance(path, str) and not any(DECLARATION_KEYS.fullmatch(part) for part in re.split(r"[.\[\]]+", path))
 
 
-def validate_secondary(secondary, verdict, references, claims, verify):
-    label = "secondary_findings"
-    require(verdict == "真实告警", f"{label} 只适用于真实告警；其他结论请省略该项")
-    require(exact(secondary, ("type", "description")) and all(readable(value) for value in secondary.values()),
-            f"{label} 的类型或说明无效；请写具体行为和判断依据")
-    require(references, f"{label} 缺少直接支持该发现的证据编号；请填写 secondary.evidence_refs")
-    for ref in references:
-        verify(ref, label, ("source", "field", "value"))
-        require(nonempty(ref["value"]) and observation_field(ref["field"]),
-                f"{label} 的引用必须是非空观察证据，不能只引用规则、分类或结论字段")
-    paths = {(ref["source"], ref["field"]) for ref in references}
-    require(any(paths.issubset((ref["source"], ref["field"]) for ref in claim["evidence"]) for claim in claims),
-            f"{label} 的证据未对应同一条支持主张；请在描述该发现的 claims 项中引用这些编号")
-    require(any(ref["source"] in ("graph", "edr_detail", "threat_intel") for ref in references),
-            f"{label} 自身的引用缺少关联图、终端明细或威胁情报证据")
+FINDING_PLACEHOLDERS = {"无", "暂无", "未知", "待确认", "待核实", "不详", "无异常", "异常", "异常行为", "可疑",
+                        "可疑异常", "攻击", "攻击行为", "已确认攻击", "真实告警", "误报", "其他", "na", "null", "undefined"}
+
+
+def finding_text_key(value):
+    if not isinstance(value, str):
+        return ""
+    return "".join(char for char in unicodedata.normalize("NFKC", value).casefold()
+                   if not char.isspace() and not unicodedata.category(char).startswith(("P", "S")))
+
+
+def validate_findings(findings, verdict, verify):
+    require(isinstance(findings, list) and len(findings) <= 8, "findings 结构不符合合同")
+    descriptions = set()
+    confirmed = False
+    for index, row in enumerate(findings):
+        label = f"findings[{index}]"
+        require(exact(row, ("type", "nature", "description", "evidence"))
+                and readable(row["type"]) and len(row["type"]) <= 30 and not re.search(r"[\r\n]|(?:已确认攻击|可疑异常)\s*[:：]", row["type"])
+                and readable(row["description"]) and len(row["description"]) <= 800
+                and row["nature"] in ("已确认攻击", "可疑异常"), f"{label} 类型、说明或行为性质无效")
+        kind, description = finding_text_key(row["type"]), finding_text_key(row["description"])
+        require(kind and description and kind != description and kind not in FINDING_PLACEHOLDERS
+                and description not in FINDING_PLACEHOLDERS and description not in descriptions,
+                f"{label} 须说明具体行为及判断依据")
+        descriptions.add(description)
+        confirmed |= row["nature"] == "已确认攻击"
+        require(isinstance(row["evidence"], list) and 1 <= len(row["evidence"]) <= 8, f"{label} 缺少本案观察证据")
+        for ref in row["evidence"]:
+            verify(ref, label, ("source", "field", "value"))
+    require(not findings if verdict == "误报" else findings and confirmed == (verdict == "真实告警"),
+            "findings 与结论不符：真实告警至少有一项已确认攻击，可疑至少有一项可疑异常，误报留空")
 
 
 def validate_chain(chain, verdict, fact_ids):
@@ -353,12 +368,12 @@ def validate_actions(actions, evidence):
     return warnings
 
 
-def validate(judgement, evidence, secondary_evidence=()):
+def validate(judgement, evidence):
     output = copy.deepcopy(judgement)
     snapshot = evidence["event_snapshot"]
     target = snapshot["judgement_target"]
     require(exact(output, FIELDS), "研判结论字段与合同不符")
-    verdict, score, primary, secondary = (output[key] for key in ("verdict", "confidence_score", "primary_claim", "secondary_findings"))
+    verdict, score, primary = (output[key] for key in ("verdict", "confidence_score", "primary_claim"))
     require(output["unified_event_id"] == evidence["unified_event_id"] and verdict in VERDICTS, "研判事件身份或结论不符")
     require(unit(score) and not FORBIDDEN.search(business("records").compact(output)), "置信度或内容来源不符")
     require(exact(primary, ("type", "result")) and readable(target.get("claim_type")) and primary["type"] == target["claim_type"]
@@ -391,13 +406,11 @@ def validate(judgement, evidence, secondary_evidence=()):
         for ref in claim["evidence"]:
             verify(ref, label, ("source", "field", "value"))
         supporting.extend(claim["evidence"])
-    if secondary is not None:
-        validate_secondary(secondary, verdict, secondary_evidence, claims, verify)
+    validate_findings(output["findings"], verdict, verify)
     if primary["result"] == "支持":
         require(any(primary_behavior(evidence, ref) for ref in supporting), "key_claims 缺少主实体锚点或关联活动段的行为证据")
         require(target.get("claim_family") != "entity_relation" or any(stable_relation(evidence, ref) for ref in supporting),
                 "key_claims 缺少具有稳定依据的实体关系证据")
-    require(verdict != "真实告警" or primary["result"] == "支持" or secondary is not None, "真实告警需要支持的原主张或独立次要发现")
     validate_chain(output["attack_chain_speculation"], verdict, fact_ids)
     require(isinstance(counter, list), "counter_evidence 必须是数组")
     for index, ref in enumerate(counter):
