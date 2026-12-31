@@ -17,7 +17,8 @@ const sample = JSON.parse(`{
     "result": {
       "verdict": "真实告警",
       "primary_claim": { "type": "异常访问", "result": "支持" },
-      "secondary_findings": { "type": "后续活动", "description": "连接仍需核验。" },
+      "findings": [{ "type": "后续活动", "nature": "可疑异常", "description": "连接仍需核验。",
+        "evidence": [{ "source": "graph", "field": "firewall_sessions[0].pass_count", "value": 1 }] }],
       "confidence_score": 0.92,
       "attack_stage": "凭据访问",
       "technique": "T1078",
@@ -89,21 +90,19 @@ const submissions = [
 ]
 const [fullReport, fastReport, missingReport, mixedReport, boundedReport, longReport] = pythonFixture('reports', submissions)
 
-// 摘要来自旧版结果交付使用相同夹具时保存的报告原文。
-for (const [route, terminal, expected] of [
-  ['full', fullReport, '0198f25fcd2db6c307136a9c2463097acfaedacd19c174edc9e7ef3d3d8481c3'],
-  ['fast', fastReport, 'd06154faa403ef56d4a82406e4352b9f86622a23cb78681e1c8f9ec472e0d5a3'],
+for (const [route, terminal] of [
+  ['full', fullReport], ['fast', fastReport],
 ]) {
   test(`${route} 研判 HTML 核对冻结格式与安全交付字段`, () => {
     const run = sample[route]
     const { reportHtml: html, ...body } = terminal.body
-    const baseline = route === 'full' ? html.replace('其他攻击发现：</strong> 后续活动</p>',
-      '其他攻击发现：</strong> 后续活动 · 连接仍需核验。</p>') : html
     if (route === 'full') {
-      assert.match(html, /其他攻击发现：<\/strong> 后续活动<\/p>/u)
-      assert.doesNotMatch(terminal.saved.result.delivery.markdown, /连接仍需核验/u)
+      assert.match(html, /攻击与异常行为发现[\s\S]*后续活动[\s\S]*可疑异常[\s\S]*连接仍需核验。[\s\S]*firewall_sessions\[0\]\.pass_count/u)
+      assert.match(terminal.saved.result.delivery.markdown, /连接仍需核验/u)
+      assert.deepEqual(terminal.saved.result.delivery.summary.findings, [{ type: '后续活动', nature: '可疑异常', description: '连接仍需核验。' }])
+    } else {
+      assert.equal(createHash('sha256').update(html).digest('hex'), 'd06154faa403ef56d4a82406e4352b9f86622a23cb78681e1c8f9ec472e0d5a3')
     }
-    assert.equal(createHash('sha256').update(baseline).digest('hex'), expected)
     assert.equal(terminal.saved.report_html, html)
     assert.deepEqual(body, {
       runId: run.run_id, route: run.route, llmInvoked: run.llm_invoked, verdict: run.result.verdict,
