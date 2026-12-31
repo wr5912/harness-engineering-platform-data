@@ -1,16 +1,18 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-import { readFileSync } from 'node:fs'
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import test from 'node:test'
 import inspection from '../shared/inspection/report-template.json' with { type: 'json' }
 import faultSource from '../shared/diagnostic/fault-report-source.json' with { type: 'json' }
+import { verifyPublishedReportTemplates } from '../shared/fault-report-v3/verify-wiring.mjs'
 
 const data = fileURLToPath(new URL('../..', import.meta.url))
 const program = process.env.HARNESS_PROGRAM_ROOT
 const host = path => import(pathToFileURL(join(program, 'packages/host/hep-mcp', path)).href)
-const { readCompositions } = await host('contracts/composition-catalog.ts')
+const { publishCompositionVersion, readCompositions, writeCompositions } = await host('contracts/composition-catalog.ts')
 const { lfxDigest } = await host('contracts/lfx-bundle-digest.ts')
 const { resolveComposition } = await import(pathToFileURL(join(program, 'tests/support/composition-runtime.mjs')).href)
 const { createCompositionProviderRegistry } = await host('src/composition-providers.ts')
@@ -82,4 +84,31 @@ test('现行排故报告保留完整回执，聊天仅节选回执并拒绝结�
   await assert.rejects(publishedArtifacts('troubleshooting-device-offline', {
     ...result, unified_conclusion: { incidentSummary: '界'.repeat(90_000) },
   }), /排故聊天正文超过 256 KiB/u)
+})
+
+test('投影正确时仍拒绝实际发布包内嵌的另一个报告来源', async t => {
+  const stage = mkdtempSync(join(tmpdir(), 'hep-report-stale-publication-'))
+  t.after(() => rmSync(stage, { recursive: true, force: true }))
+  cpSync(join(data, 'mcp'), join(stage, 'mcp'), { recursive: true, filter: path => !path.includes('/node_modules/') })
+  const { loadDraftLfxBundle, loadLfxBundle, persistLfxBundle } = await host('src/lfx-assets.ts')
+  const catalogFile = join(stage, 'mcp/compositions.json')
+  const { catalog: staged, revision } = readCompositions(catalogFile)
+  const id = 'troubleshooting-business-access'
+  const entry = staged.compositions.find(item => item.id === id)
+  const alternative = 'mcp/shared/diagnostic/stale-fault-source.json'
+  const oldSource = JSON.stringify({ ...faultSource, commit: 'b'.repeat(40) })
+  writeFileSync(join(stage, alternative), oldSource)
+  const flowFile = join(stage, 'mcp/compositions', id, 'flow.json')
+  const flow = JSON.parse(readFileSync(flowFile, 'utf8'))
+  flow.metadata.hep.resources.fault_report_source = '@mcp/shared/diagnostic/stale-fault-source.json'
+  writeFileSync(flowFile, JSON.stringify(flow))
+  const previous = entry.published
+  const candidate = loadDraftLfxBundle(stage, id, previous, staged)
+  const flowDigest = persistLfxBundle(stage, id, candidate, staged)
+  publishCompositionVersion(entry, { ...previous, flowDigest }, previous.implementation)
+  writeCompositions(catalogFile, staged, revision)
+  const current = readCompositions(catalogFile).catalog
+  const published = current.compositions.find(item => item.id === id).published
+  assert.equal(loadLfxBundle(stage, id, published, current).resources.fault_report_source, oldSource)
+  await assert.rejects(verifyPublishedReportTemplates(stage, program, faultSource.commit), /冻结报告资源与同批投影不同：fault_report_source/u)
 })

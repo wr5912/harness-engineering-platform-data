@@ -9,4 +9,4 @@ node mcp/sync-report-templates.mjs <业务Git仓路径> --check <完整业务提
 node mcp/shared/fault-report-v3/verify-wiring.mjs --published --business-commit <完整业务提交>
 ```
 
-模板更新使用 `mcp/sync-report-templates.mjs --write`，随后重新冻结受影响的编排。`verify-wiring.mjs --published` 核对两份排故发布及固定子版本引用。
+模板更新使用 `mcp/sync-report-templates.mjs --write`，随后重新冻结受影响的编排。`verify-wiring.mjs --published` 核对四份发布实际加载的模板资源及排故固定子版本引用。
