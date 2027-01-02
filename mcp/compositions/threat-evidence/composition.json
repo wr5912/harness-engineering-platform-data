@@ -1,45 +1,12 @@
 {
   "id": "threat-evidence",
-  "versions": [
-    {
-      "versionId": "2d84b59c26eaa5c866c2513b2f69a1ebf3eba0f04ff38c04512cf0cc8111d80b",
-      "publishedAt": "2026-12-25T02:37:37.644Z",
-      "config": {
-        "toolName": "prepare_threat_evidence",
-        "title": "准备威胁研判证据",
-        "description": "认领并冻结单个事件的证据，返回同案研判所需的证据编号和处置目标编号。",
-        "connectionId": "platform-compositions",
-        "readonly": false,
-        "implementation": "f8a10c2014b0ac66d2924015f5077b6853c64b7225d03ac65626f8dfc6d08138",
-        "workflow": "threat-evidence",
-        "connections": {
-          "correlate": "ai-soc-correlate",
-          "detect": "ai-soc-detect",
-          "event": "ai-soc-event",
-          "master": "ai-soc-master",
-          "ingest": "ai-soc-ingest",
-          "graph": "ai-soc-graph"
-        },
-        "provider": {
-          "namespace": "security-operations",
-          "id": "security-operations-compositions",
-          "version": "sha256:ff9ca7d7f761e0a09d5729285d8def72071658a8594ec6db0e08ba03e365c836",
-          "sourceDigest": "ff9ca7d7f761e0a09d5729285d8def72071658a8594ec6db0e08ba03e365c836"
-        },
-        "kind": "workflow",
-        "engine": "lfx",
-        "flowDigest": "484b8ac2db45d1a71abd8abc1f7111ce4ec8f5ff4ded49d3ac26e739b047ede0"
-      },
-      "implementationDigest": "f8a10c2014b0ac66d2924015f5077b6853c64b7225d03ac65626f8dfc6d08138"
-    }
-  ],
   "published": {
     "toolName": "prepare_threat_evidence",
     "title": "准备威胁研判证据",
     "description": "认领并冻结单个事件的证据，返回同案研判所需的证据编号和处置目标编号。",
     "connectionId": "platform-compositions",
     "readonly": false,
-    "implementation": "f8a10c2014b0ac66d2924015f5077b6853c64b7225d03ac65626f8dfc6d08138",
+    "implementation": "b5ee9cd6ed9fc92fea30294d95a9fb611db31598dbfec7f95d11b1b686282f31",
     "workflow": "threat-evidence",
     "connections": {
       "correlate": "ai-soc-correlate",
@@ -52,13 +19,46 @@
     "provider": {
       "namespace": "security-operations",
       "id": "security-operations-compositions",
-      "version": "sha256:ff9ca7d7f761e0a09d5729285d8def72071658a8594ec6db0e08ba03e365c836",
-      "sourceDigest": "ff9ca7d7f761e0a09d5729285d8def72071658a8594ec6db0e08ba03e365c836"
+      "version": "sha256:f8f397e5066a204b132f0356a8367ac0b8baa11a8c2ddbd4cbac9d222bcd3a4c",
+      "sourceDigest": "f8f397e5066a204b132f0356a8367ac0b8baa11a8c2ddbd4cbac9d222bcd3a4c"
     },
     "kind": "workflow",
     "engine": "lfx",
-    "flowDigest": "484b8ac2db45d1a71abd8abc1f7111ce4ec8f5ff4ded49d3ac26e739b047ede0",
-    "publishedAt": "2026-12-25T02:37:37.644Z"
+    "flowDigest": "18a665efd01ca8aa08cccd9e29ff5d8fa8a5de51894102f24b6f319183e79a0e",
+    "publishedAt": "2027-01-02T13:21:01.488Z"
   },
-  "publishedVersionId": "2d84b59c26eaa5c866c2513b2f69a1ebf3eba0f04ff38c04512cf0cc8111d80b"
+  "publishedVersionId": "eb09281372567dc67a47f28add526d4f2517dc8118a7af43289f4f2a5307bf55",
+  "versions": [
+    {
+      "versionId": "eb09281372567dc67a47f28add526d4f2517dc8118a7af43289f4f2a5307bf55",
+      "publishedAt": "2027-01-02T13:21:01.488Z",
+      "config": {
+        "toolName": "prepare_threat_evidence",
+        "title": "准备威胁研判证据",
+        "description": "认领并冻结单个事件的证据，返回同案研判所需的证据编号和处置目标编号。",
+        "connectionId": "platform-compositions",
+        "readonly": false,
+        "implementation": "b5ee9cd6ed9fc92fea30294d95a9fb611db31598dbfec7f95d11b1b686282f31",
+        "workflow": "threat-evidence",
+        "connections": {
+          "correlate": "ai-soc-correlate",
+          "detect": "ai-soc-detect",
+          "event": "ai-soc-event",
+          "master": "ai-soc-master",
+          "ingest": "ai-soc-ingest",
+          "graph": "ai-soc-graph"
+        },
+        "provider": {
+          "namespace": "security-operations",
+          "id": "security-operations-compositions",
+          "version": "sha256:f8f397e5066a204b132f0356a8367ac0b8baa11a8c2ddbd4cbac9d222bcd3a4c",
+          "sourceDigest": "f8f397e5066a204b132f0356a8367ac0b8baa11a8c2ddbd4cbac9d222bcd3a4c"
+        },
+        "kind": "workflow",
+        "engine": "lfx",
+        "flowDigest": "18a665efd01ca8aa08cccd9e29ff5d8fa8a5de51894102f24b6f319183e79a0e"
+      },
+      "implementationDigest": "b5ee9cd6ed9fc92fea30294d95a9fb611db31598dbfec7f95d11b1b686282f31"
+    }
+  ]
 }

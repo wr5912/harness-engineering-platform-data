@@ -1,56 +1,64 @@
 #!/usr/bin/env node
 import assert from 'node:assert/strict'
-import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { faultReportScratch } from './scratch.mjs'
+import { parseArgs } from 'node:util'
+import { syncReportTemplates } from '../../sync-report-templates.mjs'
 
-const [mode, ...args] = process.argv.slice(2)
-const commitFlag = args.indexOf('--business-commit')
-const [, businessCommit] = commitFlag === -1 ? [] : args.splice(commitFlag, 2)
-const [offlineVersion, ...extra] = args
-assert.ok(!extra.length && ['--freeze', '--check', '--published'].includes(mode)
-  && (commitFlag === -1 || /^[a-f0-9]{40}$/u.test(businessCommit ?? ''))
-  && (offlineVersion === undefined || mode !== '--published' && /^[a-f0-9]{64}$/u.test(offlineVersion)),
-'用法：node verify-wiring.mjs --freeze|--check [配套设备离线版本] [--business-commit <完整业务提交>]，或 --published')
-const root = fileURLToPath(new URL('../../../', import.meta.url))
-const host = file => import(pathToFileURL(join(process.env.HARNESS_PROGRAM_ROOT, 'packages/host/hep-mcp', file)))
-const { readCompositions, versionConfig } = await host('contracts/composition-catalog.ts')
-const { lfxDigest } = await host('contracts/lfx-bundle-digest.ts')
-const { loadDraftLfxBundle, loadLfxBundle, persistLfxBundle } = await host('src/lfx-assets.ts')
-const { catalog } = readCompositions(join(root, 'mcp/compositions.json'))
-const offline = catalog.compositions.find(entry => entry.id === 'troubleshooting-device-offline')
-const business = catalog.compositions.find(entry => entry.id === 'troubleshooting-business-access')
-const expectedSource = JSON.parse(readFileSync(new URL('../diagnostic/fault-report-source.json', import.meta.url), 'utf8'))
-const sha = value => createHash('sha256').update(value).digest('hex')
-if (businessCommit) assert.equal(expectedSource.commit, businessCommit)
-const checks = []
-for (const entry of [offline, business]) {
-  const config = mode === '--published' ? entry.published : entry.draft ?? entry.published
-  const bundle = mode === '--published' ? loadLfxBundle(root, entry.id, config, catalog) : loadDraftLfxBundle(root, entry.id, config, catalog)
-  assert.equal(bundle.typescript, undefined)
-  assert.equal(bundle.schemaVersion, 2)
-  assert.equal(bundle.flow.metadata.hep.hooks.artifacts, 'report.artifacts')
-  assert.deepEqual(JSON.parse(bundle.resources.fault_report_source), expectedSource)
-  assert.equal(sha(bundle.resources.fault_report_template), expectedSource.sha256)
-  const renderer = bundle.resources.fault_report_template.match(/<script data-fault-renderer>([\s\S]*?)<\/script>/u)?.[1]
-  assert.ok(renderer)
-  assert.equal(sha(renderer), expectedSource.rendererSha256)
-  const digest = mode === '--freeze' ? persistLfxBundle(root, entry.id, bundle, catalog) : lfxDigest(bundle)
-  if (mode === '--published') assert.equal(digest, config.flowDigest)
-  const result = { id: entry.id, digest, source: expectedSource }
-  if (entry === business) {
-    const dependencies = config.options?.fixedDependencies?.filter(item => item.compositionId === offline.id)
-    assert.equal(dependencies?.length, 1, '业务访问须绑定一个设备离线固定版本')
-    const [{ versionId }] = dependencies
-    const child = versionConfig(catalog, offline.id, versionId)
-    if (mode === '--published' || offlineVersion) {
-      assert.equal(versionId, mode === '--published' ? offline.publishedVersionId : offlineVersion)
-      assert.equal(child.flowDigest, checks[0].digest)
-    }
-    result.fixedOfflineVersion = { versionId, digest: child.flowDigest }
+export async function verifyPublishedReportTemplates(data, program, businessCommit) {
+  const host = file => import(pathToFileURL(join(program, 'packages/host/hep-mcp', file)).href)
+  const [{ readCompositions }, { lfxDependencies, loadLfxBundle }] = await Promise.all([
+    host('contracts/composition-catalog.ts'), host('src/lfx-assets.ts'),
+  ])
+  const { catalog } = readCompositions(join(data, 'mcp/compositions.json'))
+  const source = readFileSync(join(data, 'mcp/shared/diagnostic/fault-report-source.json'), 'utf8')
+  const inspection = readFileSync(join(data, 'mcp/shared/inspection/report-template.json'), 'utf8')
+  const fault = readFileSync(join(data, 'mcp/shared/diagnostic/fault-report.html'), 'utf8')
+  if (businessCommit) {
+    assert.equal(JSON.parse(source).commit, businessCommit)
+    assert.equal(JSON.parse(inspection).source, `business:security-operations-expert@${businessCommit}`)
   }
-  checks.push(result)
+  const inspectionResources = { inspection_template: inspection }
+  const faultResources = { fault_report_source: source, fault_report_template: fault }
+  const releases = [
+    ['inspection-routine', 'routine.artifacts', inspectionResources],
+    ['inspection-deep', 'deep.artifacts', inspectionResources],
+    ['troubleshooting-device-offline', 'report.artifacts', faultResources],
+    ['troubleshooting-business-access', 'report.artifacts', faultResources],
+  ]
+  const checks = []
+  for (const [id, hook, resources] of releases) {
+    const entry = catalog.compositions.find(item => item.id === id)
+    assert.ok(entry?.published?.flowDigest, `${id} 缺少报告发布制品`)
+    const bundle = loadLfxBundle(data, id, entry.published, catalog)
+    assert.equal(bundle.schemaVersion, 2)
+    assert.equal(bundle.typescript, undefined)
+    assert.equal(bundle.flow.metadata.hep.hooks.artifacts, hook, `${id} 的发布包报告钩子不同`)
+    for (const [key, bytes] of Object.entries(resources)) {
+      assert.ok(bundle.resources?.[key] === bytes, `${id} 的冻结报告资源与同批投影不同：${key}`)
+    }
+    if (id === 'troubleshooting-business-access') {
+      const offline = 'troubleshooting-device-offline'
+      const child = catalog.compositions.find(item => item.id === offline)
+      const linked = lfxDependencies(data, entry.published, bundle).filter(item => item.compositionId === offline)
+      assert.equal(linked.length, 1, '业务访问须绑定一个设备离线固定版本')
+      assert.equal(linked[0].versionId, child.publishedVersionId, '业务访问绑定的设备离线版本与当前发布不同')
+    }
+    checks.push({ id, version: entry.publishedVersionId, digest: entry.published.flowDigest })
+  }
+  return { businessCommit, bundles: checks }
 }
-console.log(JSON.stringify({ mode, bundles: checks }, null, 2))
+
+export async function verifyReportPublications(data, program, business, commit) {
+  syncReportTemplates(data, business, commit)
+  return verifyPublishedReportTemplates(data, program, commit)
+}
+
+if (import.meta.main) {
+  const { values } = parseArgs({ options: { published: { type: 'boolean' }, 'business-commit': { type: 'string' } } })
+  assert.ok(values.published && (values['business-commit'] === undefined || /^[a-f0-9]{40}$/u.test(values['business-commit'])),
+    '用法：node verify-wiring.mjs --published [--business-commit <完整业务提交>]')
+  const root = fileURLToPath(new URL('../../../', import.meta.url))
+  console.log(JSON.stringify(await verifyPublishedReportTemplates(root, process.env.HARNESS_PROGRAM_ROOT, values['business-commit']), null, 2))
+}

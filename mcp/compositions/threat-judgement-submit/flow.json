@@ -19,14 +19,14 @@
             },
             "outcome": {
               "type": "object",
-              "description": "JSON 对象。result_v2 只提交研判判断和本次冻结编号。repair_v2 使用明确失败的提交 Run，仅修正回执指定字段。fast 使用名单结论，failure 填写失败原因。",
+              "description": "JSON 对象。result_v3 提交研判判断、攻击与异常发现及本次冻结编号。repair_v3 使用明确失败的提交 Run，仅修正回执指定字段。fast 使用名单结论，failure 填写失败原因。",
               "properties": {
                 "kind": {
                   "type": "string",
                   "enum": [
                     "fast",
-                    "result_v2",
-                    "repair_v2",
+                    "result_v3",
+                    "repair_v3",
                     "failure"
                   ]
                 },
@@ -283,38 +283,52 @@
                       "minLength": 1,
                       "maxLength": 800
                     },
-                    "secondary": {
-                      "type": "object",
-                      "additionalProperties": false,
-                      "properties": {
-                        "type": {
-                          "type": "string",
-                          "minLength": 1,
-                          "maxLength": 800,
-                          "description": "具体观察到的独立行为，自然语言描述，不依赖固定关键词。"
-                        },
-                        "description": {
-                          "type": "string",
-                          "minLength": 1,
-                          "maxLength": 800,
-                          "description": "说明同案观察及其为何是独立发现。"
-                        },
-                        "evidence_refs": {
-                          "type": "array",
-                          "items": {
+                    "findings": {
+                      "type": "array",
+                      "maxItems": 8,
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                          "type": {
                             "type": "string",
-                            "pattern": "^R[0-9]{3}$"
+                            "minLength": 1,
+                            "maxLength": 30,
+                            "description": "具体攻击或异常行为类型。"
                           },
-                          "maxItems": 6,
-                          "minItems": 1,
-                          "uniqueItems": true,
-                          "description": "填写其他攻击发现时必带；直接支撑该发现的同案冻结编号，同在描述该发现的一条 claims[].refs 中。至少一项来自关联图、终端明细或威胁情报。"
-                        }
+                          "description": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 800,
+                            "description": "说明同案观察以及行为定性的依据。"
+                          },
+                          "evidence_refs": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "pattern": "^R[0-9]{3}$"
+                            },
+                            "maxItems": 8,
+                            "minItems": 1,
+                            "uniqueItems": true,
+                            "description": "同一 claims 项覆盖全部编号，至少一项关联图、终端或情报编号直接见于 facts。"
+                          },
+                          "nature": {
+                            "type": "string",
+                            "enum": [
+                              "已确认攻击",
+                              "可疑异常"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "type",
+                          "nature",
+                          "description",
+                          "evidence_refs"
+                        ]
                       },
-                      "required": [
-                        "type",
-                        "description"
-                      ]
+                      "description": "真实告警至少一项已确认攻击。可疑至少一项可疑异常。误报留空。"
                     }
                   },
                   "required": [
@@ -863,38 +877,52 @@
                           "minLength": 1,
                           "maxLength": 800
                         },
-                        "secondary": {
-                          "type": "object",
-                          "additionalProperties": false,
-                          "properties": {
-                            "type": {
-                              "type": "string",
-                              "minLength": 1,
-                              "maxLength": 800,
-                              "description": "具体观察到的独立行为，自然语言描述，不依赖固定关键词。"
-                            },
-                            "description": {
-                              "type": "string",
-                              "minLength": 1,
-                              "maxLength": 800,
-                              "description": "说明同案观察及其为何是独立发现。"
-                            },
-                            "evidence_refs": {
-                              "type": "array",
-                              "items": {
+                        "findings": {
+                          "type": "array",
+                          "maxItems": 8,
+                          "items": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "properties": {
+                              "type": {
                                 "type": "string",
-                                "pattern": "^R[0-9]{3}$"
+                                "minLength": 1,
+                                "maxLength": 30,
+                                "description": "具体攻击或异常行为类型。"
                               },
-                              "maxItems": 6,
-                              "minItems": 1,
-                              "uniqueItems": true,
-                              "description": "填写其他攻击发现时必带；直接支撑该发现的同案冻结编号，同在描述该发现的一条 claims[].refs 中。至少一项来自关联图、终端明细或威胁情报。"
-                            }
+                              "description": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 800,
+                                "description": "说明同案观察以及行为定性的依据。"
+                              },
+                              "evidence_refs": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string",
+                                  "pattern": "^R[0-9]{3}$"
+                                },
+                                "maxItems": 8,
+                                "minItems": 1,
+                                "uniqueItems": true,
+                                "description": "同一 claims 项覆盖全部编号，至少一项关联图、终端或情报编号直接见于 facts。"
+                              },
+                              "nature": {
+                                "type": "string",
+                                "enum": [
+                                  "已确认攻击",
+                                  "可疑异常"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "type",
+                              "nature",
+                              "description",
+                              "evidence_refs"
+                            ]
                           },
-                          "required": [
-                            "type",
-                            "description"
-                          ]
+                          "description": "真实告警至少一项已确认攻击。可疑至少一项可疑异常。误报留空。"
                         }
                       },
                       "required": [
@@ -945,7 +973,7 @@
                   "properties": {
                     "kind": {
                       "type": "string",
-                      "const": "result_v2"
+                      "const": "result_v3"
                     },
                     "decision": {
                       "type": "object",
@@ -1200,38 +1228,52 @@
                           "minLength": 1,
                           "maxLength": 800
                         },
-                        "secondary": {
-                          "type": "object",
-                          "additionalProperties": false,
-                          "properties": {
-                            "type": {
-                              "type": "string",
-                              "minLength": 1,
-                              "maxLength": 800,
-                              "description": "具体观察到的独立行为，自然语言描述，不依赖固定关键词。"
-                            },
-                            "description": {
-                              "type": "string",
-                              "minLength": 1,
-                              "maxLength": 800,
-                              "description": "说明同案观察及其为何是独立发现。"
-                            },
-                            "evidence_refs": {
-                              "type": "array",
-                              "items": {
+                        "findings": {
+                          "type": "array",
+                          "maxItems": 8,
+                          "items": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "properties": {
+                              "type": {
                                 "type": "string",
-                                "pattern": "^R[0-9]{3}$"
+                                "minLength": 1,
+                                "maxLength": 30,
+                                "description": "具体攻击或异常行为类型。"
                               },
-                              "maxItems": 6,
-                              "minItems": 1,
-                              "uniqueItems": true,
-                              "description": "填写其他攻击发现时必带；直接支撑该发现的同案冻结编号，同在描述该发现的一条 claims[].refs 中。至少一项来自关联图、终端明细或威胁情报。"
-                            }
+                              "description": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 800,
+                                "description": "说明同案观察以及行为定性的依据。"
+                              },
+                              "evidence_refs": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string",
+                                  "pattern": "^R[0-9]{3}$"
+                                },
+                                "maxItems": 8,
+                                "minItems": 1,
+                                "uniqueItems": true,
+                                "description": "同一 claims 项覆盖全部编号，至少一项关联图、终端或情报编号直接见于 facts。"
+                              },
+                              "nature": {
+                                "type": "string",
+                                "enum": [
+                                  "已确认攻击",
+                                  "可疑异常"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "type",
+                              "nature",
+                              "description",
+                              "evidence_refs"
+                            ]
                           },
-                          "required": [
-                            "type",
-                            "description"
-                          ]
+                          "description": "真实告警至少一项已确认攻击。可疑至少一项可疑异常。误报留空。"
                         }
                       },
                       "required": [
@@ -1329,7 +1371,7 @@
                   "properties": {
                     "kind": {
                       "type": "string",
-                      "const": "repair_v2"
+                      "const": "repair_v3"
                     },
                     "failed_run_id": {
                       "type": "string",
@@ -1795,38 +1837,52 @@
                               "minLength": 1,
                               "maxLength": 800
                             },
-                            "secondary": {
-                              "type": "object",
-                              "additionalProperties": false,
-                              "properties": {
-                                "type": {
-                                  "type": "string",
-                                  "minLength": 1,
-                                  "maxLength": 800,
-                                  "description": "具体观察到的独立行为，自然语言描述，不依赖固定关键词。"
-                                },
-                                "description": {
-                                  "type": "string",
-                                  "minLength": 1,
-                                  "maxLength": 800,
-                                  "description": "说明同案观察及其为何是独立发现。"
-                                },
-                                "evidence_refs": {
-                                  "type": "array",
-                                  "items": {
+                            "findings": {
+                              "type": "array",
+                              "maxItems": 8,
+                              "items": {
+                                "type": "object",
+                                "additionalProperties": false,
+                                "properties": {
+                                  "type": {
                                     "type": "string",
-                                    "pattern": "^R[0-9]{3}$"
+                                    "minLength": 1,
+                                    "maxLength": 30,
+                                    "description": "具体攻击或异常行为类型。"
                                   },
-                                  "maxItems": 6,
-                                  "minItems": 1,
-                                  "uniqueItems": true,
-                                  "description": "填写其他攻击发现时必带；直接支撑该发现的同案冻结编号，同在描述该发现的一条 claims[].refs 中。至少一项来自关联图、终端明细或威胁情报。"
-                                }
+                                  "description": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 800,
+                                    "description": "说明同案观察以及行为定性的依据。"
+                                  },
+                                  "evidence_refs": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string",
+                                      "pattern": "^R[0-9]{3}$"
+                                    },
+                                    "maxItems": 8,
+                                    "minItems": 1,
+                                    "uniqueItems": true,
+                                    "description": "同一 claims 项覆盖全部编号，至少一项关联图、终端或情报编号直接见于 facts。"
+                                  },
+                                  "nature": {
+                                    "type": "string",
+                                    "enum": [
+                                      "已确认攻击",
+                                      "可疑异常"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "type",
+                                  "nature",
+                                  "description",
+                                  "evidence_refs"
+                                ]
                               },
-                              "required": [
-                                "type",
-                                "description"
-                              ]
+                              "description": "真实告警至少一项已确认攻击。可疑至少一项可疑异常。误报留空。"
                             }
                           },
                           "required": [
@@ -1899,6 +1955,12 @@
       },
       "resources": {
         "report_style": "@mcp/shared/threat-judgement/report.css"
+      },
+      "operations": {
+        "correlate": [
+          "update_incident_judgement_result",
+          "create_correlate_incident_judgement_fail"
+        ]
       },
       "hooks": {
         "prepare": "soc.prepare"

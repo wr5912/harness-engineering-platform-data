@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { basename, dirname, join, relative } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import test, { after } from 'node:test'
-import { reportModuleBindings, REPORT_ADVICE_IMPORT } from '@harness-engineering-platform/hep-assets/business-module'
+import { businessModule, REPORT_ADVICE_IMPORT, REPORT_DOCUMENT_IMPORT } from '@harness-engineering-platform/hep-assets/business-module'
 import { publishCompositionVersion, readCompositions, writeCompositions } from '@harness-engineering-platform/hep-mcp/composition-catalog'
 import { freezeLfxBundle } from '@harness-engineering-platform/hep-mcp/lfx-authoring'
 import { createSoc } from '../src/soc.ts'
@@ -16,10 +16,8 @@ const { createCompositionProviderRegistry } = await import(pathToFileURL(join(pr
 const assets = process.env.HARNESS_ASSET_ROOT
 const root = join(assets, 'mcp')
 const buildScript = relative(assets, fileURLToPath(new URL('../build.mjs', import.meta.url)))
-const { modules: reportModules, unresolved } = reportModuleBindings(assets)
-if (unresolved.size) throw unresolved.values().next().value
 const previousBusiness = process.env.HARNESS_BUSINESS_AGENTS_ROOT
-process.env.HARNESS_BUSINESS_AGENTS_ROOT = reportModules.get(REPORT_ADVICE_IMPORT).repository
+process.env.HARNESS_BUSINESS_AGENTS_ROOT = businessModule(assets, REPORT_DOCUMENT_IMPORT).repository
 after(() => {
   if (previousBusiness === undefined) delete process.env.HARNESS_BUSINESS_AGENTS_ROOT
   else process.env.HARNESS_BUSINESS_AGENTS_ROOT = previousBusiness
@@ -32,10 +30,7 @@ const nativeRoot = join(directory, 'native'), catalog = { schema_version: '1.0',
 await mkdir(join(nativeRoot, 'mcp/compositions'), { recursive: true })
 await cp(join(assets, 'workspace.json'), join(nativeRoot, 'workspace.json'))
 const sharedRoot = 'mcp/shared'
-await mkdir(join(nativeRoot, sharedRoot, 'security-report-acceptance'), { recursive: true })
 await cp(join(assets, sharedRoot, 'inspection'), join(nativeRoot, sharedRoot, 'inspection'), { recursive: true })
-const template = join(sharedRoot, 'security-report-acceptance', 'inspection-template.generated.json')
-await cp(join(assets, template), join(nativeRoot, template))
 for (const id of ids) {
   const identity = 'inspection-' + id, target = join(nativeRoot, 'mcp/compositions', identity)
   await cp(join(root, 'compositions', identity), target, { recursive: true, filter: path => basename(path) !== 'versions' })
@@ -132,8 +127,19 @@ test('实现摘要跟踪实际共享依赖，未引用的源码不改变工作�
     encoding: 'utf8', env: { ...process.env, HARNESS_ASSET_ROOT: fixture }, stdio: ['ignore', 'pipe', 'pipe'],
   }), error => error.status !== 0 && error.stderr.includes('安全运营扩展引用了未声明的外部依赖：@mcp-fixture/undeclared-asset-module'))
   await writeFile(index, workflow)
+  const workspaceFile = join(fixture, 'workspace.json')
+  const workspace = JSON.parse(await readFile(workspaceFile, 'utf8'))
+  const bundle = () => execFileSync(process.execPath, [join(fixture, buildScript)], {
+    encoding: 'utf8', env: { ...process.env, HARNESS_ASSET_ROOT: fixture },
+  }).trim()
+  const withAdvice = bundle()
+  const bindings = workspace.extensions.find(extension => extension.id === 'security-operations-compositions').imports
+  assert.ok(bindings[REPORT_ADVICE_IMPORT])
+  delete bindings[REPORT_ADVICE_IMPORT]
+  await writeFile(workspaceFile, JSON.stringify(workspace))
+  assert.equal(bundle(), withAdvice)
   async function fingerprint() {
-    const output = execFileSync(process.execPath, [join(fixture, buildScript)], { encoding: 'utf8', env: {...process.env,HARNESS_ASSET_ROOT:fixture} }).trim()
+    const output = bundle()
     const plugin = await import(pathToFileURL(join(output, 'plugin.js')).href), extension = {}
     const previous = process.env.HARNESS_ASSET_ROOT
     process.env.HARNESS_ASSET_ROOT = fixture

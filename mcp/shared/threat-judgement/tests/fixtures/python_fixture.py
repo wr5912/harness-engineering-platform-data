@@ -40,11 +40,13 @@ def evidence_fixture():
     ], "targets": [{"ref": "T001", "ip": "192.0.2.12"}]}
     decision = {"verdict": "真实告警", "primary_result": "证据不足", "confidence_score": 0.8,
                 "summary": "合成证据用于核对结论合同。", "path": [{"description": "观察到两条连接", "refs": ["R001"]}],
+                "facts": [{"text": "记录中的连接计数为二。", "ref": "R001"}],
                 "claims": [{"claim": "观察到两条连接记录", "refs": ["R001", "R002"], "weight": 0.8},
                            {"claim": "核对设备名称", "refs": ["R003"], "weight": 0.5}],
                 "counter": [{"claim": "连接可用", "fact": "许可标记为假", "ref": "R006"}],
                 "next_steps": [{"technique": "test", "technique_name": "后续核查", "description": "核查目标状态"}],
-                "secondary": {"type": "周期性连接", "description": "在同一观察范围记录到两条连接。", "evidence_refs": ["R001", "R002"]}}
+                "findings": [{"type": "周期性连接", "nature": "已确认攻击", "description": "在同一观察范围记录到两条连接。",
+                              "evidence_refs": ["R001", "R002"]}]}
     return frozen, snapshot, decision
 
 
@@ -55,40 +57,50 @@ class ValidationTests(unittest.TestCase):
         self.refs = hep_lfx.business("references")
         self.validation = hep_lfx.business("validation")
 
-    def test_secondary_and_counter_evidence_retain_their_same_case_values(self):
+    def test_findings_and_counter_evidence_retain_their_same_case_values(self):
         frozen, snapshot, decision = evidence_fixture()
-        judgement, cited = self.refs.restore(snapshot, {"kind": "result_v2", "decision": decision}, frozen)
-        result, validation = self.validation.validate(judgement, frozen, cited)
+        judgement = self.refs.restore(snapshot, {"kind": "result_v3", "decision": decision}, frozen)
+        result, validation = self.validation.validate(judgement, frozen)
         self.assertEqual(validation["status"], "passed")
-        self.assertEqual(result["secondary_findings"], {"type": "周期性连接", "description": "在同一观察范围记录到两条连接。"})
+        self.assertEqual([row["nature"] for row in result["findings"]], ["已确认攻击"])
         self.assertIs(result["counter_evidence"][0]["value"], False)
-        self.assertEqual(cited[1], {"source": "graph", "field": "observed.destination", "value": "192.0.2.12"})
+        self.assertEqual(result["findings"][0]["evidence"][1], {"source": "graph", "field": "observed.destination", "value": "192.0.2.12"})
         self.assertEqual(result["attack_chain_speculation"]["supporting_evidence"], ["F01"])
 
-    def test_secondary_that_lacks_direct_same_claim_evidence_is_rejected(self):
+    def test_findings_require_direct_same_claim_observations(self):
         frozen, snapshot, decision = evidence_fixture()
         cases = (
-            (None, "缺少直接支持该发现的证据编号"), (["R001", "R001"], "不同的冻结证据编号"),
-            (["R999"], "R999.*未在本次取证登记"), (["R004"], "原值无法与本案冻结证据核对"),
-            (["R001", "R003"], "未对应同一条支持主张"), (["R003"], "自身的引用缺少"),
-            (["R005"], "不能只引用规则、分类或结论字段"),
+            (None, "只接受类型、性质、说明和本案证据编号"), (["R001", "R001"], "不同的冻结证据编号"),
+            (["R999"], "R999.*未在本次取证登记"), (["R004"], "非空观察证据"),
+            (["R001", "R003"], "同一条 claims"), (["R003"], "须直接引用于 facts"),
+            (["R005"], "非空观察证据"),
         )
         for refs, message in cases:
             with self.subTest(refs=refs):
                 invalid = copy.deepcopy(decision)
                 if refs is None:
-                    del invalid["secondary"]["evidence_refs"]
+                    del invalid["findings"][0]["evidence_refs"]
                 else:
-                    invalid["secondary"]["evidence_refs"] = refs
+                    invalid["findings"][0]["evidence_refs"] = refs
                 with self.assertRaisesRegex(ValueError, message):
-                    judgement, cited = self.refs.restore(snapshot, {"kind": "result_v2", "decision": invalid}, frozen)
-                    self.validation.validate(judgement, frozen, cited)
-        for changes, message in (({"verdict": "可疑"}, "只适用于真实告警"),
-                                 ({"secondary": {**decision["secondary"], "type": " "}}, "类型或说明无效"),
-                                 ({"secondary": None}, "真实告警需要支持的原主张或独立次要发现")):
+                    self.refs.restore(snapshot, {"kind": "result_v3", "decision": invalid}, frozen)
+        finding = decision["findings"][0]
+        for changes, message in (({"verdict": "可疑"}, "findings 与结论不符"),
+                                 ({"findings": [{**finding, "type": " "}]}, "类型、说明或行为性质无效"),
+                                 ({"findings": []}, "findings 与结论不符"),
+                                 ({"findings": [finding, finding]}, "重复引用"),
+                                 ({"facts": []}, "须直接引用于 facts")):
             with self.assertRaisesRegex(ValueError, message):
-                judgement, cited = self.refs.restore(snapshot, {"kind": "result_v2", "decision": {**decision, **changes}}, frozen)
-                self.validation.validate(judgement, frozen, cited)
+                judgement = self.refs.restore(snapshot, {"kind": "result_v3", "decision": {**decision, **changes}}, frozen)
+                self.validation.validate(judgement, frozen)
+
+        verify = lambda row, label, keys: None
+        observed = {"type": "可疑连接", "nature": "可疑异常", "description": "重复连接的用途仍待核实。", "evidence": [{}]}
+        confirmed = {**observed, "type": "已核实活动", "nature": "已确认攻击", "description": "经证据验证的活动。"}
+        for verdict, findings in (("可疑", [observed]), ("真实告警", [confirmed, observed]), ("误报", [])):
+            self.validation.validate_findings(findings, verdict, verify)
+        with self.assertRaisesRegex(ValueError, "findings 与结论不符"):
+            self.validation.validate_findings([observed], "误报", verify)
 
     def test_facts_guids_and_same_case_targets(self):
         frozen, snapshot, decision = evidence_fixture()
@@ -97,18 +109,18 @@ class ValidationTests(unittest.TestCase):
         decision.update(facts=[{"text": fact, "ref": "R001"}], chain_support_refs=["R002"],
                         actions=[{"target_ref": "T001", "action": "复核观测", "priority": "P2", "reason": "已取得记录"}])
         frozen["enriched_context"]["graph"]["related_hosts"] = [{"ip": "192.0.2.12"}]
-        result, cited = self.refs.restore(snapshot, {"kind": "result_v2", "decision": decision}, frozen)
-        checked, _ = self.validation.validate(result, frozen, cited)
+        result = self.refs.restore(snapshot, {"kind": "result_v3", "decision": decision}, frozen)
+        checked, _ = self.validation.validate(result, frozen)
         self.assertEqual(checked["verified_facts"][0]["fact"], fact)
         self.assertEqual(checked["attack_chain_speculation"]["supporting_evidence"], ["F02"])
         self.assertEqual(checked["recommended_actions"][0]["target"], {"ip": "192.0.2.12"})
         result["verified_facts"][0]["fact"] += "涉及 E1。"
         with self.assertRaisesRegex(ValueError, "内部实体引用"):
-            self.validation.validate(result, frozen, cited)
+            self.validation.validate(result, frozen)
         for invalid, message in (({"actions": [{**decision["actions"][0], "target_ref": "T002"}]}, "T002"),
                                  ({"chain_support_refs": ["R999"]}, "R999.*未在本次取证登记")):
             with self.assertRaisesRegex(ValueError, message):
-                self.refs.restore(snapshot, {"kind": "result_v2", "decision": {**decision, **invalid}}, frozen)
+                self.refs.restore(snapshot, {"kind": "result_v3", "decision": {**decision, **invalid}}, frozen)
 
     def test_preview_is_bounded_without_altering_frozen_source(self):
         rows = ["离线样例" * 200] * 100
@@ -116,6 +128,41 @@ class ValidationTests(unittest.TestCase):
         self.assertEqual(len(refs), 10)
         self.assertTrue(all(len(entry["preview"]) <= 121 and entry["preview"].endswith("…") for entry in refs))
         self.assertEqual(rows[0], "离线样例" * 200)
+
+    def test_terminal_references_cover_late_activity_and_resolve_after_sampling(self):
+        start = {"source_record_id": "first", "observed_at": "2026-12-27T12:00:00.000Z",
+                 "command_line": "inventory --all", "process_guid": "parent", "account": "operator"}
+        repeat = {**start, "source_record_id": "last", "observed_at": "2026-12-27T12:10:00.000Z"}
+        child = {"source_record_id": "child", "observed_at": "2026-12-27T12:05:00.000Z",
+                 "command_line": "inventory --devices", "process_guid": "child", "parent_process_guid": "parent"}
+        segment = {"process_activities": [repeat, *[dict(start) for _ in range(80)], child],
+                   "file_operations": [{"path": "/fixture/observation", "operation": "create"}],
+                   "authentication_activities": [{"account": "operator", "result": False}],
+                   "network_details": [{"destination_ip": "192.0.2.14", "action": "blocked"}],
+                   "other_activities": [{"result": 0}]}
+        frozen, _, _ = evidence_fixture()
+        scopes = frozen["enriched_context"]
+        scopes["edr_detail"] = {"assets": [{"segments": [segment]}]}
+        scopes["graph"]["samples"] = ["观测数据" * 320] * 100
+        original = copy.deepcopy(frozen)
+        refs = self.refs.references(scopes)
+        terminal = [ref for ref in refs if ref["source"] == "edr_detail"]
+        self.assertLessEqual(len(terminal), 10)
+        fields = {ref["field"].removeprefix("assets[0].segments[0].") for ref in terminal}
+        self.assertTrue({
+            "process_activities[0].command_line", "process_activities[1].command_line", "process_activities[1].process_guid",
+            "process_activities[81].command_line", "process_activities[81].parent_process_guid", "file_operations[0].operation",
+            "authentication_activities[0].result", "network_details[0].action", "other_activities[0].result",
+        }.issubset(fields), fields)
+        self.assertTrue(fields.isdisjoint(f"process_activities[{index}].command_line" for index in range(2, 81)))
+        response = self.refs.limit({"evidence": frozen, "evidence_references": refs, "target_references": []})
+        self.assertTrue(response["evidence_sampled"])
+        self.assertLessEqual(len(json.dumps(response, ensure_ascii=False, indent=2).encode()), 38_000)
+        self.assertEqual(response["evidence_references"], refs)
+        for ref in terminal:
+            source = response["evidence"]["enriched_context"][ref["source"]]
+            self.assertEqual(self.validation.resolve_evidence(source, ref["field"]), ref["preview"])
+        self.assertEqual(frozen, original)
 
 
 class BoundaryTests(unittest.IsolatedAsyncioTestCase):

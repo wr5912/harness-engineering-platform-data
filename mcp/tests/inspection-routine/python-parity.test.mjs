@@ -3,7 +3,6 @@ import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } f
 import { join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import test from 'node:test'
-import { renderArtifacts as acceptedReport } from '../../shared/security-report-acceptance/inspection.ts'
 
 const assetRoot = fileURLToPath(new URL('../../..', import.meta.url))
 const program = process.env.HEP_PROGRAM_ROOT ?? resolve(assetRoot, '../../harness-engineering-platform')
@@ -96,9 +95,6 @@ async function candidateWorkspace(t) {
   }
   mkdirSync(join(root, 'mcp/shared'), { recursive: true })
   cpSync(join(assetRoot, 'mcp/shared/inspection'), join(root, 'mcp/shared/inspection'), { recursive: true })
-  const template = 'mcp/shared/security-report-acceptance/inspection-template.generated.json'
-  mkdirSync(join(root, 'mcp/shared/security-report-acceptance'))
-  cpSync(join(assetRoot, template), join(root, template))
   const catalogFile = join(root, 'mcp/compositions.json')
   writeFileSync(catalogFile, JSON.stringify({ schema_version: '2.0', compositions: [] }))
   const { revision } = writeCompositions(catalogFile, catalog, readCompositions(catalogFile).revision)
@@ -197,7 +193,7 @@ function assertReports(current, reference, parent) {
   }
   if (!parent) return
   const report = current.artifacts.find(item => item.id === 'report').body
-  const expected = acceptedReport(reference.result, reference.artifacts).find(item => item.id === 'report').body
+  const expected = reference.artifacts.find(item => item.id === 'report').body
   const island = /(<script\b[^>]*id="inspection-data"[^>]*>)([\s\S]*?)(<\/script>)/
   assert.equal(report.replace(island, '$1$3'), expected.replace(island, '$1$3'))
   assert.deepEqual(withoutObservations(JSON.parse(island.exec(report)[2])), withoutObservations(JSON.parse(island.exec(expected)[2])))

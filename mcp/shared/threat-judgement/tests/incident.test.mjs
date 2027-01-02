@@ -123,7 +123,12 @@ test('LFX 待研判选案仅跳过已明确冲突的认领，歧义回执停止�
   const row = incidentId => ({ incidentId, queueMode: 'ENFORCE', queueState: 'ELIGIBLE' })
   const queue = resource({ rows: [row(FIRST), row(SECOND)], total: 2 })
   let reads = 0
-  const confirmed = fixture({ queue: () => ++reads === 1 ? queue : resource({ rows: [row(THIRD), row(SECOND)], total: 2 }), conflict: FIRST })
+  const confirmed = fixture({
+    queue: () => ++reads === 1 ? queue : resource({ rows: [row(THIRD), row(SECOND)], total: 2 }),
+    conflict: FIRST,
+    catalog: entries => [...entries, ...entries.filter(entry => entry.name === PENDING)
+      .map(entry => ({ ...entry, uriTemplate: entry.httpOperation.path + '{?pageNum,pageSize,previewPriority}' }))],
+  })
   const completed = await publishedRunner(confirmed.soc)('threat-evidence', { next_pending: true })
   assert.equal(completed.result.incident_id, THIRD)
   assert.equal(completed.result.status, 'fast')
@@ -179,11 +184,14 @@ test('LFX 按同案快照提交失败状态，业务 Worker 不可用时仍只�
   })
   process.env.HEP_PYTHON = '/nonexistent/threat-worker'
   for (const lostWrite of [false, true]) {
-    const { soc, calls } = fixture({ lostWrite })
+    const { soc, calls } = fixture({ lostWrite, catalog(entries, source) {
+      assert.equal(source, 'ai-soc-correlate')
+      for (const entry of entries) if (entry.name === FAIL) entry.inputSchema.properties.traceId = { type: 'string' }
+      return entries
+    } })
     const execute = publishedRunner(soc)
     const run_id = `run-${randomUUID()}`
-    const algorithm = lostWrite ? '44ed0143ab6cd2259e966426c19a1823b76efa5ff787f342b9ee49ed13a9e26e' : nativeEvidenceAlgorithm
-    const snapshot = { contract: 1, algorithm, route: lostWrite ? 'failure' : 'full', files: {},
+    const snapshot = { contract: 1, algorithm: nativeEvidenceAlgorithm, route: lostWrite ? 'failure' : 'full', files: {},
       fingerprints: Object.fromEntries(Object.values(config.connections).map(source => [source, source])),
       run: { schema_version: '1.0', incident_id: FIRST, run_id, judgement_id: `judgement-${FIRST}`,
         model: null, report_revision: 1, llm_invoked: false, status: 'evidence_failed' } }
@@ -264,14 +272,16 @@ for (const field of ['actions', 'decision']) test(`现行 LFX 冻结图按回执
   const decision = { verdict: '可疑', primary_result: '证据不足',
     confidence_score: 0.5, summary: '存在连接。归因仍缺乏证据。', facts: [{ ref: 'R002', text: '已观察到目标连接' }],
     path: [{ description: '观察到目标连接', refs: ['R002', 'R003'] }],
+    claims: [{ claim: '观察到目标连接', refs: ['R002'], weight: 0.5 }],
+    findings: [{ type: '可疑连接', nature: '可疑异常', description: '观察到目标连接，尚无法判断其用途。', evidence_refs: ['R002'] }],
     next_steps: [{ technique: 'T1078', technique_name: '有效账户', description: '核查是否继续使用账号' }],
     actions: [{ ...action, target_ref: 'T001' }] }
   const invalid = field === 'actions' ? { ...decision, actions: [action] } : { ...decision, verdict: '真实告警' }
-  const failed = await execute({ kind: 'result_v2', decision: invalid })
+  const failed = await execute({ kind: 'result_v3', decision: invalid })
   assert.equal(failed.result.status, 'validation_failed')
   assert.equal(failed.result.repair_field, field)
   assert.equal(calls.length, 0)
-  const repair = { kind: 'repair_v2', failed_run_id: failed.result.run_id,
+  const repair = { kind: 'repair_v3', failed_run_id: failed.result.run_id,
     patch: { [field]: field === 'actions' ? decision.actions : decision } }
   await assert.rejects(execute({ ...repair, patch: { facts: [] } }), /校验回执/u)
   const completed = await execute(repair)
@@ -306,7 +316,8 @@ test('同案快判交付核对原会话、快照算法与终态只写一次', lf
     assert.equal(wrongOutcome.result.status, 'validation_failed')
     assert.deepEqual(f.calls.filter(([name]) => [WRITE, FAIL].includes(name)), [])
     const previousAlgorithm = '1b84c40f966994163dceb4bf8f7939ff7f133003ca5d63204da2073681fcaa32'
-    const delivery = await execute(input, lostWrite ? nativeEvidenceAlgorithm : previousAlgorithm)
+    await assert.rejects(execute(input, previousAlgorithm), /算法/u)
+    const delivery = await execute(input)
     assert.equal(delivery.result.status, lostWrite ? 'unknown' : 'completed')
     const replay = await execute(input)
     assert.equal(replay.result.status, lostWrite ? 'unknown' : 'duplicate')
@@ -446,7 +457,7 @@ test('冻结编排允许按回执补独立发现引用，且仅写回一次原�
     summary: '合成测试：观察到两条连接。', path: [{ description: '两条连接记录', refs: ['R001'] }],
     next_steps: [{ technique: 'test', technique_name: '后续核查', description: '核查目标状态' }],
     claims: [{ claim: '观察到两条连接', refs: ['R001'], weight: 0.8 }],
-    secondary: { type: '周期性连接', description: '同一观察范围内有两条连接记录。' } }
+    findings: [{ type: '周期性连接', nature: '已确认攻击', description: '同一观察范围内有两条连接记录。', evidence_refs: ['R001'] }] }
   let repair
   const run = outcome => execute('threat-judgement-submit', { run_id, outcome }, (id, name, ref) => {
     if (id === 'threat-evidence') {
@@ -456,20 +467,21 @@ test('冻结编排允许按回执补独立发现引用，且仅写回一次原�
     assert.deepEqual([id, name, ref], ['threat-judgement-submit', 'threat-judgement-repair', repair.result.run_id])
     return repair.artifacts.find(item => item.internal)
   })
-  repair = await run({ kind: 'result_v2', decision })
+  repair = await run({ kind: 'result_v3', decision })
   assert.equal(repair.result.status, 'validation_failed')
   assert.equal(repair.result.repair_field, 'decision')
-  assert.match(repair.result.error, /缺少直接支持该发现的证据编号.*请按回执修正，不必删除发现.*保留已观察事实.*不可仅省略/u)
+  assert.match(repair.result.error, /findings\[0\].*须直接引用于 facts/u)
   assert.equal(calls.length, 0)
-  const correction = { kind: 'repair_v2', failed_run_id: repair.result.run_id,
-    patch: { decision: { ...decision, secondary: { ...decision.secondary, evidence_refs: ['R001'] } } } }
+  const correction = { kind: 'repair_v3', failed_run_id: repair.result.run_id,
+    patch: { decision: { ...decision, facts: [{ ref: 'R001', text: '冻结记录的连接计数为二。' }] } } }
   const completed = await run(correction)
   assert.equal(completed.result.status, 'completed', JSON.stringify(completed.result))
   const [[operation, write]] = calls
   assert.equal(operation, WRITE)
   assert.equal(calls.length, 1)
-  assert.deepEqual(write.body.resultJson.result.secondary_findings, decision.secondary)
-  assert.match(write.body.reportHtml, /其他攻击发现：<\/strong> 周期性连接<\/p>/u)
+  assert.deepEqual(write.body.resultJson.result.findings, [{ type: '周期性连接', nature: '已确认攻击',
+    description: decision.findings[0].description, evidence: [{ source: 'graph', field: 'observed.count', value: 2 }] }])
+  assert.match(write.body.reportHtml, /攻击与异常行为发现[\s\S]*周期性连接[\s\S]*已确认攻击/u)
   assert.equal(write.body.reportHtml, completed.artifacts.find(item => item.id === `report-${run_id}`).body)
   await assert.rejects(run(correction), /已受理修正/u)
   assert.equal(calls.length, 1)
@@ -493,14 +505,14 @@ for (const primarySupported of [true, false]) test(`首次提交保留整案摘�
     run: { incident_id: FIRST, run_id, judgement_id: `judgement-${FIRST}`, input_sha256: createHash('sha256').update(raw).digest('hex') } }
   const summary = primarySupported ? '合成测试：主设备活动已有登记；另观察到两条连接，具体用途未核实。'
     : '合成测试：原主张未获证实；两条连接记录用于验证独立发现分支。'
-  const finding = { type: '周期性连接', description: '同一观察范围内有两条连接记录。' }
+  const finding = { type: '周期性连接', nature: '已确认攻击', description: '同一观察范围内有两条连接记录。' }
   const decision = { verdict: '真实告警', primary_result: primarySupported ? '支持' : '证据不足', confidence_score: 0.8, summary,
     facts: [{ ref: connectionRef, text: '观察到两条连接。' }], path: [{ description: '观察记录', refs: [connectionRef] }],
-    claims: primarySupported ? [{ claim: '主设备活动已有登记', refs: [eventRef], weight: 0.8 }]
-      : [{ claim: '观察到两条连接', refs: [connectionRef], weight: 0.8 }],
+    claims: [{ claim: '观察到两条连接', refs: [connectionRef], weight: 0.8 },
+      ...(primarySupported ? [{ claim: '主设备活动已有登记', refs: [eventRef], weight: 0.8 }] : [])],
     next_steps: [{ technique: 'test', technique_name: '后续核查', description: '核查连接用途' }],
-    ...(primarySupported ? {} : { secondary: { ...finding, evidence_refs: [connectionRef] } }) }
-  const completed = await execute('threat-judgement-submit', { run_id, outcome: { kind: 'result_v2', decision } }, (id, name) => {
+    findings: [{ ...finding, evidence_refs: [connectionRef] }] }
+  const completed = await execute('threat-judgement-submit', { run_id, outcome: { kind: 'result_v3', decision } }, (id, name) => {
     assert.deepEqual([id, name], ['threat-evidence', 'threat-evidence-snapshot'])
     return { body: JSON.stringify(snapshot) }
   })
@@ -510,8 +522,8 @@ for (const primarySupported of [true, false]) test(`首次提交保留整案摘�
   const { body } = calls[0][1]
   assert.equal(body.resultJson.result.reasoning_summary, summary)
   assert.equal(body.resultJson.result.primary_claim.result, decision.primary_result)
-  assert.deepEqual(body.resultJson.result.secondary_findings, primarySupported ? null : finding)
-  assert.ok(body.reportHtml.includes(`其他攻击发现：</strong> ${primarySupported ? '无' : finding.type}</p>`))
+  assert.deepEqual(body.resultJson.result.findings, [{ ...finding, evidence: [{ source: 'graph', field: 'observed.count', value: 2 }] }])
+  assert.ok(body.reportHtml.includes(finding.type))
   assert.equal(body.reportHtml, completed.artifacts.find(item => item.id === `report-${run_id}`).body)
   assert.match(body.reportHtml, /两条连接/u)
 })

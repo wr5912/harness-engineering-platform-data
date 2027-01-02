@@ -1,45 +1,12 @@
 {
   "id": "threat-judgement-submit",
-  "versions": [
-    {
-      "versionId": "d79a9696d0bdfb31e9125818eb76c3b9cb1c9a1ec2233c6bc8dd339a57cc67c0",
-      "publishedAt": "2026-12-25T02:43:38.739Z",
-      "config": {
-        "toolName": "submit_threat_judgement",
-        "title": "提交威胁研判",
-        "description": "接收精简研判及冻结编号，由编排还原原始证据、渲染报告并按原研判号回写 SOC。",
-        "connectionId": "platform-compositions",
-        "readonly": false,
-        "implementation": "da1bb631b9308de829a097ce6d8f6747d1592e84475a729b0dda72b169f8fc9c",
-        "workflow": "threat-judgement-submit",
-        "connections": {
-          "correlate": "ai-soc-correlate",
-          "detect": "ai-soc-detect",
-          "event": "ai-soc-event",
-          "master": "ai-soc-master",
-          "ingest": "ai-soc-ingest",
-          "graph": "ai-soc-graph"
-        },
-        "provider": {
-          "namespace": "security-operations",
-          "id": "security-operations-compositions",
-          "version": "sha256:ff9ca7d7f761e0a09d5729285d8def72071658a8594ec6db0e08ba03e365c836",
-          "sourceDigest": "ff9ca7d7f761e0a09d5729285d8def72071658a8594ec6db0e08ba03e365c836"
-        },
-        "kind": "workflow",
-        "engine": "lfx",
-        "flowDigest": "7ee49486d88ed24b30eda65a5a967d7de7048a98d66a33c6a467df0ec3943b22"
-      },
-      "implementationDigest": "da1bb631b9308de829a097ce6d8f6747d1592e84475a729b0dda72b169f8fc9c"
-    }
-  ],
   "published": {
     "toolName": "submit_threat_judgement",
     "title": "提交威胁研判",
     "description": "接收精简研判及冻结编号，由编排还原原始证据、渲染报告并按原研判号回写 SOC。",
     "connectionId": "platform-compositions",
     "readonly": false,
-    "implementation": "da1bb631b9308de829a097ce6d8f6747d1592e84475a729b0dda72b169f8fc9c",
+    "implementation": "8da5e20e395b9606a18483857a6cdd692809fbe09511913e5a45ced787cafbda",
     "workflow": "threat-judgement-submit",
     "connections": {
       "correlate": "ai-soc-correlate",
@@ -52,13 +19,46 @@
     "provider": {
       "namespace": "security-operations",
       "id": "security-operations-compositions",
-      "version": "sha256:ff9ca7d7f761e0a09d5729285d8def72071658a8594ec6db0e08ba03e365c836",
-      "sourceDigest": "ff9ca7d7f761e0a09d5729285d8def72071658a8594ec6db0e08ba03e365c836"
+      "version": "sha256:f8f397e5066a204b132f0356a8367ac0b8baa11a8c2ddbd4cbac9d222bcd3a4c",
+      "sourceDigest": "f8f397e5066a204b132f0356a8367ac0b8baa11a8c2ddbd4cbac9d222bcd3a4c"
     },
     "kind": "workflow",
     "engine": "lfx",
-    "flowDigest": "7ee49486d88ed24b30eda65a5a967d7de7048a98d66a33c6a467df0ec3943b22",
-    "publishedAt": "2026-12-25T02:43:38.739Z"
+    "flowDigest": "55f6efd504a77eff1bb386efccb4fcf67ae2b5a176401b0eeaac7bcaca1fdbac",
+    "publishedAt": "2027-01-02T13:21:01.867Z"
   },
-  "publishedVersionId": "d79a9696d0bdfb31e9125818eb76c3b9cb1c9a1ec2233c6bc8dd339a57cc67c0"
+  "publishedVersionId": "e8d778e5bb94a23176e880cac4003df4550b0d1e3afe4500ced9464cd51878c2",
+  "versions": [
+    {
+      "versionId": "e8d778e5bb94a23176e880cac4003df4550b0d1e3afe4500ced9464cd51878c2",
+      "publishedAt": "2027-01-02T13:21:01.867Z",
+      "config": {
+        "toolName": "submit_threat_judgement",
+        "title": "提交威胁研判",
+        "description": "接收精简研判及冻结编号，由编排还原原始证据、渲染报告并按原研判号回写 SOC。",
+        "connectionId": "platform-compositions",
+        "readonly": false,
+        "implementation": "8da5e20e395b9606a18483857a6cdd692809fbe09511913e5a45ced787cafbda",
+        "workflow": "threat-judgement-submit",
+        "connections": {
+          "correlate": "ai-soc-correlate",
+          "detect": "ai-soc-detect",
+          "event": "ai-soc-event",
+          "master": "ai-soc-master",
+          "ingest": "ai-soc-ingest",
+          "graph": "ai-soc-graph"
+        },
+        "provider": {
+          "namespace": "security-operations",
+          "id": "security-operations-compositions",
+          "version": "sha256:f8f397e5066a204b132f0356a8367ac0b8baa11a8c2ddbd4cbac9d222bcd3a4c",
+          "sourceDigest": "f8f397e5066a204b132f0356a8367ac0b8baa11a8c2ddbd4cbac9d222bcd3a4c"
+        },
+        "kind": "workflow",
+        "engine": "lfx",
+        "flowDigest": "55f6efd504a77eff1bb386efccb4fcf67ae2b5a176401b0eeaac7bcaca1fdbac"
+      },
+      "implementationDigest": "8da5e20e395b9606a18483857a6cdd692809fbe09511913e5a45ced787cafbda"
+    }
+  ]
 }
